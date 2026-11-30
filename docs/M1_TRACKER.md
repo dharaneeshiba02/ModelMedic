@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-11-30 16:08 IST
-Current status: ENV0 complete — starting Group A, task A1 (`types.py`).
+Last updated: 2026-11-30 16:10 IST
+Current status: Group A, task A1 (`types.py`) DONE — starting A2 (`data/settings_loader.py`).
 Branch: Shiba
-Last commit: (pending ENV0 commit)
+Last commit: (pending A1 commit)
 
 ---
 
@@ -12,8 +12,8 @@ Last commit: (pending ENV0 commit)
 - [x] ENV0. Create .venv (Python 3.12.10), install deps, write pyproject.toml and README.md
 
 ### Group A — Data Layer (src/modelmedic/)
-- [ ] A1. `types.py` — shared frozen/pydantic types: `SplitName`, `SplitInfo`, `DatasetBundle`, and any shared schemas the adapters and injectors need
-- [ ] A2. `data/settings_loader.py` — load app-level config from .env/file: `random_seed`, `n_jobs`, `memory_limit_mb`, `data_dir`, `mlflow_uri`, `db_url`; fail clearly on missing values, never log secrets
+- [x] A1. `types.py` — shared frozen/pydantic types: `SplitName`, `SplitInfo`, `DatasetBundle`, and any shared schemas the adapters and injectors need
+- [~] A2. `data/settings_loader.py` — load app-level config from .env/file: `random_seed`, `n_jobs`, `memory_limit_mb`, `data_dir`, `mlflow_uri`, `db_url`; fail clearly on missing values, never log secrets
 - [ ] A3. `data/io.py` — load CSV/Parquet lazily (Polars/DuckDB), convert CSV→Parquet once, validate target col, check class count ≥ 2, deduplicate columns, missing-value report; must work above-RAM
 - [ ] A4. `data/splits.py` — `create_four_way_split`: stratified, seeded, deterministic, default 60/15/10/15; persists row-id Parquet index files + manifest with seed/ratios/content hash; `VaultAccess` token (only Verifier gets one), `VaultAlreadyUsedError` on second vault read; leakage check (four row-id sets disjoint, cover all rows)
 - [ ] A5. `data/sampler.py` — `sample_split` (stratified, respects rare subgroups) and `iter_split_chunks` (generator, big-data safe); both refuse VAULT without a `VaultAccess` token
@@ -42,6 +42,13 @@ Last commit: (pending ENV0 commit)
 ---
 
 ## Task log (newest first)
+
+### A1 - Shared types (types.py) - DONE
+- What I did: Created `src/modelmedic/__init__.py` and `src/modelmedic/types.py` with frozen Pydantic schemas (`SplitName`, `SplitInfo`, `DatasetBundle`, `SplitManifest`, `DatasetSettings`, `ModelMetadata`, `InjectionResult`, `RunEvent`) and added `pythonpath = ["src"]` to `pyproject.toml`.
+- Files created or changed: `src/modelmedic/__init__.py`, `src/modelmedic/types.py`, `tests/test_types.py`, `pyproject.toml`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest tests/test_types.py` -> 4 passed, 0 failed.
+- Why it matters for the project: Gives every module immutable, strongly typed contracts for splits, adapters, injectors, and SSE events.
+- Commit: pending A1 commit
 
 ### ENV0 - Environment setup - DONE
 - What I did: Created `.venv` with Python 3.12.10, installed all required data, ML, DB, API, and test dependencies (`polars==2.2.0`, `duckdb==2.0.1`, `pandas==3.1.1`, `pyarrow==26.0.1`, `scikit-learn==1.9.1`, `xgboost==3.4.1`, `lightgbm==4.7.0`, `catboost==1.2.10`, `joblib==1.6.0`, `pydantic==2.14.4`, `pydantic-settings==2.16.3`, `mlflow==3.18.0`, `sqlalchemy==2.1.9`, `alembic==1.20.1`, `pymysql==1.2.4`, `fastapi==0.165.0`, `uvicorn==0.55.0`, `httpx==0.29.0`, `python-dotenv==1.2.4`, `pytest==9.2.0`, `ruff==0.17.6`), and wrote `pyproject.toml`, `.env.example`, and `README.md`.
@@ -72,7 +79,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** A1 — `src/modelmedic/types.py` (shared frozen/pydantic types).
+**Next task:** A2 — `src/modelmedic/data/settings_loader.py`.
 **Half-done:** None.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
-**Key context:** Python 3.12.10 `.venv` is installed and verified. VaultAccess token design (A4) is the most critical safety mechanism in Group A.
+**Key context:** `types.py` is complete and tested. Next is app & dataset settings loading without hardcoded `n_jobs=2` or `8 GB` assumptions.
