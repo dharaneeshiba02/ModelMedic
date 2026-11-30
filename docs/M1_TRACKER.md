@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-11-30 16:11 IST
-Current status: Group A, task A2 (`data/settings_loader.py`) DONE — starting A3 (`data/io.py`).
+Last updated: 2026-11-30 16:13 IST
+Current status: Group A, task A3 (`data/io.py`) DONE — starting A4 (`data/splits.py`).
 Branch: Shiba
-Last commit: (pending A2 commit)
+Last commit: (pending A3 commit)
 
 ---
 
@@ -14,8 +14,8 @@ Last commit: (pending A2 commit)
 ### Group A — Data Layer (src/modelmedic/)
 - [x] A1. `types.py` — shared frozen/pydantic types: `SplitName`, `SplitInfo`, `DatasetBundle`, and any shared schemas the adapters and injectors need
 - [x] A2. `data/settings_loader.py` — load app-level config from .env/file: `random_seed`, `n_jobs`, `memory_limit_mb`, `data_dir`, `mlflow_uri`, `db_url`; fail clearly on missing values, never log secrets
-- [~] A3. `data/io.py` — load CSV/Parquet lazily (Polars/DuckDB), convert CSV→Parquet once, validate target col, check class count ≥ 2, deduplicate columns, missing-value report; must work above-RAM
-- [ ] A4. `data/splits.py` — `create_four_way_split`: stratified, seeded, deterministic, default 60/15/10/15; persists row-id Parquet index files + manifest with seed/ratios/content hash; `VaultAccess` token (only Verifier gets one), `VaultAlreadyUsedError` on second vault read; leakage check (four row-id sets disjoint, cover all rows)
+- [x] A3. `data/io.py` — load CSV/Parquet lazily (Polars/DuckDB), convert CSV→Parquet once, validate target col, check class count ≥ 2, deduplicate columns, missing-value report; must work above-RAM
+- [~] A4. `data/splits.py` — `create_four_way_split`: stratified, seeded, deterministic, default 60/15/10/15; persists row-id Parquet index files + manifest with seed/ratios/content hash; `VaultAccess` token (only Verifier gets one), `VaultAlreadyUsedError` on second vault read; leakage check (four row-id sets disjoint, cover all rows)
 - [ ] A5. `data/sampler.py` — `sample_split` (stratified, respects rare subgroups) and `iter_split_chunks` (generator, big-data safe); both refuse VAULT without a `VaultAccess` token
 
 ### Group B — Model Adapters (src/modelmedic/adapters/)
@@ -42,6 +42,13 @@ Last commit: (pending A2 commit)
 ---
 
 ## Task log (newest first)
+
+### A3 - Lazy IO and Validation (data/io.py) - DONE
+- What I did: Implemented `ingest_to_parquet`, `open_dataset`, and `validate_dataset` using Polars streaming and DuckDB so CSVs convert to Parquet once with `_mm_row_id` and validate target column, class count >= 2, duplicate headers, and missing values out-of-core.
+- Files created or changed: `src/modelmedic/data/io.py`, `tests/test_io.py`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest tests/test_io.py` -> 3 passed, 0 failed.
+- Why it matters for the project: Allows ModelMedic to ingest and validate datasets larger than RAM without loading the full file into memory.
+- Commit: pending A3 commit
 
 ### A2 - Settings loader (data/settings_loader.py) - DONE
 - What I did: Implemented `AppSettings` (`pydantic-settings`) and `load_app_settings` / `load_dataset_settings` with `SecretStr` redaction (`safe_summary()`), dynamic `n_jobs` default (`max(1, cpu_count - 1)`), and clear `SettingsError` on missing values.
@@ -86,7 +93,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** A3 — `src/modelmedic/data/io.py`.
+**Next task:** A4 — `src/modelmedic/data/splits.py` (4-way split + `VaultAccess` + leakage check).
 **Half-done:** None.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
-**Key context:** `types.py` and `settings_loader.py` are complete and tested. Next is lazy Parquet/CSV ingestion via Polars/DuckDB.
+**Key context:** `types.py`, `settings_loader.py`, and `io.py` are complete and tested. Next is the critical `VaultAccess` & 4-way split module.
