@@ -117,3 +117,46 @@ def test_one_million_row_split_out_of_core(tmp_path: Path) -> None:
     manifest = create_four_way_split(pq_path, settings, tmp_path / "splits_1m", seed=42)
     assert sum(manifest.row_counts.values()) == n_rows
     assert verify_split_integrity(manifest) is True
+
+
+def test_verify_split_integrity_raises_on_empty_query_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import duckdb
+
+    pq_path, settings = _make_synthetic_parquet(tmp_path, n_rows=100)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "splits_none", seed=42)
+
+    class _EmptyCursor:
+        def fetchone(self) -> None:
+            return None
+
+    class _DataOnlyCon:
+        def __init__(self, fail_on_first: bool) -> None:
+            self.fail_on_first = fail_on_first
+            self.calls = 0
+
+        def __enter__(self) -> "_DataOnlyCon":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def execute(self, sql: str) -> object:
+            self.calls += 1
+            if self.fail_on_first or self.calls > 1:
+                return _EmptyCursor()
+
+            class _OneRow:
+                def fetchone(self) -> tuple[int]:
+                    return (100,)
+
+            return _OneRow()
+
+    monkeypatch.setattr(duckdb, "connect", lambda *args, **kwargs: _DataOnlyCon(fail_on_first=True))
+    with pytest.raises(ValueError, match="returned no rows for"):
+        verify_split_integrity(manifest)
+
+    monkeypatch.setattr(duckdb, "connect", lambda *args, **kwargs: _DataOnlyCon(fail_on_first=False))
+    with pytest.raises(ValueError, match="returned no rows for split union"):
+        verify_split_integrity(manifest)

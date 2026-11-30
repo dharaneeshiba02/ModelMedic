@@ -240,15 +240,21 @@ def verify_split_integrity(manifest: SplitManifest) -> bool:
     p_te = manifest.test_idx_path.as_posix()
 
     with duckdb.connect(":memory:") as con:
-        total_data = int(con.execute(f"SELECT COUNT(*) FROM read_parquet('{p_data}')").fetchone()[0])
+        data_row = con.execute(f"SELECT COUNT(*) FROM read_parquet('{p_data}')").fetchone()
+        if data_row is None:
+            raise ValueError(f"Split integrity check returned no rows for {manifest.parquet_path}.")
+        total_data = int(data_row[0])
         union_sql = f"""
             SELECT {ROW_ID_COL} FROM read_parquet('{p_tr}')
             UNION ALL SELECT {ROW_ID_COL} FROM read_parquet('{p_va}')
             UNION ALL SELECT {ROW_ID_COL} FROM read_parquet('{p_vl}')
             UNION ALL SELECT {ROW_ID_COL} FROM read_parquet('{p_te}')
         """
-        total_union, distinct_union = con.execute(
+        union_row = con.execute(
             f"SELECT COUNT(*), COUNT(DISTINCT {ROW_ID_COL}) FROM ({union_sql})"
         ).fetchone()
+        if union_row is None:
+            raise ValueError("Split integrity check returned no rows for split union.")
+        total_union, distinct_union = union_row
 
     return int(total_union) == total_data and int(distinct_union) == total_data

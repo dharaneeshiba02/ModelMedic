@@ -156,9 +156,14 @@ def ingest_to_parquet(
         data_cols = [c for c in schema.names() if c != ROW_ID_COL]
         # DuckDB out-of-core row count verification
         with duckdb.connect(":memory:") as con:
-            row_count = int(
-                con.execute(f"SELECT COUNT(*) FROM read_parquet('{parquet_path.as_posix()}')").fetchone()[0]
-            )
+            count_row = con.execute(
+                f"SELECT COUNT(*) FROM read_parquet('{parquet_path.as_posix()}')"
+            ).fetchone()
+            if count_row is None:
+                raise DataValidationError(
+                    f"Row-count query returned no rows for {parquet_path}."
+                )
+            row_count = int(count_row[0])
         report = {
             "row_count": row_count,
             "col_count": len(data_cols),

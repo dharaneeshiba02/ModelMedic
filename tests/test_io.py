@@ -62,3 +62,30 @@ def test_ingest_missing_target_column(tmp_path: Path) -> None:
     settings = DatasetSettings(target_column="missing_col", task_type=TaskType.CLASSIFICATION)
     with pytest.raises(DataValidationError, match="missing_col"):
         ingest_to_parquet(pq, tmp_path / "out3", settings=settings)
+
+
+def test_ingest_raises_if_duckdb_row_count_returns_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import duckdb
+
+    pq = tmp_path / "tiny.parquet"
+    pl.DataFrame({"x": [1, 2], "y": [0, 1]}).write_parquet(pq)
+
+    class _FakeCursor:
+        def fetchone(self) -> None:
+            return None
+
+    class _FakeCon:
+        def __enter__(self) -> "_FakeCon":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def execute(self, sql: str) -> _FakeCursor:
+            return _FakeCursor()
+
+    monkeypatch.setattr(duckdb, "connect", lambda *args, **kwargs: _FakeCon())
+    with pytest.raises(DataValidationError, match="returned no rows"):
+        ingest_to_parquet(pq, tmp_path / "out_none")

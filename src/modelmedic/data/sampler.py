@@ -142,7 +142,7 @@ def sample_split(
                 arr = group_arrays[k]
                 extra_avail = len(arr) - guaranteed[k]
                 extra = (
-                    int(round(remaining_budget * (extra_avail / remaining_pool)))
+                    round(remaining_budget * (extra_avail / remaining_pool))
                     if remaining_pool > 0
                     else 0
                 )

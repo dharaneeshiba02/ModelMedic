@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class SplitName(str, Enum):
+class SplitName(StrEnum):
     """Canonical four-way dataset split names.
 
     VAULT is strictly reserved for one final accept/reject check per run by the Verifier
@@ -23,21 +23,21 @@ class SplitName(str, Enum):
     TEST = "test"
 
 
-class TaskType(str, Enum):
+class TaskType(StrEnum):
     """Supported supervised tabular task types."""
 
     CLASSIFICATION = "classification"
     REGRESSION = "regression"
 
 
-class AdapterLevel(str, Enum):
+class AdapterLevel(StrEnum):
     """Capability level of a ModelAdapter."""
 
     BLACK_BOX = "black_box"
     REFITTABLE = "refittable"
 
 
-class FailureType(str, Enum):
+class FailureType(StrEnum):
     """Core failure types targeted in Milestone 1."""
 
     SUBGROUP_DROP = "subgroup_drop"
@@ -143,7 +143,7 @@ class InjectionResult(BaseModel):
     split_parquet_overrides: dict[SplitName, Path] = Field(default_factory=dict)
 
 
-class RunEventType(str, Enum):
+class RunEventType(StrEnum):
     """Typed backend events streamed via SSE and persisted in steps."""
 
     RUN_STARTED = "run_started"

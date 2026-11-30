@@ -43,6 +43,13 @@ Last commit: (pending A5 commit)
 
 ## Task log (newest first)
 
+### A-FIX - Pyrefly & Ruff static check fixes - DONE
+- What I did: Added explicit `None` checks with clear error messages after DuckDB `fetchone()` calls in `data/io.py` and `data/splits.py`, removed the unnecessary `int(round(...))` in `data/sampler.py`, switched string enums in `types.py` to `StrEnum` for Python 3.12/Ruff `UP042`, and added unit tests for the new `None` error paths.
+- Files created or changed: `src/modelmedic/data/io.py`, `src/modelmedic/data/splits.py`, `src/modelmedic/data/sampler.py`, `src/modelmedic/types.py`, `tests/test_io.py`, `tests/test_data_splits.py`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 17 passed, 2 deselected; `ruff check .` -> All checks passed!
+- Why it matters for the project: Eliminates silent `None` subscript/unpacking crashes on empty DuckDB results and keeps static analysis clean without `# type: ignore`.
+- Commit: pending A-FIX commit
+
 ### A5 - Stratified sampler and chunk iterator (data/sampler.py) - DONE
 - What I did: Implemented `sample_split` (stratified with rare-subgroup minimum count and deterministic row sorting) and `iter_split_chunks` (streaming Polars generator), both enforcing `VaultAccess` for VAULT reads.
 - Files created or changed: `src/modelmedic/data/sampler.py`, `tests/test_sampler.py`, `docs/M1_TRACKER.md`
