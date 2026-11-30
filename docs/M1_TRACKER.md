@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-11-30 16:10 IST
-Current status: Group A, task A1 (`types.py`) DONE — starting A2 (`data/settings_loader.py`).
+Last updated: 2026-11-30 16:11 IST
+Current status: Group A, task A2 (`data/settings_loader.py`) DONE — starting A3 (`data/io.py`).
 Branch: Shiba
-Last commit: (pending A1 commit)
+Last commit: (pending A2 commit)
 
 ---
 
@@ -13,8 +13,8 @@ Last commit: (pending A1 commit)
 
 ### Group A — Data Layer (src/modelmedic/)
 - [x] A1. `types.py` — shared frozen/pydantic types: `SplitName`, `SplitInfo`, `DatasetBundle`, and any shared schemas the adapters and injectors need
-- [~] A2. `data/settings_loader.py` — load app-level config from .env/file: `random_seed`, `n_jobs`, `memory_limit_mb`, `data_dir`, `mlflow_uri`, `db_url`; fail clearly on missing values, never log secrets
-- [ ] A3. `data/io.py` — load CSV/Parquet lazily (Polars/DuckDB), convert CSV→Parquet once, validate target col, check class count ≥ 2, deduplicate columns, missing-value report; must work above-RAM
+- [x] A2. `data/settings_loader.py` — load app-level config from .env/file: `random_seed`, `n_jobs`, `memory_limit_mb`, `data_dir`, `mlflow_uri`, `db_url`; fail clearly on missing values, never log secrets
+- [~] A3. `data/io.py` — load CSV/Parquet lazily (Polars/DuckDB), convert CSV→Parquet once, validate target col, check class count ≥ 2, deduplicate columns, missing-value report; must work above-RAM
 - [ ] A4. `data/splits.py` — `create_four_way_split`: stratified, seeded, deterministic, default 60/15/10/15; persists row-id Parquet index files + manifest with seed/ratios/content hash; `VaultAccess` token (only Verifier gets one), `VaultAlreadyUsedError` on second vault read; leakage check (four row-id sets disjoint, cover all rows)
 - [ ] A5. `data/sampler.py` — `sample_split` (stratified, respects rare subgroups) and `iter_split_chunks` (generator, big-data safe); both refuse VAULT without a `VaultAccess` token
 
@@ -42,6 +42,13 @@ Last commit: (pending A1 commit)
 ---
 
 ## Task log (newest first)
+
+### A2 - Settings loader (data/settings_loader.py) - DONE
+- What I did: Implemented `AppSettings` (`pydantic-settings`) and `load_app_settings` / `load_dataset_settings` with `SecretStr` redaction (`safe_summary()`), dynamic `n_jobs` default (`max(1, cpu_count - 1)`), and clear `SettingsError` on missing values.
+- Files created or changed: `src/modelmedic/data/__init__.py`, `src/modelmedic/data/settings_loader.py`, `tests/test_settings_loader.py`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest tests/test_settings_loader.py` -> 3 passed, 0 failed.
+- Why it matters for the project: Centralizes configuration without hardcoded hardware assumptions and prevents database passwords or API keys from leaking into logs.
+- Commit: pending A2 commit
 
 ### A1 - Shared types (types.py) - DONE
 - What I did: Created `src/modelmedic/__init__.py` and `src/modelmedic/types.py` with frozen Pydantic schemas (`SplitName`, `SplitInfo`, `DatasetBundle`, `SplitManifest`, `DatasetSettings`, `ModelMetadata`, `InjectionResult`, `RunEvent`) and added `pythonpath = ["src"]` to `pyproject.toml`.
@@ -79,7 +86,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** A2 — `src/modelmedic/data/settings_loader.py`.
+**Next task:** A3 — `src/modelmedic/data/io.py`.
 **Half-done:** None.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
-**Key context:** `types.py` is complete and tested. Next is app & dataset settings loading without hardcoded `n_jobs=2` or `8 GB` assumptions.
+**Key context:** `types.py` and `settings_loader.py` are complete and tested. Next is lazy Parquet/CSV ingestion via Polars/DuckDB.
