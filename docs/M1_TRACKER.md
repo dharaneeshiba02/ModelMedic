@@ -1,0 +1,78 @@
+# Milestone 1 Tracker
+Last updated: 2026-11-30 16:08 IST
+Current status: ENV0 complete — starting Group A, task A1 (`types.py`).
+Branch: Shiba
+Last commit: (pending ENV0 commit)
+
+---
+
+## To-do list
+
+### Environment
+- [x] ENV0. Create .venv (Python 3.12.10), install deps, write pyproject.toml and README.md
+
+### Group A — Data Layer (src/modelmedic/)
+- [ ] A1. `types.py` — shared frozen/pydantic types: `SplitName`, `SplitInfo`, `DatasetBundle`, and any shared schemas the adapters and injectors need
+- [ ] A2. `data/settings_loader.py` — load app-level config from .env/file: `random_seed`, `n_jobs`, `memory_limit_mb`, `data_dir`, `mlflow_uri`, `db_url`; fail clearly on missing values, never log secrets
+- [ ] A3. `data/io.py` — load CSV/Parquet lazily (Polars/DuckDB), convert CSV→Parquet once, validate target col, check class count ≥ 2, deduplicate columns, missing-value report; must work above-RAM
+- [ ] A4. `data/splits.py` — `create_four_way_split`: stratified, seeded, deterministic, default 60/15/10/15; persists row-id Parquet index files + manifest with seed/ratios/content hash; `VaultAccess` token (only Verifier gets one), `VaultAlreadyUsedError` on second vault read; leakage check (four row-id sets disjoint, cover all rows)
+- [ ] A5. `data/sampler.py` — `sample_split` (stratified, respects rare subgroups) and `iter_split_chunks` (generator, big-data safe); both refuse VAULT without a `VaultAccess` token
+
+### Group B — Model Adapters (src/modelmedic/adapters/)
+- [ ] B6. `adapters/base.py` — `ModelAdapter` ABC with `AdapterLevel` (BLACK_BOX / REFITTABLE), `ModelMetadata` Pydantic model, abstract `predict/predict_proba`, optional `clone_unfitted/fit/save`; `BLACK_BOX` raises `NotImplementedError` on `fit`
+- [ ] B7. `adapters/loader.py` + four family adapters (`sklearn_adapter.py`, `xgboost_adapter.py`, `lightgbm_adapter.py`, `catboost_adapter.py`) — detect family from file extension + class; pickle security warning in docstring and log; wrap raw `xgboost.Booster` to accept DataFrame; `load_model_adapter(path, task_type, preprocessor_path, trusted_source)` function
+- [ ] B8. `tests/test_adapters.py` — contract tests per family (sklearn, XGBoost sklearn+native .json+Booster, LightGBM sklearn+.txt, CatBoost sklearn+.cbm); version-mismatch warning test; BLACK_BOX raises NotImplementedError on fit; all tests use tiny models trained inside the test
+
+### Group C — Failure Injectors (src/modelmedic/injectors/)
+- [ ] C9. `injectors/base.py` + `subgroup_drop.py` + `noisy_labels.py` + `data_shift.py` — each returns `InjectionResult(manifest, ground_truth)`; ground-truth records failure_type, severity, affected groups/cols/rate; may only modify splits PLAN.md permits, NEVER touch vault; seeded and deterministic
+- [ ] C10. `tests/test_injectors.py` — test each injector degrades the target metric proportionally to severity; vault-untouched assertion; determinism check
+
+### Group D — Baseline Trainer (src/modelmedic/baseline/trainer.py)
+- [ ] D11. `baseline/trainer.py` — train logistic regression + gradient boosting on TRAIN, evaluate on VALIDATION only, log params/metrics/model to MLflow (local file store), save with joblib; report accuracy, macro-F1, per-class recall; never touch VAULT or TEST
+
+### Group E — Database Skeleton (src/modelmedic/db/)
+- [ ] E12. `db/engine.py` + `db/models.py` + `db/repository.py` + Alembic migration `0001_initial_schema.py` — SQLAlchemy 2.x ORM matching the DDL in PLAN.md §4; MySQL 8 target, SQLite fallback for tests; `Repository` class with all methods from PLAN.md §2 Step 3; tests run on SQLite, no MySQL required
+
+### Group F — API Skeleton (src/modelmedic/api/)
+- [ ] F13. `api/main.py` + `routes_runs.py` + `routes_analysis.py` + `routes_chooser.py` + `routes_chat.py` + `routes_registry.py` — `/health`, M1 route stubs from PLAN.md §5; SSE plumbing with typed event schema; events emitted ONLY by real backend work, never fake; tests with FastAPI TestClient
+
+### Final Checks
+- [ ] FIN. `pytest -q` all pass; `ruff check .` clean; update `docs/PROGRESS.md` and `docs/DECISIONS.md`
+
+---
+
+## Task log (newest first)
+
+### ENV0 - Environment setup - DONE
+- What I did: Created `.venv` with Python 3.12.10, installed all required data, ML, DB, API, and test dependencies (`polars==2.2.0`, `duckdb==2.0.1`, `pandas==3.1.1`, `pyarrow==26.0.1`, `scikit-learn==1.9.1`, `xgboost==3.4.1`, `lightgbm==4.7.0`, `catboost==1.2.10`, `joblib==1.6.0`, `pydantic==2.14.4`, `pydantic-settings==2.16.3`, `mlflow==3.18.0`, `sqlalchemy==2.1.9`, `alembic==1.20.1`, `pymysql==1.2.4`, `fastapi==0.165.0`, `uvicorn==0.55.0`, `httpx==0.29.0`, `python-dotenv==1.2.4`, `pytest==9.2.0`, `ruff==0.17.6`), and wrote `pyproject.toml`, `.env.example`, and `README.md`.
+- Files created or changed: `pyproject.toml`, `README.md`, `.env.example`, `docs/M1_TRACKER.md`, `AGENTS.md`, `docs/DECISIONS.md`
+- Tests run and result: `pip check` passed ("No broken requirements found"); import test verified by user.
+- Why it matters for the project: Gives every module a reproducible Python 3.12 environment with all ML, database, and API libraries ready.
+- Commit: pending ENV0 commit
+
+---
+
+## Failures and blockers
+
+_None yet._
+
+---
+
+## Decisions and deviations
+
+- **D-M1-01** (2026-11-30): `n_jobs` is NOT hardcoded to 2. `settings_loader.py` reads it from config (default: `max(1, cpu_count - 1)`). Rule `n_jobs <= 2` in PLAN.md was written for dev-laptop context; the setting makes this configurable without baking in an assumption. Dev/CI can set `N_JOBS=1` in their `.env`.
+- **D-M1-02** (2026-11-30): Baseline trainer (D11) is not in PLAN.md's original module list but is added per the user request (Milestone 1, Step 2 D). Noted here so it stays in scope.
+- **D-M1-03 (revised 2026-11-30):** Injector scope rules (user-confirmed):
+  - `inject_data_shift`: TRAIN stays clean and is used only to compute the shift spec (column selection, magnitude, direction). VALIDATION, VAULT, and TEST all receive the **same** seeded shift spec. Labels are never changed.
+  - `inject_noisy_labels` and `inject_subgroup_drop`: modify TRAIN only. VALIDATION, VAULT, and TEST stay completely clean (no changes to features or labels).
+  - Vault rows are never read to choose injection parameters for any injector.
+  - Tests must assert: (a) the shift spec is identical across val/vault/test; (b) TRAIN features are unchanged by `inject_data_shift`; (c) no injector changes vault labels; (d) vault rows were not accessed when choosing parameters.
+
+---
+
+## How to resume
+
+**Next task:** A1 — `src/modelmedic/types.py` (shared frozen/pydantic types).
+**Half-done:** None.
+**Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
+**Key context:** Python 3.12.10 `.venv` is installed and verified. VaultAccess token design (A4) is the most critical safety mechanism in Group A.

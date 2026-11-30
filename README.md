@@ -1,0 +1,74 @@
+# ModelMedic (RECLAIM) — Setup & Development Guide
+
+## Prerequisites
+- Python 3.11+ (verified on **Python 3.12.10**)
+- Git
+
+### Verified Package Versions (`.venv`, Python 3.12.10)
+`polars==2.2.0`, `duckdb==2.0.1`, `pandas==3.1.1`, `pyarrow==26.0.1`, `scikit-learn==1.9.1`, `xgboost==3.4.1`, `lightgbm==4.7.0`, `catboost==1.2.10`, `joblib==1.6.0`, `pydantic==2.14.4`, `pydantic-settings==2.16.3`, `mlflow==3.18.0`, `sqlalchemy==2.1.9`, `alembic==1.20.1`, `pymysql==1.2.4`, `fastapi==0.165.0`, `uvicorn==0.55.0`, `httpx==0.29.0`, `python-dotenv==1.2.4`, `pytest==9.2.0`, `ruff==0.17.6`
+
+## Setup
+
+```bash
+# 1. Create and activate virtual environment
+python -m venv .venv
+
+# Windows (PowerShell)
+.venv\Scripts\Activate.ps1
+
+# macOS / Linux
+source .venv/bin/activate
+
+# 2. Install all dependencies (including dev tools)
+pip install -e ".[dev]"
+
+# 3. Copy the example env file and fill in your values
+copy .env.example .env     # Windows
+cp .env.example .env       # macOS/Linux
+```
+
+## Running Tests
+
+```bash
+# Fast tests only (no network, no large data)
+pytest -q
+
+# Include slow 1M-row scale tests
+pytest -q -m slow
+
+# Single file
+pytest tests/test_data_splits.py -v
+```
+
+## Linting & Type Checking
+
+```bash
+ruff check .
+mypy src/
+```
+
+## Database Migrations (Alembic)
+
+```bash
+# Apply latest migrations (SQLite for dev, MySQL 8 for prod)
+alembic upgrade head
+
+# Create a new migration (after changing db/models.py)
+alembic revision --autogenerate -m "describe the change"
+```
+
+## Project Structure
+
+```
+src/modelmedic/   Python package (data, adapters, injectors, db, api, ...)
+tests/            Pytest test suite
+docs/             Design documents (PLAN.md, PROGRESS.md, DECISIONS.md, M1_TRACKER.md)
+alembic/          Database migration scripts
+frontend/         React + Vite + TypeScript dashboard (later milestones)
+```
+
+## Branch Rules
+
+- **Never commit to main.** All work happens on a named branch (currently `Shiba`).
+- Commit after each module with its tests passing.
+- Keep `.env`, `.venv/`, `data/`, `*.pkl`, `*.parquet`, `mlruns/`, and `*.db` out of Git (all in `.gitignore`).

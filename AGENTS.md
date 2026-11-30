@@ -4,7 +4,7 @@ ModelMedic is an agentic system that takes a trained ML model (`.pkl` sklearn/XG
 
 ## Start-of-Session Ritual
 
-Read `docs/CONTEXT.md` and `docs/PROGRESS.md` first. At the end of every session, update `docs/PROGRESS.md` and add any new decision to `docs/DECISIONS.md`.
+Read `docs/CONTEXT.md` and `docs/PROGRESS.md` first. At the end of every session, update `docs/PROGRESS.md` and add any new decision to `docs/DECISIONS.md`. At the start of every session, read `docs/M1_TRACKER.md` first and update it after every task.
 
 ## Hard Rules
 
