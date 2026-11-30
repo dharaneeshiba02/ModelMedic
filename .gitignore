@@ -1,0 +1,10 @@
+.env
+data/
+*.pkl
+*.joblib
+*.parquet
+node_modules/
+__pycache__/
+.venv/
+mlruns/
+*.db
