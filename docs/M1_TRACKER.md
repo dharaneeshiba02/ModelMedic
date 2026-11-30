@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-11-30 16:13 IST
-Current status: Group A, task A3 (`data/io.py`) DONE — starting A4 (`data/splits.py`).
+Last updated: 2026-11-30 16:15 IST
+Current status: Group A, task A4 (`data/splits.py`) DONE — starting A5 (`data/sampler.py`).
 Branch: Shiba
-Last commit: (pending A3 commit)
+Last commit: (pending A4 commit)
 
 ---
 
@@ -15,8 +15,8 @@ Last commit: (pending A3 commit)
 - [x] A1. `types.py` — shared frozen/pydantic types: `SplitName`, `SplitInfo`, `DatasetBundle`, and any shared schemas the adapters and injectors need
 - [x] A2. `data/settings_loader.py` — load app-level config from .env/file: `random_seed`, `n_jobs`, `memory_limit_mb`, `data_dir`, `mlflow_uri`, `db_url`; fail clearly on missing values, never log secrets
 - [x] A3. `data/io.py` — load CSV/Parquet lazily (Polars/DuckDB), convert CSV→Parquet once, validate target col, check class count ≥ 2, deduplicate columns, missing-value report; must work above-RAM
-- [~] A4. `data/splits.py` — `create_four_way_split`: stratified, seeded, deterministic, default 60/15/10/15; persists row-id Parquet index files + manifest with seed/ratios/content hash; `VaultAccess` token (only Verifier gets one), `VaultAlreadyUsedError` on second vault read; leakage check (four row-id sets disjoint, cover all rows)
-- [ ] A5. `data/sampler.py` — `sample_split` (stratified, respects rare subgroups) and `iter_split_chunks` (generator, big-data safe); both refuse VAULT without a `VaultAccess` token
+- [x] A4. `data/splits.py` — `create_four_way_split`: stratified, seeded, deterministic, default 60/15/10/15; persists row-id Parquet index files + manifest with seed/ratios/content hash; `VaultAccess` token (only Verifier gets one), `VaultAlreadyUsedError` on second vault read; leakage check (four row-id sets disjoint, cover all rows)
+- [~] A5. `data/sampler.py` — `sample_split` (stratified, respects rare subgroups) and `iter_split_chunks` (generator, big-data safe); both refuse VAULT without a `VaultAccess` token
 
 ### Group B — Model Adapters (src/modelmedic/adapters/)
 - [ ] B6. `adapters/base.py` — `ModelAdapter` ABC with `AdapterLevel` (BLACK_BOX / REFITTABLE), `ModelMetadata` Pydantic model, abstract `predict/predict_proba`, optional `clone_unfitted/fit/save`; `BLACK_BOX` raises `NotImplementedError` on `fit`
@@ -42,6 +42,13 @@ Last commit: (pending A3 commit)
 ---
 
 ## Task log (newest first)
+
+### A4 - 4-way splits and VaultAccess (data/splits.py) - DONE
+- What I did: Implemented `create_four_way_split` (stratified, deterministic, 60/15/10/15 default), `VaultAccess` single-use-per-run capability token with audit logging and `VaultAlreadyUsedError`, `load_split_lazy`, and DuckDB `verify_split_integrity`.
+- Files created or changed: `src/modelmedic/data/splits.py`, `tests/test_data_splits.py`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest tests/test_data_splits.py` -> 4 passed, 0 failed (including 1M-row split test).
+- Why it matters for the project: Guarantees VAULT rows are disjoint from train/validation/test and can only be read once per run by the Verifier.
+- Commit: pending A4 commit
 
 ### A3 - Lazy IO and Validation (data/io.py) - DONE
 - What I did: Implemented `ingest_to_parquet`, `open_dataset`, and `validate_dataset` using Polars streaming and DuckDB so CSVs convert to Parquet once with `_mm_row_id` and validate target column, class count >= 2, duplicate headers, and missing values out-of-core.
@@ -93,7 +100,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** A4 — `src/modelmedic/data/splits.py` (4-way split + `VaultAccess` + leakage check).
+**Next task:** A5 — `src/modelmedic/data/sampler.py`.
 **Half-done:** None.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
-**Key context:** `types.py`, `settings_loader.py`, and `io.py` are complete and tested. Next is the critical `VaultAccess` & 4-way split module.
+**Key context:** `splits.py` and `VaultAccess` are tested (including 1M rows). Next is `sample_split` and `iter_split_chunks`.

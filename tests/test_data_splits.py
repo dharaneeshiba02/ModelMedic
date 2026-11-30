@@ -1,0 +1,119 @@
+"""Tests for A4: 4-way splits, determinism, class balance, VaultAccess, and 1M-row scale."""
+
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+import pytest
+
+from modelmedic.data.io import ROW_ID_COL, ingest_to_parquet
+from modelmedic.data.splits import (
+    TinyClassError,
+    VaultAccess,
+    VaultAccessError,
+    VaultAlreadyUsedError,
+    create_four_way_split,
+    load_split_lazy,
+    verify_split_integrity,
+)
+from modelmedic.types import DatasetSettings, SplitName, TaskType
+
+
+def _make_synthetic_parquet(tmp_path: Path, n_rows: int = 1000) -> tuple[Path, DatasetSettings]:
+    rng = np.random.default_rng(0)
+    df = pl.DataFrame(
+        {
+            "f1": rng.normal(size=n_rows),
+            "f2": rng.uniform(size=n_rows),
+            "group": rng.choice(["A", "B"], size=n_rows, p=[0.8, 0.2]),
+            "target": rng.choice([0, 1], size=n_rows, p=[0.7, 0.3]),
+        }
+    )
+    raw_pq = tmp_path / "raw.parquet"
+    df.write_parquet(raw_pq)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["group"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, tmp_path / "ingested", settings=settings)
+    return pq_path, settings
+
+
+def test_splits_deterministic_disjoint_and_balanced(tmp_path: Path) -> None:
+    pq_path, settings = _make_synthetic_parquet(tmp_path, n_rows=1000)
+
+    m1 = create_four_way_split(pq_path, settings, tmp_path / "s1", seed=42)
+    m2 = create_four_way_split(pq_path, settings, tmp_path / "s2", seed=42)
+    m3 = create_four_way_split(pq_path, settings, tmp_path / "s3", seed=99)
+
+    assert m1.content_hash == m2.content_hash
+    assert m1.content_hash != m3.content_hash
+    assert m1.row_counts == {"train": 600, "validation": 150, "vault": 100, "test": 150}
+    assert verify_split_integrity(m1) is True
+
+    # Verify class balance (~70% / 30%) preserved in every split
+    for s_name, info in m1.splits.items():
+        total = info.row_count
+        frac_1 = info.class_counts["1"] / total
+        assert 0.25 <= frac_1 <= 0.35, f"Class imbalance in {s_name}: {info.class_counts}"
+
+
+def test_vault_access_rules_and_audit_log(tmp_path: Path) -> None:
+    pq_path, settings = _make_synthetic_parquet(tmp_path, n_rows=400)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "splits", seed=42)
+
+    # Reading VAULT without VaultAccess must fail
+    with pytest.raises(VaultAccessError):
+        load_split_lazy(manifest, SplitName.VAULT)
+
+    # Authorized first read succeeds and records audit entry
+    token = VaultAccess()
+    vault_df = load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="run_001").collect()
+    assert vault_df.height == manifest.row_counts["vault"]
+    assert len(token.audit_log) == 1
+    assert token.audit_log[0].run_id == "run_001"
+    assert token.audit_log[0].row_count == manifest.row_counts["vault"]
+
+    # Second VAULT read for the SAME run_id must raise VaultAlreadyUsedError
+    with pytest.raises(VaultAlreadyUsedError):
+        load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="run_001")
+
+    # Different run_id is allowed once
+    vault_df2 = load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="run_002").collect()
+    assert vault_df2.height == manifest.row_counts["vault"]
+    assert len(token.audit_log) == 2
+
+
+def test_tiny_class_raises_clear_error(tmp_path: Path) -> None:
+    df = pl.DataFrame({"f1": [1.0] * 8, "target": [0] * 6 + [1, 1]})
+    raw_pq = tmp_path / "tiny.parquet"
+    df.write_parquet(raw_pq)
+    settings = DatasetSettings(target_column="target", task_type=TaskType.CLASSIFICATION)
+    pq_path, _ = ingest_to_parquet(raw_pq, tmp_path / "ingested", settings=settings)
+
+    with pytest.raises(TinyClassError, match="Class '1'"):
+        create_four_way_split(pq_path, settings, tmp_path / "splits")
+
+
+@pytest.mark.slow
+def test_one_million_row_split_out_of_core(tmp_path: Path) -> None:
+    """A 1M-row synthetic table is split and verified without loading all columns into RAM."""
+    n_rows = 1_000_000
+    rng = np.random.default_rng(123)
+    df = pl.DataFrame(
+        {
+            ROW_ID_COL: np.arange(n_rows, dtype=np.uint32),
+            "f1": rng.normal(size=n_rows).astype(np.float32),
+            "f2": rng.normal(size=n_rows).astype(np.float32),
+            "target": rng.integers(0, 2, size=n_rows, dtype=np.int8),
+        }
+    )
+    pq_path = tmp_path / "million.parquet"
+    df.write_parquet(pq_path)
+    del df
+
+    settings = DatasetSettings(target_column="target", task_type=TaskType.CLASSIFICATION)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "splits_1m", seed=42)
+    assert sum(manifest.row_counts.values()) == n_rows
+    assert verify_split_integrity(manifest) is True
