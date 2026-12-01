@@ -1,0 +1,185 @@
+"""M1 Repository layer: dataset, model, scenario, run, step, and append-only audit_log."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from modelmedic.db.models import (
+    AuditLog,
+    Dataset,
+    ModelRecord,
+    Run,
+    Scenario,
+    Step,
+)
+
+
+class Repository:
+    """Thin data-access layer for Milestone 1 entities."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def create_dataset(
+        self,
+        name: str,
+        source: str,
+        parquet_path: str,
+        row_count: int,
+        col_count: int,
+        settings_json: dict[str, Any],
+    ) -> Dataset:
+        ds = Dataset(
+            name=name,
+            source=source,
+            parquet_path=parquet_path,
+            row_count=row_count,
+            col_count=col_count,
+            settings_json=settings_json,
+        )
+        self.session.add(ds)
+        self.session.flush()
+        return ds
+
+    def get_dataset(self, dataset_id: int) -> Dataset | None:
+        return self.session.get(Dataset, dataset_id)
+
+    def create_model(
+        self,
+        name: str,
+        model_family: str,
+        adapter_level: str,
+        task_type: str,
+        artifact_path: str,
+        library_versions_json: dict[str, Any],
+        dataset_id: int | None = None,
+        preprocessor_path: str | None = None,
+    ) -> ModelRecord:
+        model = ModelRecord(
+            dataset_id=dataset_id,
+            name=name,
+            model_family=model_family,
+            adapter_level=adapter_level,
+            task_type=task_type,
+            artifact_path=artifact_path,
+            preprocessor_path=preprocessor_path,
+            library_versions_json=library_versions_json,
+        )
+        self.session.add(model)
+        self.session.flush()
+        return model
+
+    def get_model(self, model_id: int) -> ModelRecord | None:
+        return self.session.get(ModelRecord, model_id)
+
+    def create_scenario(
+        self,
+        dataset_id: int,
+        model_id: int,
+        failure_type: str,
+        severity: float,
+        seed: int,
+        dataset_rows: int,
+        ground_truth_json: dict[str, Any],
+    ) -> Scenario:
+        scen = Scenario(
+            dataset_id=dataset_id,
+            model_id=model_id,
+            failure_type=failure_type,
+            severity=severity,
+            seed=seed,
+            dataset_rows=dataset_rows,
+            ground_truth_json=ground_truth_json,
+        )
+        self.session.add(scen)
+        self.session.flush()
+        return scen
+
+    def get_scenario(self, scenario_id: int) -> Scenario | None:
+        return self.session.get(Scenario, scenario_id)
+
+    def create_run(
+        self,
+        dataset_id: int,
+        model_id: int,
+        status: str = "queued",
+        scenario_id: int | None = None,
+        topology: str = "parallel_critic",
+        original_metrics_json: dict[str, Any] | None = None,
+        mlflow_run_id: str | None = None,
+    ) -> Run:
+        run = Run(
+            dataset_id=dataset_id,
+            model_id=model_id,
+            scenario_id=scenario_id,
+            topology=topology,
+            status=status,
+            original_metrics_json=original_metrics_json,
+            mlflow_run_id=mlflow_run_id,
+        )
+        self.session.add(run)
+        self.session.flush()
+        return run
+
+    def get_run(self, run_id: int) -> Run | None:
+        return self.session.get(Run, run_id)
+
+    def append_step(
+        self,
+        run_id: int,
+        seq_no: int,
+        agent_name: str,
+        event_type: str,
+        status_text: str,
+        payload_json: dict[str, Any],
+        duration_ms: int | None = None,
+    ) -> Step:
+        step = Step(
+            run_id=run_id,
+            seq_no=seq_no,
+            agent_name=agent_name,
+            event_type=event_type,
+            status_text=status_text,
+            payload_json=payload_json,
+            duration_ms=duration_ms,
+        )
+        self.session.add(step)
+        self.session.flush()
+        return step
+
+    def list_steps(self, run_id: int) -> list[Step]:
+        stmt = select(Step).where(Step.run_id == run_id).order_by(Step.seq_no.asc())
+        return list(self.session.scalars(stmt).all())
+
+    def append_audit_log(
+        self,
+        actor: str,
+        action: str,
+        entity_type: str,
+        details_json: dict[str, Any],
+        entity_id: int | None = None,
+    ) -> AuditLog:
+        """Append-only audit log writer (no update/delete operations exist)."""
+        entry = AuditLog(
+            actor=actor,
+            action=action,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            details_json=details_json,
+        )
+        self.session.add(entry)
+        self.session.flush()
+        return entry
+
+    def list_audit_logs(
+        self, entity_type: str | None = None, entity_id: int | None = None
+    ) -> list[AuditLog]:
+        stmt = select(AuditLog).order_by(AuditLog.id.asc())
+        if entity_type is not None:
+            stmt = stmt.where(AuditLog.entity_type == entity_type)
+        if entity_id is not None:
+            stmt = stmt.where(AuditLog.entity_id == entity_id)
+        return list(self.session.scalars(stmt).all())

@@ -1,0 +1,162 @@
+"""Tests for E12: Alembic migrations, SQLAlchemy 2.x models, FK enforcement, and Repository."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from sqlalchemy import inspect
+from sqlalchemy.exc import IntegrityError
+
+from alembic import command
+from modelmedic.data.settings_loader import SettingsError
+from modelmedic.db.engine import get_engine, get_session, resolve_db_url
+from modelmedic.db.repository import Repository
+
+EXPECTED_TABLES = {
+    "datasets",
+    "models",
+    "scenarios",
+    "runs",
+    "steps",
+    "benchmark_results",
+    "chooser_versions",
+    "chat_messages",
+    "approvals",
+    "audit_log",
+}
+
+
+def _alembic_cfg(db_url: str) -> Config:
+    root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    return cfg
+
+
+def test_alembic_upgrade_downgrade_and_all_tables_exist(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'test_mig.db').as_posix()}"
+    cfg = _alembic_cfg(db_url)
+
+    command.upgrade(cfg, "head")
+    eng = get_engine(db_url=db_url)
+    tables_after_up = set(inspect(eng).get_table_names())
+    assert EXPECTED_TABLES.issubset(tables_after_up)
+    eng.dispose()
+
+    command.downgrade(cfg, "base")
+    eng2 = get_engine(db_url=db_url)
+    tables_after_down = set(inspect(eng2).get_table_names())
+    assert EXPECTED_TABLES.isdisjoint(tables_after_down)
+    eng2.dispose()
+
+    command.upgrade(cfg, "head")
+
+
+def test_foreign_keys_enforced_and_chain_roundtrip(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{(tmp_path / 'test_rt.db').as_posix()}"
+    command.upgrade(_alembic_cfg(db_url), "head")
+    eng = get_engine(db_url=db_url)
+
+    # Foreign key violation must raise IntegrityError
+    with pytest.raises(IntegrityError), get_session(engine=eng) as session:
+        repo = Repository(session)
+        repo.create_run(dataset_id=9999, model_id=9999)
+
+    # Full dataset -> model -> scenario -> run -> step chain + append-only audit_log
+    with get_session(engine=eng) as session:
+        repo = Repository(session)
+        ds = repo.create_dataset(
+            name="adult_income",
+            source="openml",
+            parquet_path="data/adult.parquet",
+            row_count=1000,
+            col_count=12,
+            settings_json={"target_column": "income"},
+        )
+        mdl = repo.create_model(
+            dataset_id=ds.id,
+            name="logreg_base",
+            model_family="sklearn",
+            adapter_level="refittable",
+            task_type="classification",
+            artifact_path="models/logreg.joblib",
+            library_versions_json={"scikit-learn": "1.9.1"},
+        )
+        scen = repo.create_scenario(
+            dataset_id=ds.id,
+            model_id=mdl.id,
+            failure_type="subgroup_drop",
+            severity=0.3,
+            seed=42,
+            dataset_rows=1000,
+            ground_truth_json={"affected_subgroup": "B"},
+        )
+        run = repo.create_run(
+            dataset_id=ds.id,
+            model_id=mdl.id,
+            scenario_id=scen.id,
+            status="running",
+            original_metrics_json={"accuracy": 0.78},
+        )
+        repo.append_step(
+            run_id=run.id,
+            seq_no=1,
+            agent_name="Inspector",
+            event_type="detector_result",
+            status_text="Subgroup drop detected",
+            payload_json={"severity": 0.42},
+            duration_ms=120,
+        )
+        repo.append_audit_log(
+            actor="system",
+            action="run_created",
+            entity_type="run",
+            entity_id=run.id,
+            details_json={"topology": "parallel_critic"},
+        )
+        run_id = run.id
+        ds_id = ds.id
+
+    with get_session(engine=eng) as session:
+        repo = Repository(session)
+        fetched_ds = repo.get_dataset(ds_id)
+        fetched_run = repo.get_run(run_id)
+        steps = repo.list_steps(run_id)
+        audits = repo.list_audit_logs(entity_type="run", entity_id=run_id)
+
+        assert fetched_ds is not None and fetched_ds.name == "adult_income"
+        assert fetched_run is not None and fetched_run.status == "running"
+        assert len(steps) == 1 and steps[0].agent_name == "Inspector"
+        assert len(audits) == 1 and audits[0].action == "run_created"
+
+    eng.dispose()
+
+
+def test_audit_log_is_append_only_and_missing_db_url_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo_methods = [m for m in dir(Repository) if "audit" in m.lower()]
+    assert not any(m.startswith(("update_", "delete_", "remove_")) for m in repo_methods)
+
+    for key in ("DB_URL", "MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SettingsError, match="db_url"):
+        resolve_db_url()
+
+
+@pytest.mark.mysql
+def test_mysql_live_migration_optional() -> None:
+    mysql_url = os.getenv("MYSQL_TEST_URL")
+    if not mysql_url:
+        pytest.skip("MYSQL_TEST_URL is not set")
+    cfg = _alembic_cfg(mysql_url)
+    command.upgrade(cfg, "head")
+    eng = get_engine(db_url=mysql_url)
+    assert EXPECTED_TABLES.issubset(set(inspect(eng).get_table_names()))
+    eng.dispose()

@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 10:59 IST
-Current status: Group D (D11: Baseline Trainer) DONE & pushed — waiting for user "continue" to start Group E (task E12).
+Last updated: 2026-12-01 11:07 IST
+Current status: Group E (E12: Database Skeleton) DONE & pushed — waiting for user "continue" to start Group F (task F13).
 Branch: Shiba
-Last commit: (pending Group D commit)
+Last commit: (pending Group E commit)
 
 ---
 
@@ -31,7 +31,7 @@ Last commit: (pending Group D commit)
 - [x] D11. `baseline/trainer.py` — train logistic regression + gradient boosting on TRAIN, evaluate on VALIDATION only, log params/metrics/model to MLflow (local file store), save with joblib; report accuracy, macro-F1, per-class recall; never touch VAULT or TEST
 
 ### Group E — Database Skeleton (src/modelmedic/db/)
-- [ ] E12. `db/engine.py` + `db/models.py` + `db/repository.py` + Alembic migration `0001_initial_schema.py` — SQLAlchemy 2.x ORM matching the DDL in PLAN.md §4; MySQL 8 target, SQLite fallback for tests; `Repository` class with all methods from PLAN.md §2 Step 3; tests run on SQLite, no MySQL required
+- [x] E12. `db/engine.py` + `db/models.py` + `db/repository.py` + Alembic migration `0001_initial_schema.py` — SQLAlchemy 2.x ORM matching the DDL in PLAN.md §4; MySQL 8 target, SQLite fallback for tests; `Repository` class with all methods from PLAN.md §2 Step 3; tests run on SQLite, no MySQL required
 
 ### Group F — API Skeleton (src/modelmedic/api/)
 - [ ] F13. `api/main.py` + `routes_runs.py` + `routes_analysis.py` + `routes_chooser.py` + `routes_chat.py` + `routes_registry.py` — `/health`, M1 route stubs from PLAN.md §5; SSE plumbing with typed event schema; events emitted ONLY by real backend work, never fake; tests with FastAPI TestClient
@@ -42,6 +42,13 @@ Last commit: (pending Group D commit)
 ---
 
 ## Task log (newest first)
+
+### E12 - Database Skeleton & Alembic Migration (db/, alembic/) - DONE
+- What I did: Removed `n_jobs` from `LogisticRegression` in `baseline/trainer.py` (eliminating all 5 sklearn deprecation warnings) and recorded `D-M1-06` (MLflow local file store + SQLite fallback) in `docs/DECISIONS.md`. Built SQLAlchemy 2.x models for all 10 tables in `PLAN.md` §4 (`datasets`, `models`, `scenarios`, `runs`, `steps`, `benchmark_results`, `chooser_versions`, `chat_messages`, `approvals`, `audit_log`), portable across MySQL 8 and SQLite (`PRAGMA foreign_keys=ON`), `get_engine` / `get_session` reading `db_url` via `settings_loader`, `Repository` with M1 CRUD + append-only `audit_log`, and Alembic `0001_initial_schema.py`. Kept `VaultAccess` ledger in `DATA_DIR/vault_ledger.db` for M1 (can migrate to DB later).
+- Files created or changed: `src/modelmedic/baseline/trainer.py`, `docs/DECISIONS.md`, `pyproject.toml`, `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, `alembic/versions/0001_initial_schema.py`, `src/modelmedic/db/__init__.py`, `src/modelmedic/db/engine.py`, `src/modelmedic/db/models.py`, `src/modelmedic/db/repository.py`, `tests/test_db.py`, `docs/M1_TRACKER.md`, `docs/PROGRESS.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 70 passed, 1 skipped (`@pytest.mark.mysql`), 2 deselected, 0 deprecation warnings; `ruff check .` -> All checks passed!
+- Why it matters for the project: Gives ModelMedic a versioned, MySQL 8-ready relational schema with SQLite testability and an append-only audit trail.
+- Commit: pending Group E commit
 
 ### D11 - Baseline Trainer & Idempotent Scenario Build (baseline/trainer.py, splits.py) - DONE
 - What I did: Split `VaultAccess` persistence into `vault_reads` (single-use verification) and `vault_audit_log` (append-only for all reads/builds), making `scenario_build:` idempotent while keeping Verifier reads strictly single-use. Implemented `src/modelmedic/baseline/trainer.py` (`train_baseline`) training `LogisticRegression` and `HistGradientBoostingClassifier` pipelines on `TRAIN` and evaluating on `VALIDATION` only (supporting both clean splits and injector overrides, sampling via `data/sampler`, respecting `n_jobs` and `memory_limit_mb`, saving `.joblib` models, and logging params/metrics/artifacts to local MLflow file store with `MLFLOW_ALLOW_FILE_STORE=true`).
@@ -183,7 +190,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** E12 — `src/modelmedic/db/` (`engine.py`, `models.py`, `repository.py`, Alembic `0001_initial_schema.py`).
-**Half-done:** None (Group D complete).
+**Next task:** F13 — `src/modelmedic/api/` (FastAPI `/health`, M1 route stubs, real-event SSE plumbing, and TestClient tests).
+**Half-done:** None (Group E complete; `VaultAccess` ledger remains in `DATA_DIR/vault_ledger.db` for M1 and can migrate into `db/` later).
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
-**Key context:** Groups A, B, C, and D are complete and tested (67 fast tests passing). **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** Groups A, B, C, D, and E are complete and tested (70 fast tests passing). **Reminder:** run `graphify update .` after finishing each group.

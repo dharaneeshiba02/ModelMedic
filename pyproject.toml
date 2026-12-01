@@ -54,6 +54,7 @@ pythonpath = ["src"]
 addopts = "-v --tb=short"
 markers = [
     "slow: marks tests as slow (1M-row scale tests). Run with: pytest -m slow",
+    "mysql: marks tests requiring a live MySQL 8 instance via MYSQL_TEST_URL",
 ]
 
 [tool.ruff]

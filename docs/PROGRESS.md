@@ -26,10 +26,10 @@
 - [x] `data/sampler.py` (stratified & chunked sampling for 10k–10M rows)
 
 ### 3. db/
-- [ ] `db/engine.py` (SQLAlchemy 2.x pooled engine for MySQL 8 + SQLite test/dev fallback)
-- [ ] `db/models.py` (10 ORM tables matching DDL)
-- [ ] `db/repository.py` (CRUD, batched benchmark inserts, chooser read queries)
-- [ ] Alembic `0001_initial_schema.py` migration
+- [x] `db/engine.py` (SQLAlchemy 2.x pooled engine for MySQL 8 + SQLite test/dev fallback)
+- [x] `db/models.py` (10 ORM tables matching DDL)
+- [x] `db/repository.py` (M1 CRUD + append-only `audit_log`; chooser/benchmark queries in M2)
+- [x] Alembic `0001_initial_schema.py` migration
 
 ### 4. injectors/
 - [x] `injectors/subgroup_drop.py`

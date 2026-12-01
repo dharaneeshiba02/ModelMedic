@@ -169,9 +169,7 @@ def train_baseline(
     mlflow.set_experiment(experiment_name)
 
     estimators: dict[str, Any] = {
-        "logistic_regression": LogisticRegression(
-            max_iter=500, random_state=seed, n_jobs=resolved_n_jobs
-        ),
+        "logistic_regression": LogisticRegression(max_iter=500, random_state=seed),
         "gradient_boosting": HistGradientBoostingClassifier(
             max_iter=100, random_state=seed
         ),
