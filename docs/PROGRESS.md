@@ -1,8 +1,8 @@
 # ModelMedic (RECLAIM) — Progress Tracker
 
 ## Current Focus
-- Group A (`data/`) and Group B (`adapters/`) complete on branch `Shiba` (49 fast tests + 2 slow 1M-row tests passing).
-- Next: Group C (`injectors/`).
+- **Milestone 1 Complete** (Groups A–F: `data/`, `adapters/`, `injectors/`, `baseline/trainer.py`, `db/`, `api/` skeleton + SSE; 93 tests passing incl. 1M-row slow tests).
+- Next: Milestone 2 — `detectors/` (`subgroup_detector.py`, `noise_detector.py`, `shift_detector.py`).
 
 ## Known Issues
 - None yet.
@@ -81,10 +81,10 @@
 - [ ] `benchmark/scaling.py` (measured runtime & peak RSS curve 10k–10M rows)
 
 ### 13. api/
-- [ ] `api/main.py` & `api/routes_runs.py` (start, status, SSE stream, replay, history, approvals)
-- [ ] `api/routes_analysis.py` (detectors, diagnostics, repairs, group comparison)
-- [ ] `api/routes_chooser.py` (chooser compare, benchmark explorer, scaling curves)
-- [ ] `api/routes_chat.py` & `api/routes_registry.py` (chat, model/adapter registry, LLM settings)
+- [x] `api/main.py` & `api/routes_runs.py` (`/health`, M1 501 stubs, real-event SSE stream with `Last-Event-ID`)
+- [x] `api/routes_analysis.py` (M1 501 stubs)
+- [x] `api/routes_chooser.py` (M1 501 stubs)
+- [x] `api/routes_chat.py` & `api/routes_registry.py` (M1 501 stubs)
 
 ### 14. frontend/
 - [ ] `frontend/src/api/client.ts` & `frontend/src/types/events.ts` (typed REST + SSE with polling fallback)

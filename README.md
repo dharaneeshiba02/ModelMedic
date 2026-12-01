@@ -10,8 +10,9 @@
 ## Setup
 
 ```bash
-# 1. Create and activate virtual environment
-python -m venv .venv
+# 1. Create and activate virtual environment (Python 3.12 recommended)
+py -3.12 -m venv .venv    # Windows (if multiple Python versions installed)
+python -m venv .venv      # macOS / Linux / single Python 3.12
 
 # Windows (PowerShell)
 .venv\Scripts\Activate.ps1

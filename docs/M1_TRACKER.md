@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 11:07 IST
-Current status: Group E (E12: Database Skeleton) DONE & pushed — waiting for user "continue" to start Group F (task F13).
+Last updated: 2026-12-01 11:16 IST
+Current status: MILESTONE 1 COMPLETE (Groups A–F + Final Checks) — ready for Milestone 2.
 Branch: Shiba
-Last commit: (pending Group E commit)
+Last commit: (pending Group F & M1 Final commit)
 
 ---
 
@@ -34,14 +34,25 @@ Last commit: (pending Group E commit)
 - [x] E12. `db/engine.py` + `db/models.py` + `db/repository.py` + Alembic migration `0001_initial_schema.py` — SQLAlchemy 2.x ORM matching the DDL in PLAN.md §4; MySQL 8 target, SQLite fallback for tests; `Repository` class with all methods from PLAN.md §2 Step 3; tests run on SQLite, no MySQL required
 
 ### Group F — API Skeleton (src/modelmedic/api/)
-- [ ] F13. `api/main.py` + `routes_runs.py` + `routes_analysis.py` + `routes_chooser.py` + `routes_chat.py` + `routes_registry.py` — `/health`, M1 route stubs from PLAN.md §5; SSE plumbing with typed event schema; events emitted ONLY by real backend work, never fake; tests with FastAPI TestClient
+- [x] F13. `api/main.py` + `routes_runs.py` + `routes_analysis.py` + `routes_chooser.py` + `routes_chat.py` + `routes_registry.py` — `/health`, M1 route stubs from PLAN.md §5; SSE plumbing with typed event schema; events emitted ONLY by real backend work, never fake; tests with FastAPI TestClient
 
 ### Final Checks
-- [ ] FIN. `pytest -q` all pass; `ruff check .` clean; update `docs/PROGRESS.md` and `docs/DECISIONS.md`
+- [x] FIN. `pytest -q` all pass; `ruff check .` clean; update `docs/PROGRESS.md` and `docs/DECISIONS.md`
 
 ---
 
 ## Task log (newest first)
+
+### F13 & FIN - API Skeleton, SSE Plumbing, and Milestone 1 Sign-off - DONE
+- What I did: Built FastAPI backend (`api/main.py`, `api/event_bus.py`, `routes_runs.py`, `routes_analysis.py`, `routes_chooser.py`, `routes_chat.py`, `routes_registry.py`) with `/health`, 501 M1 stubs, real-event `EventBus` persisting to `steps` and supporting `Last-Event-ID` SSE reconnect replay, local-only CORS (`frontend_origin`), and zero pickle/VAULT exposure. Updated `.env.example` with all `AppSettings` keys, added `api_host`/`api_port`/`frontend_origin` to `settings_loader.py`, and ran the full `pytest -q` suite (including both 1M-row `@pytest.mark.slow` tests).
+- Summary of Milestone 1:
+  - **What exists:** Python 3.12.10 environment; frozen Pydantic `types.py`; `settings_loader.py` with secret redaction; lazy Polars/DuckDB `io.py`; deterministic 4-way `splits.py` with persistent atomic `VaultAccess` SQLite ledger, manifest tamper detection, `PublicSplitManifest`, and static source guard; `sampler.py`; `ModelAdapter` + 4 family adapters (`sklearn`, `xgboost`, `lightgbm`, `catboost`); 3 core injectors (`subgroup_drop`, `noisy_labels`, `data_shift` per `D-M1-03 revised`); `baseline/trainer.py` with MLflow local file store; SQLAlchemy 2.x + Alembic `0001_initial_schema.py` (10 tables); FastAPI `/health`, 501 stubs, and real-event SSE.
+  - **What is deferred:** Live MySQL 8 server execution (tested via SQLite; `@pytest.mark.mysql` test ready when `MYSQL_TEST_URL` is set) and migrating the `VaultAccess` ledger from `DATA_DIR/vault_ledger.db` into the MySQL DB; detectors, diagnostics, repairs, verifier, chooser, LLM client, LangGraph agents, and React UI (Milestones 2+).
+  - **Decisions:** `D-M1-01` (configurable `n_jobs`), `D-M1-02` (baseline trainer in M1), `D-M1-03 revised` (injector split scope), `D-M1-04` (`trust_pickle=False` & M1 classification-only adapters), `D-M1-05` (`VaultAccess`/`PublicSplitManifest` software guard), `D-M1-06` (MLflow local file store + SQLite fallback).
+- Files created or changed: `src/modelmedic/api/*`, `src/modelmedic/data/settings_loader.py`, `.env.example`, `README.md`, `tests/test_api_sse.py`, `docs/M1_TRACKER.md`, `docs/PROGRESS.md`
+- Tests run and result: `pytest -q` (full suite incl. slow) -> 93 passed, 1 skipped (`@pytest.mark.mysql`); `ruff check .` -> All checks passed!
+- Why it matters for the project: Completes Milestone 1 end-to-end with verified data isolation, multi-family model loading, failure injection, baseline tracking, DB migrations, and real-event SSE streaming.
+- Commit: pending Group F & M1 Final commit
 
 ### E12 - Database Skeleton & Alembic Migration (db/, alembic/) - DONE
 - What I did: Removed `n_jobs` from `LogisticRegression` in `baseline/trainer.py` (eliminating all 5 sklearn deprecation warnings) and recorded `D-M1-06` (MLflow local file store + SQLite fallback) in `docs/DECISIONS.md`. Built SQLAlchemy 2.x models for all 10 tables in `PLAN.md` §4 (`datasets`, `models`, `scenarios`, `runs`, `steps`, `benchmark_results`, `chooser_versions`, `chat_messages`, `approvals`, `audit_log`), portable across MySQL 8 and SQLite (`PRAGMA foreign_keys=ON`), `get_engine` / `get_session` reading `db_url` via `settings_loader`, `Repository` with M1 CRUD + append-only `audit_log`, and Alembic `0001_initial_schema.py`. Kept `VaultAccess` ledger in `DATA_DIR/vault_ledger.db` for M1 (can migrate to DB later).
@@ -190,7 +201,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** F13 — `src/modelmedic/api/` (FastAPI `/health`, M1 route stubs, real-event SSE plumbing, and TestClient tests).
-**Half-done:** None (Group E complete; `VaultAccess` ledger remains in `DATA_DIR/vault_ledger.db` for M1 and can migrate into `db/` later).
+**Next task:** Milestone 2 — `detectors/` (`subgroup_detector.py`, `noise_detector.py`, `shift_detector.py`).
+**Half-done:** None (Milestone 1 complete; live MySQL run and DB-backed `VaultAccess` ledger deferred to later milestones).
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
-**Key context:** Groups A, B, C, D, and E are complete and tested (70 fast tests passing). **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** All Milestone 1 groups (ENV0, A–F) are complete and tested (93 passed incl. 1M-row slow tests, 1 skipped MySQL test). **Reminder:** run `graphify update .` after finishing each group.
