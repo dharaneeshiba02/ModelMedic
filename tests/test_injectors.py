@@ -4,12 +4,14 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 
 from modelmedic.data.io import ROW_ID_COL, ingest_to_parquet
 from modelmedic.data.splits import (
     VaultAccess,
+    VaultAlreadyUsedError,
     create_four_way_split,
     load_split_lazy,
     load_split_manifest,
@@ -207,3 +209,21 @@ def test_no_vault_access_in_injectors_source() -> None:
     for py_file in inj_dir.glob("*.py"):
         text = py_file.read_text(encoding="utf-8")
         assert "VaultAccess" not in text, f"VaultAccess found in {py_file.name}"
+
+
+def test_data_shift_rerunnable_while_verifier_stays_single_use(tmp_path: Path) -> None:
+    manifest, settings = _make_split_dataset(tmp_path)
+    out_dir = tmp_path / "ds_rerun"
+
+    # Re-running inject_data_shift with identical seed, out_dir, and scenario_id succeeds twice
+    inject_data_shift(manifest, settings, severity=0.5, seed=12, out_dir=out_dir, scenario_id="same_id")
+    inject_data_shift(manifest, settings, severity=0.5, seed=12, out_dir=out_dir, scenario_id="same_id")
+
+    token = VaultAccess()
+    build_entries = [e for e in token.audit_log if e.run_id == "scenario_build:same_id"]
+    assert len(build_entries) == 2
+
+    # Verifier read for a given run_id remains strictly single-use
+    load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="verify_once").collect()
+    with pytest.raises(VaultAlreadyUsedError):
+        load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="verify_once").collect()

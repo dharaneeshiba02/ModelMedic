@@ -128,13 +128,25 @@ class VaultAccess:
                 )
                 """
             )
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS vault_audit_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    run_id TEXT NOT NULL,
+                    verifier_id TEXT NOT NULL,
+                    purpose TEXT NOT NULL,
+                    timestamp TEXT NOT NULL,
+                    row_count INTEGER NOT NULL
+                )
+                """
+            )
 
     @property
     def audit_log(self) -> list[VaultAuditEntry]:
         """Return all authorized VAULT reads from the persistent ledger in order."""
         with self._lock, self._connect() as con:
             rows = con.execute(
-                "SELECT run_id, purpose, timestamp, row_count FROM vault_reads ORDER BY rowid ASC"
+                "SELECT run_id, purpose, timestamp, row_count FROM vault_audit_log ORDER BY id ASC"
             ).fetchall()
         return [
             VaultAuditEntry(
@@ -151,8 +163,15 @@ class VaultAccess:
         run_id: str,
         purpose: str = "final_verification",
         row_count: int = 0,
+        *,
+        single_use: bool = True,
     ) -> None:
-        """Atomically check and record an authorized VAULT read for `run_id`."""
+        """Atomically check and record an authorized VAULT read for `run_id`.
+
+        Verification reads (`single_use=True`) are strictly one-per-run_id.
+        Scenario build transforms (`single_use=False`) append to the audit log
+        on every build so benchmark scenarios are re-runnable without blocking.
+        """
         if not run_id or not run_id.strip():
             raise VaultAccessError("A non-empty run_id is required to read VAULT data.")
         ts = datetime.now(UTC).isoformat()
@@ -161,8 +180,14 @@ class VaultAccess:
             try:
                 con.execute("BEGIN IMMEDIATE")
                 try:
+                    if single_use:
+                        con.execute(
+                            "INSERT INTO vault_reads (run_id, verifier_id, purpose, timestamp, row_count) "
+                            "VALUES (?, ?, ?, ?, ?)",
+                            (run_id, self.verifier_id, purpose, ts, row_count),
+                        )
                     con.execute(
-                        "INSERT INTO vault_reads (run_id, verifier_id, purpose, timestamp, row_count) "
+                        "INSERT INTO vault_audit_log (run_id, verifier_id, purpose, timestamp, row_count) "
                         "VALUES (?, ?, ?, ?, ?)",
                         (run_id, self.verifier_id, purpose, ts, row_count),
                     )
@@ -485,13 +510,19 @@ def apply_vault_feature_transform(
            single verification read for any evaluation `run_id`.
     """
     injector_token = VaultAccess(verifier_id="scenario_injector")
-    vault_df = load_split_lazy(
-        manifest=manifest,
-        split_name=SplitName.VAULT,
-        vault_access=injector_token,
+    vault_count = manifest.row_counts.get(SplitName.VAULT.value, 0)
+    injector_token.authorize_read(
         run_id=f"scenario_build:{scenario_id}",
         purpose="data_shift_injection",
-    ).collect(engine="streaming")
+        row_count=vault_count,
+        single_use=False,
+    )
+    idx_lf = pl.scan_parquet(manifest.index_path_for(SplitName.VAULT))
+    vault_df = (
+        pl.scan_parquet(manifest.parquet_path)
+        .join(idx_lf, on=ROW_ID_COL, how="inner")
+        .collect(engine="streaming")
+    )
     transformed = transform_fn(vault_df)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     transformed.write_parquet(out_path)

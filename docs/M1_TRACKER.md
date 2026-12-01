@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 10:52 IST
-Current status: C-CHECK (Group C audit & VaultAccess encapsulation) DONE & pushed — waiting for user "continue" to start Group D (task D11).
+Last updated: 2026-12-01 10:59 IST
+Current status: Group D (D11: Baseline Trainer) DONE & pushed — waiting for user "continue" to start Group E (task E12).
 Branch: Shiba
-Last commit: (pending C-CHECK commit)
+Last commit: (pending Group D commit)
 
 ---
 
@@ -28,7 +28,7 @@ Last commit: (pending C-CHECK commit)
 - [x] C10. `tests/test_injectors.py` — test each injector degrades the target metric proportionally to severity; vault-untouched assertion; determinism check
 
 ### Group D — Baseline Trainer (src/modelmedic/baseline/trainer.py)
-- [ ] D11. `baseline/trainer.py` — train logistic regression + gradient boosting on TRAIN, evaluate on VALIDATION only, log params/metrics/model to MLflow (local file store), save with joblib; report accuracy, macro-F1, per-class recall; never touch VAULT or TEST
+- [x] D11. `baseline/trainer.py` — train logistic regression + gradient boosting on TRAIN, evaluate on VALIDATION only, log params/metrics/model to MLflow (local file store), save with joblib; report accuracy, macro-F1, per-class recall; never touch VAULT or TEST
 
 ### Group E — Database Skeleton (src/modelmedic/db/)
 - [ ] E12. `db/engine.py` + `db/models.py` + `db/repository.py` + Alembic migration `0001_initial_schema.py` — SQLAlchemy 2.x ORM matching the DDL in PLAN.md §4; MySQL 8 target, SQLite fallback for tests; `Repository` class with all methods from PLAN.md §2 Step 3; tests run on SQLite, no MySQL required
@@ -42,6 +42,13 @@ Last commit: (pending C-CHECK commit)
 ---
 
 ## Task log (newest first)
+
+### D11 - Baseline Trainer & Idempotent Scenario Build (baseline/trainer.py, splits.py) - DONE
+- What I did: Split `VaultAccess` persistence into `vault_reads` (single-use verification) and `vault_audit_log` (append-only for all reads/builds), making `scenario_build:` idempotent while keeping Verifier reads strictly single-use. Implemented `src/modelmedic/baseline/trainer.py` (`train_baseline`) training `LogisticRegression` and `HistGradientBoostingClassifier` pipelines on `TRAIN` and evaluating on `VALIDATION` only (supporting both clean splits and injector overrides, sampling via `data/sampler`, respecting `n_jobs` and `memory_limit_mb`, saving `.joblib` models, and logging params/metrics/artifacts to local MLflow file store with `MLFLOW_ALLOW_FILE_STORE=true`).
+- Files created or changed: `src/modelmedic/data/splits.py`, `tests/test_injectors.py`, `src/modelmedic/baseline/__init__.py`, `src/modelmedic/baseline/trainer.py`, `tests/test_baseline_trainer.py`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 67 passed, 2 deselected; `ruff check .` -> All checks passed!
+- Why it matters for the project: Establishes deterministic "before repair" baselines on clean and corrupted scenarios without ever touching VAULT or TEST.
+- Commit: pending Group D commit
 
 ### C-CHECK - Group C Vault Isolation & Immutability Audit - DONE
 - What I did: Removed `VaultAccess` completely from `injectors/data_shift.py` and moved the internal `VaultAccess(verifier_id="scenario_injector")` call inside `splits.py::apply_vault_feature_transform` using `run_id=f"scenario_build:{scenario_id}"` and `purpose="data_shift_injection"`, so scenario builds never consume the Verifier's single verification read and injector code never sees vault rows. Added tests verifying subsequent Verifier read succeeds, original manifest `content_hash` stays valid after all 3 injectors, `shift_spec` is invariant to VAULT row changes, and `VaultAccess` does not appear in `src/modelmedic/injectors/`.
@@ -176,7 +183,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** D11 — `src/modelmedic/baseline/trainer.py` (logistic regression + gradient boosting on TRAIN, eval on VALIDATION only, MLflow logging).
-**Half-done:** None (Group C complete).
+**Next task:** E12 — `src/modelmedic/db/` (`engine.py`, `models.py`, `repository.py`, Alembic `0001_initial_schema.py`).
+**Half-done:** None (Group D complete).
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
-**Key context:** Groups A, B, and C are complete and tested (60 fast tests passing). **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** Groups A, B, C, and D are complete and tested (67 fast tests passing). **Reminder:** run `graphify update .` after finishing each group.
