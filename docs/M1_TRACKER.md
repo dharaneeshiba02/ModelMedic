@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-11-30 16:17 IST
-Current status: Group A (A1–A5) DONE — waiting for user "continue" to start Group B (task B6).
+Last updated: 2026-12-01 09:06 IST
+Current status: Graphify and Ponytail tooling installed and committed — waiting for user "continue" to start Group B (task B6).
 Branch: Shiba
-Last commit: (pending A5 commit)
+Last commit: (pending "Add graphify and ponytail tooling")
 
 ---
 
@@ -42,6 +42,13 @@ Last commit: (pending A5 commit)
 ---
 
 ## Task log (newest first)
+
+### TOOL0 - Graphify and Ponytail tooling setup - DONE
+- What I did: Installed `uv==0.13.10` and `graphifyy==0.9.124`, ran `graphify antigravity install`, added `graphify-out/` to `.gitignore`, built the initial graph for `src/`, `tests/`, `docs/` (296 nodes, 559 edges, 20 communities), installed `ponytail==5.3.3` (`ebd8654`) into `.agents/plugins/ponytail/` (without `.git`), and merged the Ponytail section into `AGENTS.md` with explicit project precedence rules.
+- Files created or changed: `AGENTS.md`, `.gitignore`, `.agents/rules/graphify.md`, `.agents/workflows/graphify.md`, `.agents/plugins/ponytail/`, `docs/M1_TRACKER.md`
+- Tests run and result: `graphify update .` succeeded (24 files extracted).
+- Why it matters for the project: Gives every session AST-based architecture navigation (`graphify`) and concise coding discipline (`ponytail`).
+- Commit: pending "Add graphify and ponytail tooling"
 
 ### A-FIX - Pyrefly & Ruff static check fixes - DONE
 - What I did: Added explicit `None` checks with clear error messages after DuckDB `fetchone()` calls in `data/io.py` and `data/splits.py`, removed the unnecessary `int(round(...))` in `data/sampler.py`, switched string enums in `types.py` to `StrEnum` for Python 3.12/Ruff `UP042`, and added unit tests for the new `None` error paths.
@@ -115,6 +122,6 @@ _None yet._
 ## How to resume
 
 **Next task:** B6 — `src/modelmedic/adapters/base.py` (ModelAdapter ABC with BLACK_BOX and REFITTABLE levels).
-**Half-done:** None (Group A complete).
+**Half-done:** None.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
-**Key context:** All 5 Group A modules (`types.py`, `settings_loader.py`, `io.py`, `splits.py`, `sampler.py`) are complete, tested, and committed on `Shiba`. Waiting for user "continue" before starting Group B.
+**Key context:** All 5 Group A modules (`types.py`, `settings_loader.py`, `io.py`, `splits.py`, `sampler.py`) are complete, tested, and committed on `Shiba`. **Reminder:** run `graphify update .` after finishing each group.
