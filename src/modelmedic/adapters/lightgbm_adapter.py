@@ -36,6 +36,11 @@ _REGRESSION_PREFIXES = (
 )
 
 
+def _to_python_int(value: int | np.integer[Any]) -> int:
+    """Convert a Python int or numpy integer scalar to a built-in Python int."""
+    return value.item() if isinstance(value, np.integer) else value
+
+
 class LightGBMClassifierAdapter(ModelAdapter):
     """REFITTABLE adapter for scikit-learn API `lightgbm.LGBMClassifier`."""
 
@@ -44,7 +49,7 @@ class LightGBMClassifierAdapter(ModelAdapter):
         self._model = model
         self._classes = np.asarray(model.classes_)
         n_feat = getattr(model, "n_features_in_", None) or model.n_features_
-        self._n_features = int(n_feat)
+        self._n_features = _to_python_int(n_feat)
 
     @property
     def classes_(self) -> np.ndarray:
@@ -109,7 +114,7 @@ class LightGBMBoosterAdapter(ModelAdapter):
         super().__init__(metadata)
         self._booster = booster
         self._classes = np.arange(n_classes)
-        self._n_features = int(booster.num_feature())
+        self._n_features = booster.num_feature()
 
     @property
     def classes_(self) -> np.ndarray:
@@ -142,7 +147,7 @@ def build_lightgbm_adapter(
 
     if isinstance(obj, lgb.LGBMClassifier):
         feat_names = (
-            [str(c) for c in obj.feature_name_]
+            list(obj.feature_name_)
             if hasattr(obj, "feature_name_") and obj.feature_name_
             else None
         )
@@ -169,7 +174,7 @@ def build_lightgbm_adapter(
         num_class = int(dump.get("num_class", 1))
         n_classes = 2 if num_class <= 1 else num_class
         raw_names = obj.feature_name()
-        feat_names = [str(c) for c in raw_names] if raw_names else None
+        feat_names = list(raw_names) if raw_names else None
         meta = ModelMetadata(
             model_family="lightgbm",
             adapter_level=AdapterLevel.BLACK_BOX,

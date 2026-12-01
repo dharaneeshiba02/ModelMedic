@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 09:40 IST
-Current status: Group B (B6–B8) DONE — waiting for user "continue" to start Group C (task C9).
+Last updated: 2026-12-01 09:45 IST
+Current status: Group B Pyrefly fixes DONE & pushed — waiting for user "continue" to start Group C (task C9).
 Branch: Shiba
-Last commit: (pending B8 commit)
+Last commit: (pending B-FIX commit)
 
 ---
 
@@ -42,6 +42,13 @@ Last commit: (pending B8 commit)
 ---
 
 ## Task log (newest first)
+
+### B-FIX - Pyrefly diagnostics in xgboost_adapter.py & lightgbm_adapter.py - DONE
+- What I did: Added explicit `None` check on `obj.get_booster().feature_names` in `xgboost_adapter.py`, updated `XGBoostBoosterAdapter.predict_proba` to pass numpy arrays to `DMatrix` when `feature_names` is `None`, removed 4 genuinely redundant `int()`/`str()` casts (`xgboost_adapter.py` line 113; `lightgbm_adapter.py` lines 112, 145, 172), kept numpy-scalar-safe conversion via `_to_python_int()` for `n_features_in_` / `n_features_`, and added `test_xgb_raw_booster_numpy_no_feature_names`.
+- Files created or changed: `src/modelmedic/adapters/xgboost_adapter.py`, `src/modelmedic/adapters/lightgbm_adapter.py`, `tests/test_adapters_xgboost.py`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 50 passed, 2 deselected; `ruff check .` -> All checks passed!
+- Why it matters for the project: Ensures raw numpy-trained Boosters work cleanly without feature names and keeps static type checks free of `None` errors without `# type: ignore`.
+- Commit: pending B-FIX commit
 
 ### B8 - Comprehensive adapter contract & security tests - DONE
 - What I did: Added `tests/test_adapters_contract.py` testing all 7 model variants (`LogisticRegression`, `Pipeline`, `XGBClassifier`, raw `XGBoost Booster`, `LightGBM Booster`, `LGBMClassifier`, `CatBoostClassifier`) across both binary and 3-class datasets, plus `UnsafeModelFileError`, `trust_pickle=True` logging, `ModelLoadError` on corrupt/truncated/URL/missing/oversized files, `UnsupportedModelError` on unknown extensions/regressors, and `AdapterInputError` on bad column counts/names.

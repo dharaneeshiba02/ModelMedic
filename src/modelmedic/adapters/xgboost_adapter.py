@@ -22,6 +22,11 @@ from modelmedic.adapters.base import (
 from modelmedic.types import AdapterLevel, ModelMetadata, TaskType
 
 
+def _to_python_int(value: int | np.integer[Any]) -> int:
+    """Convert a Python int or numpy integer scalar to a built-in Python int."""
+    return value.item() if isinstance(value, np.integer) else value
+
+
 def _is_regression_objective(objective_name: str) -> bool:
     return objective_name.startswith(("reg:", "count:", "survival:", "rank:"))
 
@@ -44,7 +49,7 @@ class XGBoostClassifierAdapter(ModelAdapter):
         n_feat = getattr(model, "n_features_in_", None)
         if n_feat is None:
             n_feat = model.get_booster().num_features()
-        self._n_features = int(n_feat)
+        self._n_features = _to_python_int(n_feat)
 
     @property
     def classes_(self) -> np.ndarray:
@@ -110,7 +115,7 @@ class XGBoostBoosterAdapter(ModelAdapter):
         super().__init__(metadata)
         self._booster = booster
         self._classes = np.arange(n_classes)
-        self._n_features = int(booster.num_features())
+        self._n_features = booster.num_features()
 
     @property
     def classes_(self) -> np.ndarray:
@@ -122,7 +127,11 @@ class XGBoostBoosterAdapter(ModelAdapter):
 
     def predict_proba(self, X: pd.DataFrame | pl.DataFrame) -> np.ndarray:
         df = self._validate_input(X)
-        dmat = xgb.DMatrix(df, feature_names=self.feature_names)
+        dmat = (
+            xgb.DMatrix(df, feature_names=self.feature_names)
+            if self.feature_names is not None
+            else xgb.DMatrix(df.to_numpy())
+        )
         raw = self._booster.predict(dmat)
         return self._normalize_proba(raw, len(df))
 
@@ -143,10 +152,11 @@ def build_xgboost_adapter(
         )
 
     if isinstance(obj, xgb.XGBClassifier):
-        feat_names = (
+        booster_names = obj.get_booster().feature_names
+        feat_names: list[str] | None = (
             [str(c) for c in obj.feature_names_in_]
             if hasattr(obj, "feature_names_in_")
-            else (list(obj.get_booster().feature_names) if obj.get_booster().feature_names else None)
+            else (list(booster_names) if booster_names is not None else None)
         )
         meta = ModelMetadata(
             model_family="xgboost",

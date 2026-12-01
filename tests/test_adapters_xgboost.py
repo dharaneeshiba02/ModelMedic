@@ -75,3 +75,29 @@ def test_xgb_regressor_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(UnsupportedModelError, match="regression is outside M1 scope"):
         load_model_adapter(path)
+
+
+def test_xgb_raw_booster_numpy_no_feature_names(tmp_path: Path) -> None:
+    from modelmedic.adapters.base import AdapterInputError
+
+    rng = np.random.default_rng(77)
+    X_np = rng.normal(size=(60, 3))
+    y_np = rng.integers(0, 2, size=60)
+    dtrain = xgb.DMatrix(X_np, label=y_np)
+    booster = xgb.train({"objective": "binary:logistic", "max_depth": 2}, dtrain, num_boost_round=4)
+    path = tmp_path / "raw_numpy_booster.json"
+    booster.save_model(str(path))
+
+    adapter = load_model_adapter(path)
+    assert adapter.capability_level == AdapterLevel.BLACK_BOX
+    assert adapter.feature_names is None
+    assert adapter.n_features == 3
+
+    df_ok = pd.DataFrame(X_np, columns=["c0", "c1", "c2"])
+    proba = adapter.predict_proba(df_ok)
+    assert proba.shape == (60, 2)
+    assert np.allclose(proba.sum(axis=1), 1.0)
+
+    df_bad = pd.DataFrame(X_np[:, :2], columns=["c0", "c1"])
+    with pytest.raises(AdapterInputError, match="Expected 3 features"):
+        adapter.predict_proba(df_bad)
