@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -51,7 +51,7 @@ def get_session(
     engine: Engine | None = None,
     db_url: str | None = None,
     settings: AppSettings | None = None,
-) -> Iterator[Session]:
+) -> Generator[Session]:
     """Yield a transactional SQLAlchemy Session, committing on exit or rolling back on error."""
     eng = engine if engine is not None else get_engine(db_url=db_url, settings=settings)
     factory = sessionmaker(bind=eng, autoflush=False, expire_on_commit=False)

@@ -324,7 +324,7 @@ def create_four_way_split(
 
     # Load only row_id and target_column into memory (2 columns) for stratified assignment.
     id_target_df = lf.select([ROW_ID_COL, settings.target_column]).collect(engine="streaming")
-    null_targets = int(id_target_df[settings.target_column].null_count())
+    null_targets = id_target_df[settings.target_column].null_count()
     if null_targets > 0:
         raise DataValidationError(
             f"Target column '{settings.target_column}' contains {null_targets} null value(s); "
