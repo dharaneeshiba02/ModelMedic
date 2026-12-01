@@ -199,6 +199,19 @@ _None yet._
 
 ---
 
+## Pre-merge checks (2026-12-01)
+
+| Check | Result | Details |
+|---|---|---|
+| **1. Type Check (`pyrefly` + `ruff`)** | **PASS** | `pyrefly check src tests` -> `0 errors` (0 warnings, 1 suppressed); `ruff check .` -> `All checks passed!`; `pytest -q` -> `93 passed, 1 skipped` (with `PYTHONPATH=""`). |
+| **2. Clean Clone Test (`ModelMedic-test`)** | **PASS** | Cloned `Shiba` fresh, created Python 3.12 `.venv`, `pip install -e ".[dev]"` succeeded (`setuptools.build_meta`), `pytest -q` -> `93 passed, 1 skipped` (`PYTHONPATH=""`), `import modelmedic` OK, `alembic upgrade head` OK, `uvicorn /health` -> `200 OK`. |
+| **3. File Hygiene & Secrets** | **PASS** | `git status` clean; `git ls-files` has zero `.env`, `.venv/`, `data/`, `mlruns/`, `graphify-out/`, `*.pkl`, `*.joblib`, `*.parquet`, `*.db`; `git grep` found 0 real secrets. |
+| **4. Clean Up** | **PASS** | `D:\Project Phase II\ModelMedic-test` deleted (`Test-Path` = `False`). |
+
+**PR Readiness:** Safe to open pull request (`Shiba` -> `main`).
+
+---
+
 ## How to resume
 
 **Next task:** Milestone 2 — `detectors/` (`subgroup_detector.py`, `noise_detector.py`, `shift_detector.py`).
