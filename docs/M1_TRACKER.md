@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 09:06 IST
-Current status: Graphify and Ponytail tooling installed and committed — waiting for user "continue" to start Group B (task B6).
+Last updated: 2026-12-01 09:32 IST
+Current status: Group B, task B6 (`adapters/base.py`) DONE — starting B7 (`adapters/loader.py` & family adapters).
 Branch: Shiba
-Last commit: (pending "Add graphify and ponytail tooling")
+Last commit: (pending B6 commit)
 
 ---
 
@@ -19,8 +19,8 @@ Last commit: (pending "Add graphify and ponytail tooling")
 - [x] A5. `data/sampler.py` — `sample_split` (stratified, respects rare subgroups) and `iter_split_chunks` (generator, big-data safe); both refuse VAULT without a `VaultAccess` token
 
 ### Group B — Model Adapters (src/modelmedic/adapters/)
-- [ ] B6. `adapters/base.py` — `ModelAdapter` ABC with `AdapterLevel` (BLACK_BOX / REFITTABLE), `ModelMetadata` Pydantic model, abstract `predict/predict_proba`, optional `clone_unfitted/fit/save`; `BLACK_BOX` raises `NotImplementedError` on `fit`
-- [ ] B7. `adapters/loader.py` + four family adapters (`sklearn_adapter.py`, `xgboost_adapter.py`, `lightgbm_adapter.py`, `catboost_adapter.py`) — detect family from file extension + class; pickle security warning in docstring and log; wrap raw `xgboost.Booster` to accept DataFrame; `load_model_adapter(path, task_type, preprocessor_path, trusted_source)` function
+- [x] B6. `adapters/base.py` — `ModelAdapter` ABC with `AdapterLevel` (BLACK_BOX / REFITTABLE), `ModelMetadata` Pydantic model, abstract `predict/predict_proba`, optional `clone_unfitted/fit/save`; `BLACK_BOX` raises `NotImplementedError` on `fit`
+- [~] B7. `adapters/loader.py` + four family adapters (`sklearn_adapter.py`, `xgboost_adapter.py`, `lightgbm_adapter.py`, `catboost_adapter.py`) — detect family from file extension + class; pickle security warning in docstring and log; wrap raw `xgboost.Booster` to accept DataFrame; `load_model_adapter(path, task_type, preprocessor_path, trusted_source)` function
 - [ ] B8. `tests/test_adapters.py` — contract tests per family (sklearn, XGBoost sklearn+native .json+Booster, LightGBM sklearn+.txt, CatBoost sklearn+.cbm); version-mismatch warning test; BLACK_BOX raises NotImplementedError on fit; all tests use tiny models trained inside the test
 
 ### Group C — Failure Injectors (src/modelmedic/injectors/)
@@ -42,6 +42,13 @@ Last commit: (pending "Add graphify and ponytail tooling")
 ---
 
 ## Task log (newest first)
+
+### B6 - ModelAdapter base class (adapters/base.py) - DONE
+- What I did: Implemented `ModelAdapter` ABC in `src/modelmedic/adapters/base.py` with `AdapterLevel` (`BLACK_BOX`/`REFITTABLE`), `classes_`, `n_features`, `feature_names`, `_validate_input` (`AdapterInputError`), `_normalize_proba` (always `(n_rows, n_classes)` summing to 1), and `AdapterCapabilityError` on `fit`/`clone_unfitted` for `BLACK_BOX`. Extended `ModelMetadata` in `types.py` (`source_path`, `file_hash`, `library_version`) and added `max_model_file_mb` (default 500 MB) to `settings_loader.py`.
+- Files created or changed: `src/modelmedic/adapters/__init__.py`, `src/modelmedic/adapters/base.py`, `src/modelmedic/types.py`, `src/modelmedic/data/settings_loader.py`, `tests/test_adapters_base.py`, `pyproject.toml`, `docs/DECISIONS.md`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 19 passed, 2 deselected; `ruff check .` -> All checks passed!
+- Why it matters for the project: Gives all 4 ML family adapters a uniform, non-mutating prediction/refit contract and consistent probability shapes.
+- Commit: pending B6 commit
 
 ### TOOL0 - Graphify and Ponytail tooling setup - DONE
 - What I did: Installed `uv==0.13.10` and `graphifyy==0.9.124`, ran `graphify antigravity install`, added `graphify-out/` to `.gitignore`, built the initial graph for `src/`, `tests/`, `docs/` (296 nodes, 559 edges, 20 communities), installed `ponytail==5.3.3` (`ebd8654`) into `.agents/plugins/ponytail/` (without `.git`), and merged the Ponytail section into `AGENTS.md` with explicit project precedence rules.
@@ -121,7 +128,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** B6 — `src/modelmedic/adapters/base.py` (ModelAdapter ABC with BLACK_BOX and REFITTABLE levels).
+**Next task:** B7 — `src/modelmedic/adapters/loader.py` + family adapters (`sklearn`, `xgboost`, `lightgbm`, `catboost`).
 **Half-done:** None.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
 **Key context:** All 5 Group A modules (`types.py`, `settings_loader.py`, `io.py`, `splits.py`, `sampler.py`) are complete, tested, and committed on `Shiba`. **Reminder:** run `graphify update .` after finishing each group.

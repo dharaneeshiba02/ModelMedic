@@ -116,6 +116,9 @@ class ModelMetadata(BaseModel):
     model_family: Literal["sklearn", "xgboost", "lightgbm", "catboost", "mlp", "onnx"]
     adapter_level: AdapterLevel
     task_type: TaskType
+    source_path: Path | None = None
+    file_hash: str | None = None
+    library_version: str | None = None
     library_versions: dict[str, str] = Field(default_factory=dict)
     version_warnings: list[str] = Field(default_factory=list)
     feature_names: list[str] | None = None

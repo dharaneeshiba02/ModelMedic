@@ -49,6 +49,7 @@ class AppSettings(BaseSettings):
     random_seed: int = Field(default=42, ge=0)
     n_jobs: int = Field(default_factory=_default_n_jobs, ge=1)
     memory_limit_mb: int = Field(..., gt=0)
+    max_model_file_mb: int = Field(default=500, gt=0)
     data_dir: Path = Field(...)
     mlflow_uri: str = Field(..., min_length=1)
     db_url: SecretStr = Field(...)
