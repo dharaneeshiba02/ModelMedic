@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 09:45 IST
-Current status: Group B Pyrefly fixes DONE & pushed — waiting for user "continue" to start Group C (task C9).
+Last updated: 2026-12-01 09:50 IST
+Current status: A-HARDEN (`data/splits.py` hardening) DONE & pushed — waiting for user "continue" to start Group C (task C9).
 Branch: Shiba
-Last commit: (pending B-FIX commit)
+Last commit: (pending A-HARDEN commit)
 
 ---
 
@@ -42,6 +42,19 @@ Last commit: (pending B-FIX commit)
 ---
 
 ## Task log (newest first)
+
+### A-HARDEN - Hardening data/splits.py (VaultAccess ledger, manifest hash, determinism, guard) - DONE
+- What I did:
+  1. Replaced in-memory `VaultAccess` set with a persistent SQLite ledger under `DATA_DIR/vault_ledger.db`, guarded by a per-path `threading.Lock` + SQLite `BEGIN IMMEDIATE` transaction so separate instances and racing threads cannot bypass single-read-per-run.
+  2. Added `ManifestTamperedError` and `_compute_manifest_hash` (incorporating Parquet size + SHA-256 and all 4 sorted index files) verified in `load_split_manifest`.
+  3. Added `np.sort(row_ids)` before `rng.shuffle(row_ids)` in `create_four_way_split` so splits are invariant to input Parquet row order.
+  4. Added `PublicSplitManifest` + `to_public_manifest` omitting `vault_idx_path`, moved VAULT gate into `authorize_split_access` in `splits.py`, added a static source guard test scanning `src/modelmedic/`, and documented the software-guard scope in `splits.py` and `docs/DECISIONS.md` (`D-M1-05`).
+  5. Rejected null target values with `DataValidationError` and computed the exact minimum rows per class for `TinyClassError` (`6` for `60/15/10/15`).
+  6. Added `tests/conftest.py` (`DATA_DIR` per-test isolation) and 7 tests in `tests/test_splits_harden.py`.
+- Files created or changed: `src/modelmedic/data/splits.py`, `src/modelmedic/data/sampler.py`, `src/modelmedic/types.py`, `tests/conftest.py`, `tests/test_splits_harden.py`, `docs/DECISIONS.md`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 57 passed, 2 deselected; `ruff check .` -> All checks passed!
+- Why it matters for the project: Makes VAULT single-read enforcement persistent and thread-safe, detects index/data tampering, and prevents accidental VAULT references outside `splits.py`/`verifier/`.
+- Commit: pending A-HARDEN commit
 
 ### B-FIX - Pyrefly diagnostics in xgboost_adapter.py & lightgbm_adapter.py - DONE
 - What I did: Added explicit `None` check on `obj.get_booster().feature_names` in `xgboost_adapter.py`, updated `XGBoostBoosterAdapter.predict_proba` to pass numpy arrays to `DMatrix` when `feature_names` is `None`, removed 4 genuinely redundant `int()`/`str()` casts (`xgboost_adapter.py` line 113; `lightgbm_adapter.py` lines 112, 145, 172), kept numpy-scalar-safe conversion via `_to_python_int()` for `n_features_in_` / `n_features_`, and added `test_xgb_raw_booster_numpy_no_feature_names`.

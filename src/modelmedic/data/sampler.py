@@ -17,28 +17,10 @@ import polars as pl
 from modelmedic.data.io import ROW_ID_COL
 from modelmedic.data.splits import (
     VaultAccess,
-    VaultAccessError,
+    authorize_split_access,
     load_split_lazy,
 )
 from modelmedic.types import SplitManifest, SplitName
-
-
-def _check_vault_gate(
-    split_name: SplitName,
-    vault_access: VaultAccess | None,
-    run_id: str | None,
-    row_count: int,
-) -> None:
-    """Enforce VaultAccess for VAULT reads without double-authorizing per chunk."""
-    if split_name != SplitName.VAULT:
-        return
-    if vault_access is None:
-        raise VaultAccessError(
-            "Access denied: sampling or iterating SplitName.VAULT requires a VaultAccess token."
-        )
-    if not run_id:
-        raise VaultAccessError("Access denied: run_id is required when accessing SplitName.VAULT.")
-    vault_access.authorize_read(run_id=run_id, purpose="split_read", row_count=row_count)
 
 
 def iter_split_chunks(
@@ -50,7 +32,7 @@ def iter_split_chunks(
 ) -> Iterator[pl.DataFrame]:
     """Yield `chunk_size` Polars DataFrames from `split_name` without loading the split into RAM.
 
-    Refuses `SplitName.VAULT` unless a valid `VaultAccess` token and `run_id` are supplied.
+    Refuses VAULT split unless a valid `VaultAccess` token and `run_id` are supplied.
     """
     if chunk_size <= 0:
         raise ValueError(f"chunk_size must be positive, got {chunk_size}")
@@ -58,7 +40,7 @@ def iter_split_chunks(
     idx_path = manifest.index_path_for(split_name)
     idx_df = pl.read_parquet(idx_path)
     total = idx_df.height
-    _check_vault_gate(split_name, vault_access, run_id, total)
+    authorize_split_access(split_name, vault_access, run_id, total, purpose="iter_split_chunks")
 
     data_lf = pl.scan_parquet(manifest.parquet_path)
     for offset in range(0, total, chunk_size):
@@ -79,7 +61,7 @@ def sample_split(
 ) -> pd.DataFrame:
     """Return a stratified Pandas sample of `split_name` that preserves rare subgroups.
 
-    Refuses `SplitName.VAULT` unless a valid `VaultAccess` token and `run_id` are supplied.
+    Refuses VAULT split unless a valid `VaultAccess` token and `run_id` are supplied.
     """
     if max_rows <= 0:
         raise ValueError(f"max_rows must be positive, got {max_rows}")

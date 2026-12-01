@@ -96,6 +96,23 @@ class SplitManifest(BaseModel):
         return mapping[split_name]
 
 
+class PublicSplitManifest(BaseModel):
+    """Non-Verifier split manifest view omitting vault_idx_path (software guard)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    dataset_id: str
+    parquet_path: Path
+    train_idx_path: Path
+    val_idx_path: Path
+    test_idx_path: Path
+    row_counts: dict[str, int]
+    ratios: tuple[float, float, float, float]
+    seed: int
+    content_hash: str
+    splits: dict[SplitName, SplitInfo] = Field(default_factory=dict)
+
+
 class DatasetBundle(BaseModel):
     """Top-level immutable bundle passed between data, adapter, and injector layers."""
 

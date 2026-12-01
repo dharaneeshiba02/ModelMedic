@@ -1,19 +1,27 @@
-"""Deterministic 4-way dataset splitting and strict VAULT access control.
+"""Deterministic 4-way dataset splitting and persistent VAULT access control.
 
 Why the VAULT rules exist:
     ModelMedic iteratively tries repairs based on validation feedback. If any repair
     selection, threshold tuning, or diagnostic fitting ever inspected VAULT rows,
     the system would overfit to the VAULT and report falsely optimistic results.
     Therefore, VAULT rows are locked behind `VaultAccess`: normal data loaders
-    refuse VAULT reads, every authorized read is recorded in an audit log, and
-    only ONE final accept/reject read is permitted per `run_id`.
+    refuse VAULT reads, every authorized read is recorded in a persistent ledger,
+    and only ONE final accept/reject read is permitted per `run_id`.
+
+Security scope note:
+    `VaultAccess`, `PublicSplitManifest`, and static source guards are a **software
+    guard** to prevent accidental leakage across modules — they are not a
+    cryptographic or OS-level security boundary against a determined local attacker.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass, field
+import os
+import sqlite3
+import threading
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -21,10 +29,34 @@ import duckdb
 import numpy as np
 import polars as pl
 
-from modelmedic.data.io import ROW_ID_COL, open_dataset
-from modelmedic.types import DatasetSettings, SplitInfo, SplitManifest, SplitName
+from modelmedic.data.io import ROW_ID_COL, DataValidationError, open_dataset
+from modelmedic.types import (
+    DatasetSettings,
+    PublicSplitManifest,
+    SplitInfo,
+    SplitManifest,
+    SplitName,
+)
 
 DEFAULT_RATIOS: tuple[float, float, float, float] = (0.60, 0.15, 0.10, 0.15)
+
+_LEDGER_LOCKS_GUARD = threading.Lock()
+_LEDGER_LOCKS: dict[Path, threading.Lock] = {}
+
+
+def _get_ledger_lock(ledger_path: Path) -> threading.Lock:
+    resolved = ledger_path.resolve()
+    with _LEDGER_LOCKS_GUARD:
+        lock = _LEDGER_LOCKS.get(resolved)
+        if lock is None:
+            lock = threading.Lock()
+            _LEDGER_LOCKS[resolved] = lock
+        return lock
+
+
+def _default_ledger_path() -> Path:
+    data_dir = Path(os.getenv("DATA_DIR", "data"))
+    return data_dir / "vault_ledger.db"
 
 
 class TinyClassError(ValueError):
@@ -39,6 +71,10 @@ class VaultAlreadyUsedError(PermissionError):
     """Raised when a second VAULT read is attempted for the same run_id."""
 
 
+class ManifestTamperedError(ValueError):
+    """Raised when a split manifest's content_hash does not match its files on disk."""
+
+
 @dataclass(frozen=True)
 class VaultAuditEntry:
     """Immutable audit record of an authorized VAULT read."""
@@ -49,43 +85,143 @@ class VaultAuditEntry:
     row_count: int
 
 
-@dataclass
 class VaultAccess:
-    """Capability token granted exclusively to the deterministic Verifier.
+    """Persistent, atomic capability token granted exclusively to the Verifier.
 
     Why this exists:
-        Enforces single-use VAULT isolation at runtime. Only a caller holding
-        this token may read `SplitName.VAULT`, every read is appended to
-        `audit_log`, and a second read for the same `run_id` raises
-        `VaultAlreadyUsedError`.
+        Stores used `run_id`s in a SQLite ledger under `data_dir` so creating a
+        new `VaultAccess()` instance cannot reset the single-read guarantee.
+        Uses both a process-level `threading.Lock` and a SQLite `BEGIN IMMEDIATE`
+        transaction so concurrent threads racing on the same `run_id` are atomic.
     """
 
-    verifier_id: str = "verifier"
-    audit_log: list[VaultAuditEntry] = field(default_factory=list)
-    _used_runs: set[str] = field(default_factory=set, repr=False)
+    def __init__(
+        self,
+        verifier_id: str = "verifier",
+        ledger_path: Path | None = None,
+    ) -> None:
+        self.verifier_id = verifier_id
+        self.ledger_path = (ledger_path or _default_ledger_path()).resolve()
+        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = _get_ledger_lock(self.ledger_path)
+        self._init_db()
 
-    def authorize_read(self, run_id: str, purpose: str = "final_verification", row_count: int = 0) -> None:
-        """Record an authorized VAULT read for `run_id`, rejecting any repeat read."""
+    def _connect(self) -> sqlite3.Connection:
+        return sqlite3.connect(
+            str(self.ledger_path),
+            timeout=30.0,
+            isolation_level=None,
+            check_same_thread=False,
+        )
+
+    def _init_db(self) -> None:
+        with self._lock, self._connect() as con:
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS vault_reads (
+                    run_id TEXT PRIMARY KEY,
+                    verifier_id TEXT NOT NULL,
+                    purpose TEXT NOT NULL,
+                    timestamp TEXT NOT NULL,
+                    row_count INTEGER NOT NULL
+                )
+                """
+            )
+
+    @property
+    def audit_log(self) -> list[VaultAuditEntry]:
+        """Return all authorized VAULT reads from the persistent ledger in order."""
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                "SELECT run_id, purpose, timestamp, row_count FROM vault_reads ORDER BY rowid ASC"
+            ).fetchall()
+        return [
+            VaultAuditEntry(
+                run_id=str(r[0]),
+                purpose=str(r[1]),
+                timestamp=str(r[2]),
+                row_count=int(r[3]),
+            )
+            for r in rows
+        ]
+
+    def authorize_read(
+        self,
+        run_id: str,
+        purpose: str = "final_verification",
+        row_count: int = 0,
+    ) -> None:
+        """Atomically check and record an authorized VAULT read for `run_id`."""
         if not run_id or not run_id.strip():
             raise VaultAccessError("A non-empty run_id is required to read VAULT data.")
-        if run_id in self._used_runs:
-            raise VaultAlreadyUsedError(
-                f"VAULT already read for run_id='{run_id}'. Only ONE final accept/reject "
-                "VAULT read is allowed per run to prevent overfitting to the vault."
-            )
-        self._used_runs.add(run_id)
-        self.audit_log.append(
-            VaultAuditEntry(
-                run_id=run_id,
-                purpose=purpose,
-                timestamp=datetime.now(UTC).isoformat(),
-                row_count=row_count,
-            )
-        )
+        ts = datetime.now(UTC).isoformat()
+        with self._lock:
+            con = self._connect()
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                try:
+                    con.execute(
+                        "INSERT INTO vault_reads (run_id, verifier_id, purpose, timestamp, row_count) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (run_id, self.verifier_id, purpose, ts, row_count),
+                    )
+                    con.execute("COMMIT")
+                except sqlite3.IntegrityError as exc:
+                    con.execute("ROLLBACK")
+                    raise VaultAlreadyUsedError(
+                        f"VAULT already read for run_id='{run_id}'. Only ONE final accept/reject "
+                        "VAULT read is allowed per run to prevent overfitting to the vault."
+                    ) from exc
+                except Exception:
+                    con.execute("ROLLBACK")
+                    raise
+            finally:
+                con.close()
 
     def has_used_run(self, run_id: str) -> bool:
         """Return True if `run_id` has already consumed its single VAULT read."""
-        return run_id in self._used_runs
+        with self._lock, self._connect() as con:
+            row = con.execute(
+                "SELECT 1 FROM vault_reads WHERE run_id = ?", (run_id,)
+            ).fetchone()
+        return row is not None
+
+
+def authorize_split_access(
+    split_name: SplitName,
+    vault_access: VaultAccess | None,
+    run_id: str | None,
+    row_count: int,
+    purpose: str = "split_read",
+) -> None:
+    """Enforce VaultAccess whenever `split_name` is VAULT."""
+    if split_name != SplitName.VAULT:
+        return
+    if vault_access is None:
+        raise VaultAccessError(
+            "Access denied: reading SplitName.VAULT requires a VaultAccess token "
+            "held only by the Verifier."
+        )
+    if not run_id:
+        raise VaultAccessError("Access denied: run_id is required when reading SplitName.VAULT.")
+    vault_access.authorize_read(run_id=run_id, purpose=purpose, row_count=row_count)
+
+
+def to_public_manifest(manifest: SplitManifest) -> PublicSplitManifest:
+    """Return a non-Verifier manifest view omitting `vault_idx_path` and VAULT split info."""
+    public_splits = {k: v for k, v in manifest.splits.items() if k != SplitName.VAULT}
+    return PublicSplitManifest(
+        dataset_id=manifest.dataset_id,
+        parquet_path=manifest.parquet_path,
+        train_idx_path=manifest.train_idx_path,
+        val_idx_path=manifest.val_idx_path,
+        test_idx_path=manifest.test_idx_path,
+        row_counts={k: v for k, v in manifest.row_counts.items() if k != SplitName.VAULT.value},
+        ratios=manifest.ratios,
+        seed=manifest.seed,
+        content_hash=manifest.content_hash,
+        splits=public_splits,
+    )
 
 
 def _allocate_counts(total: int, ratios: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
@@ -97,6 +233,45 @@ def _allocate_counts(total: int, ratios: tuple[float, float, float, float]) -> t
     for idx in order[:remainder]:
         floors[idx] += 1
     return floors[0], floors[1], floors[2], floors[3]
+
+
+def _min_rows_per_class_for_ratios(ratios: tuple[float, float, float, float]) -> int:
+    """Return the exact minimum number of rows per class required so all 4 splits get >= 1 row."""
+    for n in range(4, 100_000):
+        if min(_allocate_counts(n, ratios)) >= 1:
+            return n
+    raise ValueError(f"Ratios {ratios} cannot allocate all 4 splits.")
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _compute_manifest_hash(
+    parquet_path: Path,
+    idx_paths: dict[SplitName, Path],
+    seed: int,
+    ratios: tuple[float, float, float, float],
+    total_rows: int,
+) -> str:
+    """Compute a tamper-evident SHA-256 over split params, Parquet size+SHA256, and index IDs."""
+    pq_stat = parquet_path.stat()
+    pq_sha = _sha256_file(parquet_path)
+
+    hasher = hashlib.sha256()
+    hasher.update(f"seed={seed};ratios={ratios};rows={total_rows}".encode())
+    hasher.update(f"pq_size={pq_stat.st_size};pq_sha={pq_sha}".encode())
+
+    for s_name in (SplitName.TRAIN, SplitName.VALIDATION, SplitName.VAULT, SplitName.TEST):
+        idx_arr = np.sort(pl.read_parquet(idx_paths[s_name])[ROW_ID_COL].to_numpy()).astype(np.uint64)
+        hasher.update(s_name.value.encode())
+        hasher.update(idx_arr.tobytes())
+
+    return hasher.hexdigest()
 
 
 def create_four_way_split(
@@ -123,9 +298,20 @@ def create_four_way_split(
 
     # Load only row_id and target_column into memory (2 columns) for stratified assignment.
     id_target_df = lf.select([ROW_ID_COL, settings.target_column]).collect(engine="streaming")
+    null_targets = int(id_target_df[settings.target_column].null_count())
+    if null_targets > 0:
+        raise DataValidationError(
+            f"Target column '{settings.target_column}' contains {null_targets} null value(s); "
+            "drop or impute null targets before splitting."
+        )
+
     total_rows = id_target_df.height
-    if total_rows < 4:
-        raise TinyClassError(f"Dataset must have at least 4 rows to split 4 ways, got {total_rows}.")
+    min_per_class = _min_rows_per_class_for_ratios(ratios)
+    if total_rows < min_per_class:
+        raise TinyClassError(
+            f"Dataset has only {total_rows} rows; at least {min_per_class} rows per class "
+            f"are required for ratios {ratios}."
+        )
 
     rng = np.random.default_rng(seed)
     split_ids: dict[SplitName, list[int]] = {s: [] for s in SplitName}
@@ -134,20 +320,16 @@ def create_four_way_split(
     grouped = id_target_df.partition_by(settings.target_column, as_dict=True, maintain_order=True)
     for class_key, group_df in sorted(grouped.items(), key=lambda kv: str(kv[0])):
         class_label = str(class_key[0] if isinstance(class_key, tuple) else class_key)
-        row_ids = group_df[ROW_ID_COL].to_numpy().copy()
+        row_ids = np.sort(group_df[ROW_ID_COL].to_numpy().copy())
         n_cls = len(row_ids)
-        if n_cls < 4:
+        if n_cls < min_per_class:
             raise TinyClassError(
-                f"Class '{class_label}' has only {n_cls} rows; at least 4 rows per class "
-                "are required to populate train, validation, vault, and test."
+                f"Class '{class_label}' has only {n_cls} rows; at least {min_per_class} rows "
+                f"per class are required for ratios {ratios} so train, validation, vault, and test "
+                "each receive at least 1 row."
             )
         rng.shuffle(row_ids)
         c_tr, c_va, c_vl, c_te = _allocate_counts(n_cls, ratios)
-        if min(c_tr, c_va, c_vl, c_te) < 1:
-            raise TinyClassError(
-                f"Class '{class_label}' ({n_cls} rows) is too small for ratios {ratios}: "
-                f"allocated ({c_tr}, {c_va}, {c_vl}, {c_te})."
-            )
 
         slices = [
             (SplitName.TRAIN, row_ids[:c_tr]),
@@ -166,16 +348,11 @@ def create_four_way_split(
         SplitName.TEST: out_dir / "test_idx.parquet",
     }
 
-    hasher = hashlib.sha256()
-    hasher.update(f"seed={seed};ratios={ratios};rows={total_rows}".encode())
-
     splits_info: dict[SplitName, SplitInfo] = {}
     row_counts: dict[str, int] = {}
     for s_name, path in idx_paths.items():
         ids_sorted = sorted(split_ids[s_name])
         pl.DataFrame({ROW_ID_COL: pl.Series(ids_sorted, dtype=pl.UInt32)}).write_parquet(path)
-        hasher.update(s_name.value.encode())
-        hasher.update(np.asarray(ids_sorted, dtype=np.uint64).tobytes())
         row_counts[s_name.value] = len(ids_sorted)
         splits_info[s_name] = SplitInfo(
             split_name=s_name,
@@ -183,6 +360,14 @@ def create_four_way_split(
             index_path=path,
             class_counts=split_class_counts[s_name],
         )
+
+    content_hash = _compute_manifest_hash(
+        parquet_path=parquet_path,
+        idx_paths=idx_paths,
+        seed=seed,
+        ratios=ratios,
+        total_rows=total_rows,
+    )
 
     manifest = SplitManifest(
         dataset_id=dataset_id or parquet_path.stem,
@@ -194,7 +379,7 @@ def create_four_way_split(
         row_counts=row_counts,
         ratios=ratios,
         seed=seed,
-        content_hash=hasher.hexdigest(),
+        content_hash=content_hash,
         splits=splits_info,
     )
     (out_dir / "manifest.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
@@ -202,9 +387,34 @@ def create_four_way_split(
 
 
 def load_split_manifest(manifest_path: Path) -> SplitManifest:
-    """Load a persisted SplitManifest from JSON."""
+    """Load a persisted SplitManifest from JSON and verify its content_hash against disk."""
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    return SplitManifest.model_validate(data)
+    manifest = SplitManifest.model_validate(data)
+    idx_paths = {
+        SplitName.TRAIN: manifest.train_idx_path,
+        SplitName.VALIDATION: manifest.val_idx_path,
+        SplitName.VAULT: manifest.vault_idx_path,
+        SplitName.TEST: manifest.test_idx_path,
+    }
+    try:
+        actual_hash = _compute_manifest_hash(
+            parquet_path=manifest.parquet_path,
+            idx_paths=idx_paths,
+            seed=manifest.seed,
+            ratios=manifest.ratios,
+            total_rows=sum(manifest.row_counts.values()),
+        )
+    except Exception as exc:
+        raise ManifestTamperedError(
+            f"Failed to verify manifest '{manifest_path}': {exc}"
+        ) from exc
+
+    if actual_hash != manifest.content_hash:
+        raise ManifestTamperedError(
+            f"Manifest content_hash mismatch for '{manifest_path}': "
+            f"expected {manifest.content_hash}, computed {actual_hash}."
+        )
+    return manifest
 
 
 def load_split_lazy(
@@ -215,16 +425,14 @@ def load_split_lazy(
     purpose: str = "final_verification",
 ) -> pl.LazyFrame:
     """Return a lazy Polars frame for `split_name`, enforcing VaultAccess for VAULT."""
-    if split_name == SplitName.VAULT:
-        if vault_access is None:
-            raise VaultAccessError(
-                "Access denied: reading SplitName.VAULT requires a VaultAccess token "
-                "held only by the Verifier."
-            )
-        if run_id is None:
-            raise VaultAccessError("Access denied: run_id is required when reading SplitName.VAULT.")
-        vault_count = manifest.row_counts.get(SplitName.VAULT.value, 0)
-        vault_access.authorize_read(run_id=run_id, purpose=purpose, row_count=vault_count)
+    vault_count = manifest.row_counts.get(split_name.value, 0)
+    authorize_split_access(
+        split_name=split_name,
+        vault_access=vault_access,
+        run_id=run_id,
+        row_count=vault_count,
+        purpose=purpose,
+    )
 
     idx_lf = pl.scan_parquet(manifest.index_path_for(split_name))
     data_lf = pl.scan_parquet(manifest.parquet_path)
