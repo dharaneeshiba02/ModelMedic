@@ -32,9 +32,9 @@
 - [ ] Alembic `0001_initial_schema.py` migration
 
 ### 4. injectors/
-- [ ] `injectors/subgroup_drop.py`
-- [ ] `injectors/noisy_labels.py`
-- [ ] `injectors/data_shift.py`
+- [x] `injectors/subgroup_drop.py`
+- [x] `injectors/noisy_labels.py`
+- [x] `injectors/data_shift.py`
 - [ ] Stretch injectors (calibration, missing data, shortcut learning)
 
 ### 5. detectors/

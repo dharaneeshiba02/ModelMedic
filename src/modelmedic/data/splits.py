@@ -21,6 +21,7 @@ import json
 import os
 import sqlite3
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -466,3 +467,30 @@ def verify_split_integrity(manifest: SplitManifest) -> bool:
         total_union, distinct_union = union_row
 
     return int(total_union) == total_data and int(distinct_union) == total_data
+
+
+def apply_vault_feature_transform(
+    manifest: SplitManifest,
+    vault_access: VaultAccess | None,
+    run_id: str | None,
+    transform_fn: Callable[[pl.DataFrame], pl.DataFrame],
+    out_path: Path,
+) -> tuple[SplitName, Path]:
+    """Apply a pre-computed feature transform to VAULT via VaultAccess without choosing params from it.
+
+    Why this lives in splits.py:
+        Keeps all references to `SplitName.VAULT` confined to `splits.py` and `verifier/`,
+        while guaranteeing that benchmark data-shift injection goes through the audited
+        `VaultAccess` gate and never inspects vault rows to pick shift parameters.
+    """
+    vault_df = load_split_lazy(
+        manifest=manifest,
+        split_name=SplitName.VAULT,
+        vault_access=vault_access,
+        run_id=run_id,
+        purpose="data_shift_injection",
+    ).collect(engine="streaming")
+    transformed = transform_fn(vault_df)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    transformed.write_parquet(out_path)
+    return SplitName.VAULT, out_path

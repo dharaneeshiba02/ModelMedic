@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 09:50 IST
-Current status: A-HARDEN (`data/splits.py` hardening) DONE & pushed — waiting for user "continue" to start Group C (task C9).
+Last updated: 2026-12-01 09:58 IST
+Current status: Group C (C9–C10) DONE & pushed — waiting for user "continue" to start Group D (task D11).
 Branch: Shiba
-Last commit: (pending A-HARDEN commit)
+Last commit: (pending Group C commit)
 
 ---
 
@@ -24,8 +24,8 @@ Last commit: (pending A-HARDEN commit)
 - [x] B8. `tests/test_adapters.py` — contract tests per family (sklearn, XGBoost sklearn+native .json+Booster, LightGBM sklearn+.txt, CatBoost sklearn+.cbm); version-mismatch warning test; BLACK_BOX raises NotImplementedError on fit; all tests use tiny models trained inside the test
 
 ### Group C — Failure Injectors (src/modelmedic/injectors/)
-- [ ] C9. `injectors/base.py` + `subgroup_drop.py` + `noisy_labels.py` + `data_shift.py` — each returns `InjectionResult(manifest, ground_truth)`; ground-truth records failure_type, severity, affected groups/cols/rate; may only modify splits PLAN.md permits, NEVER touch vault; seeded and deterministic
-- [ ] C10. `tests/test_injectors.py` — test each injector degrades the target metric proportionally to severity; vault-untouched assertion; determinism check
+- [x] C9. `injectors/base.py` + `subgroup_drop.py` + `noisy_labels.py` + `data_shift.py` — each returns `InjectionResult(manifest, ground_truth)`; ground-truth records failure_type, severity, affected groups/cols/rate; may only modify splits PLAN.md permits, NEVER touch vault; seeded and deterministic
+- [x] C10. `tests/test_injectors.py` — test each injector degrades the target metric proportionally to severity; vault-untouched assertion; determinism check
 
 ### Group D — Baseline Trainer (src/modelmedic/baseline/trainer.py)
 - [ ] D11. `baseline/trainer.py` — train logistic regression + gradient boosting on TRAIN, evaluate on VALIDATION only, log params/metrics/model to MLflow (local file store), save with joblib; report accuracy, macro-F1, per-class recall; never touch VAULT or TEST
@@ -42,6 +42,13 @@ Last commit: (pending A-HARDEN commit)
 ---
 
 ## Task log (newest first)
+
+### C9 & C10 - Failure Injectors and Tests (injectors/) - DONE
+- What I did: Implemented `injectors/base.py`, `subgroup_drop.py` (TRAIN only), `noisy_labels.py` (TRAIN only), and `data_shift.py` (TRAIN clean; identical TRAIN-derived affine shift spec applied to VALIDATION, TEST, and VAULT via `apply_vault_feature_transform` + `VaultAccess`, labels unchanged) per `D-M1-03 (revised)`. Added `tests/test_injectors.py` verifying determinism, ground truth, monotonic subgroup drop, untouched splits, identical shift spec across VAL/VAULT/TEST, and static source guard compliance.
+- Files created or changed: `src/modelmedic/data/splits.py`, `src/modelmedic/injectors/__init__.py`, `src/modelmedic/injectors/base.py`, `src/modelmedic/injectors/subgroup_drop.py`, `src/modelmedic/injectors/noisy_labels.py`, `src/modelmedic/injectors/data_shift.py`, `tests/test_injectors.py`, `docs/M1_TRACKER.md`, `docs/PROGRESS.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 60 passed, 2 deselected; `ruff check .` -> All checks passed!
+- Why it matters for the project: Provides reproducible, ground-truthed failure scenarios for benchmark evaluation without ever leaking VAULT rows into parameter selection.
+- Commit: pending Group C commit
 
 ### A-HARDEN - Hardening data/splits.py (VaultAccess ledger, manifest hash, determinism, guard) - DONE
 - What I did:
@@ -162,7 +169,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** C9 — `src/modelmedic/injectors/` (`base.py`, `subgroup_drop.py`, `noisy_labels.py`, `data_shift.py`).
-**Half-done:** None (Group B complete).
+**Next task:** D11 — `src/modelmedic/baseline/trainer.py` (logistic regression + gradient boosting on TRAIN, eval on VALIDATION only, MLflow logging).
+**Half-done:** None (Group C complete).
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
-**Key context:** All Group A (A1–A5) and Group B (B6–B8) modules are complete, tested (49 fast tests passing), and committed on `Shiba`. **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** Groups A, B, and C are complete and tested (60 fast tests passing). **Reminder:** run `graphify update .` after finishing each group.
