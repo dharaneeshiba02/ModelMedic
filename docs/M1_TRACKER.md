@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 09:32 IST
-Current status: Group B, task B6 (`adapters/base.py`) DONE — starting B7 (`adapters/loader.py` & family adapters).
+Last updated: 2026-12-01 09:37 IST
+Current status: Group B, task B7 (`adapters/loader.py` & 4 families) DONE — starting B8 (comprehensive adapter & security tests).
 Branch: Shiba
-Last commit: (pending B6 commit)
+Last commit: (pending B7 commit)
 
 ---
 
@@ -20,8 +20,8 @@ Last commit: (pending B6 commit)
 
 ### Group B — Model Adapters (src/modelmedic/adapters/)
 - [x] B6. `adapters/base.py` — `ModelAdapter` ABC with `AdapterLevel` (BLACK_BOX / REFITTABLE), `ModelMetadata` Pydantic model, abstract `predict/predict_proba`, optional `clone_unfitted/fit/save`; `BLACK_BOX` raises `NotImplementedError` on `fit`
-- [~] B7. `adapters/loader.py` + four family adapters (`sklearn_adapter.py`, `xgboost_adapter.py`, `lightgbm_adapter.py`, `catboost_adapter.py`) — detect family from file extension + class; pickle security warning in docstring and log; wrap raw `xgboost.Booster` to accept DataFrame; `load_model_adapter(path, task_type, preprocessor_path, trusted_source)` function
-- [ ] B8. `tests/test_adapters.py` — contract tests per family (sklearn, XGBoost sklearn+native .json+Booster, LightGBM sklearn+.txt, CatBoost sklearn+.cbm); version-mismatch warning test; BLACK_BOX raises NotImplementedError on fit; all tests use tiny models trained inside the test
+- [x] B7. `adapters/loader.py` + four family adapters (`sklearn_adapter.py`, `xgboost_adapter.py`, `lightgbm_adapter.py`, `catboost_adapter.py`) — detect family from file extension + class; pickle security warning in docstring and log; wrap raw `xgboost.Booster` to accept DataFrame; `load_model_adapter(path, task_type, preprocessor_path, trusted_source)` function
+- [~] B8. `tests/test_adapters.py` — contract tests per family (sklearn, XGBoost sklearn+native .json+Booster, LightGBM sklearn+.txt, CatBoost sklearn+.cbm); version-mismatch warning test; BLACK_BOX raises NotImplementedError on fit; all tests use tiny models trained inside the test
 
 ### Group C — Failure Injectors (src/modelmedic/injectors/)
 - [ ] C9. `injectors/base.py` + `subgroup_drop.py` + `noisy_labels.py` + `data_shift.py` — each returns `InjectionResult(manifest, ground_truth)`; ground-truth records failure_type, severity, affected groups/cols/rate; may only modify splits PLAN.md permits, NEVER touch vault; seeded and deterministic
@@ -42,6 +42,13 @@ Last commit: (pending B6 commit)
 ---
 
 ## Task log (newest first)
+
+### B7 - Loader and 4 family adapters (adapters/) - DONE
+- What I did: Implemented `load_model_adapter(path, *, trust_pickle=False, max_model_file_mb=None)` in `adapters/loader.py` and the 4 family adapters (`sklearn_adapter.py`, `xgboost_adapter.py`, `lightgbm_adapter.py`, `catboost_adapter.py`) with URL/missing/size-cap/pickle-safety checks, SHA-256 logging, corrupt-file `ModelLoadError` wrapping, and regressor rejection.
+- Files created or changed: `src/modelmedic/adapters/loader.py`, `src/modelmedic/adapters/sklearn_adapter.py`, `src/modelmedic/adapters/xgboost_adapter.py`, `src/modelmedic/adapters/lightgbm_adapter.py`, `src/modelmedic/adapters/catboost_adapter.py`, `tests/test_adapters_sklearn.py`, `tests/test_adapters_xgboost.py`, `tests/test_adapters_lightgbm.py`, `tests/test_adapters_catboost.py`, `docs/M1_TRACKER.md`
+- Tests run and result: `test_adapters_sklearn.py` (2 passed), `test_adapters_xgboost.py` (7 passed), `test_adapters_lightgbm.py` (3 passed), `test_adapters_catboost.py` (3 passed).
+- Why it matters for the project: Allows ModelMedic to load and refit (or predict on) models across all 4 tabular ML families safely and uniformly.
+- Commit: pending B7 commit
 
 ### B6 - ModelAdapter base class (adapters/base.py) - DONE
 - What I did: Implemented `ModelAdapter` ABC in `src/modelmedic/adapters/base.py` with `AdapterLevel` (`BLACK_BOX`/`REFITTABLE`), `classes_`, `n_features`, `feature_names`, `_validate_input` (`AdapterInputError`), `_normalize_proba` (always `(n_rows, n_classes)` summing to 1), and `AdapterCapabilityError` on `fit`/`clone_unfitted` for `BLACK_BOX`. Extended `ModelMetadata` in `types.py` (`source_path`, `file_hash`, `library_version`) and added `max_model_file_mb` (default 500 MB) to `settings_loader.py`.
@@ -128,7 +135,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** B7 — `src/modelmedic/adapters/loader.py` + family adapters (`sklearn`, `xgboost`, `lightgbm`, `catboost`).
+**Next task:** B8 — `tests/test_adapters_contract.py` (full binary + 3-class contract & edge-case suite).
 **Half-done:** None.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
 **Key context:** All 5 Group A modules (`types.py`, `settings_loader.py`, `io.py`, `splits.py`, `sampler.py`) are complete, tested, and committed on `Shiba`. **Reminder:** run `graphify update .` after finishing each group.
