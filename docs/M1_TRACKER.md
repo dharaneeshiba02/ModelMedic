@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 09:37 IST
-Current status: Group B, task B7 (`adapters/loader.py` & 4 families) DONE — starting B8 (comprehensive adapter & security tests).
+Last updated: 2026-12-01 09:40 IST
+Current status: Group B (B6–B8) DONE — waiting for user "continue" to start Group C (task C9).
 Branch: Shiba
-Last commit: (pending B7 commit)
+Last commit: (pending B8 commit)
 
 ---
 
@@ -21,7 +21,7 @@ Last commit: (pending B7 commit)
 ### Group B — Model Adapters (src/modelmedic/adapters/)
 - [x] B6. `adapters/base.py` — `ModelAdapter` ABC with `AdapterLevel` (BLACK_BOX / REFITTABLE), `ModelMetadata` Pydantic model, abstract `predict/predict_proba`, optional `clone_unfitted/fit/save`; `BLACK_BOX` raises `NotImplementedError` on `fit`
 - [x] B7. `adapters/loader.py` + four family adapters (`sklearn_adapter.py`, `xgboost_adapter.py`, `lightgbm_adapter.py`, `catboost_adapter.py`) — detect family from file extension + class; pickle security warning in docstring and log; wrap raw `xgboost.Booster` to accept DataFrame; `load_model_adapter(path, task_type, preprocessor_path, trusted_source)` function
-- [~] B8. `tests/test_adapters.py` — contract tests per family (sklearn, XGBoost sklearn+native .json+Booster, LightGBM sklearn+.txt, CatBoost sklearn+.cbm); version-mismatch warning test; BLACK_BOX raises NotImplementedError on fit; all tests use tiny models trained inside the test
+- [x] B8. `tests/test_adapters.py` — contract tests per family (sklearn, XGBoost sklearn+native .json+Booster, LightGBM sklearn+.txt, CatBoost sklearn+.cbm); version-mismatch warning test; BLACK_BOX raises NotImplementedError on fit; all tests use tiny models trained inside the test
 
 ### Group C — Failure Injectors (src/modelmedic/injectors/)
 - [ ] C9. `injectors/base.py` + `subgroup_drop.py` + `noisy_labels.py` + `data_shift.py` — each returns `InjectionResult(manifest, ground_truth)`; ground-truth records failure_type, severity, affected groups/cols/rate; may only modify splits PLAN.md permits, NEVER touch vault; seeded and deterministic
@@ -42,6 +42,13 @@ Last commit: (pending B7 commit)
 ---
 
 ## Task log (newest first)
+
+### B8 - Comprehensive adapter contract & security tests - DONE
+- What I did: Added `tests/test_adapters_contract.py` testing all 7 model variants (`LogisticRegression`, `Pipeline`, `XGBClassifier`, raw `XGBoost Booster`, `LightGBM Booster`, `LGBMClassifier`, `CatBoostClassifier`) across both binary and 3-class datasets, plus `UnsafeModelFileError`, `trust_pickle=True` logging, `ModelLoadError` on corrupt/truncated/URL/missing/oversized files, `UnsupportedModelError` on unknown extensions/regressors, and `AdapterInputError` on bad column counts/names.
+- Files created or changed: `tests/test_adapters_contract.py`, `docs/M1_TRACKER.md`, `docs/PROGRESS.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 49 passed, 2 deselected; `ruff check .` -> All checks passed!
+- Why it matters for the project: Guarantees every adapter family obeys the exact `predict_proba`, `classes_`, non-mutation, and pickle-safety contracts before injectors and trainers build on top of them.
+- Commit: pending B8 commit
 
 ### B7 - Loader and 4 family adapters (adapters/) - DONE
 - What I did: Implemented `load_model_adapter(path, *, trust_pickle=False, max_model_file_mb=None)` in `adapters/loader.py` and the 4 family adapters (`sklearn_adapter.py`, `xgboost_adapter.py`, `lightgbm_adapter.py`, `catboost_adapter.py`) with URL/missing/size-cap/pickle-safety checks, SHA-256 logging, corrupt-file `ModelLoadError` wrapping, and regressor rejection.
@@ -135,7 +142,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** B8 — `tests/test_adapters_contract.py` (full binary + 3-class contract & edge-case suite).
-**Half-done:** None.
+**Next task:** C9 — `src/modelmedic/injectors/` (`base.py`, `subgroup_drop.py`, `noisy_labels.py`, `data_shift.py`).
+**Half-done:** None (Group B complete).
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
-**Key context:** All 5 Group A modules (`types.py`, `settings_loader.py`, `io.py`, `splits.py`, `sampler.py`) are complete, tested, and committed on `Shiba`. **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** All Group A (A1–A5) and Group B (B6–B8) modules are complete, tested (49 fast tests passing), and committed on `Shiba`. **Reminder:** run `graphify update .` after finishing each group.

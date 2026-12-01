@@ -1,8 +1,8 @@
 # ModelMedic (RECLAIM) — Progress Tracker
 
 ## Current Focus
-- Implementation plan saved to `docs/PLAN.md`.
-- Next: Step 1 (`adapters/`), Step 2 (`data/`), and Step 3 (`db/` MySQL 8 + Alembic).
+- Group A (`data/`) and Group B (`adapters/`) complete on branch `Shiba` (49 fast tests + 2 slow 1M-row tests passing).
+- Next: Group C (`injectors/`).
 
 ## Known Issues
 - None yet.
@@ -12,18 +12,18 @@
 ## Module Checklist (Build Order)
 
 ### 1. adapters/
-- [ ] `adapters/base.py` (`ModelAdapter` ABC with `black_box` and `refittable` levels)
-- [ ] `adapters/loader.py` (safe loader, pickle warning, library version mismatch check, external preprocessor)
-- [ ] `adapters/sklearn_adapter.py`
-- [ ] `adapters/xgboost_adapter.py` (sklearn API + native `.json`/`.ubj` + raw `Booster` wrapper)
-- [ ] `adapters/lightgbm_adapter.py` (sklearn API + native `.txt`)
-- [ ] `adapters/catboost_adapter.py` (sklearn API + native `.cbm`)
+- [x] `adapters/base.py` (`ModelAdapter` ABC with `black_box` and `refittable` levels)
+- [x] `adapters/loader.py` (safe loader, pickle warning, library version mismatch check, external preprocessor)
+- [x] `adapters/sklearn_adapter.py`
+- [x] `adapters/xgboost_adapter.py` (sklearn API + native `.json`/`.ubj` + raw `Booster` wrapper)
+- [x] `adapters/lightgbm_adapter.py` (sklearn API + native `.txt`)
+- [x] `adapters/catboost_adapter.py` (sklearn API + native `.cbm`)
 
 ### 2. data/
-- [ ] `data/settings_loader.py` (target column, sensitive columns, task_type)
-- [ ] `data/io.py` (CSV/Parquet -> Parquet + DuckDB/Polars chunked reader)
-- [ ] `data/splits.py` (deterministic 4-way split `train / validation / VAULT / test` + VAULT guard)
-- [ ] `data/sampler.py` (stratified & chunked sampling for 10k–10M rows)
+- [x] `data/settings_loader.py` (target column, sensitive columns, task_type)
+- [x] `data/io.py` (CSV/Parquet -> Parquet + DuckDB/Polars chunked reader)
+- [x] `data/splits.py` (deterministic 4-way split `train / validation / VAULT / test` + VAULT guard)
+- [x] `data/sampler.py` (stratified & chunked sampling for 10k–10M rows)
 
 ### 3. db/
 - [ ] `db/engine.py` (SQLAlchemy 2.x pooled engine for MySQL 8 + SQLite test/dev fallback)
