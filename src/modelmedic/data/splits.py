@@ -471,23 +471,25 @@ def verify_split_integrity(manifest: SplitManifest) -> bool:
 
 def apply_vault_feature_transform(
     manifest: SplitManifest,
-    vault_access: VaultAccess | None,
-    run_id: str | None,
+    scenario_id: str,
     transform_fn: Callable[[pl.DataFrame], pl.DataFrame],
     out_path: Path,
 ) -> tuple[SplitName, Path]:
-    """Apply a pre-computed feature transform to VAULT via VaultAccess without choosing params from it.
+    """Apply a pre-computed feature transform to VAULT internally without exposing vault rows.
 
     Why this lives in splits.py:
-        Keeps all references to `SplitName.VAULT` confined to `splits.py` and `verifier/`,
-        while guaranteeing that benchmark data-shift injection goes through the audited
-        `VaultAccess` gate and never inspects vault rows to pick shift parameters.
+        1. No injector module receives or holds a `VaultAccess` token or sees vault rows.
+        2. Uses an internal `VaultAccess(verifier_id="scenario_injector")` with
+           `run_id=f"scenario_build:{scenario_id}"` and `purpose="data_shift_injection"`,
+           recording the build in the persistent ledger without consuming the Verifier's
+           single verification read for any evaluation `run_id`.
     """
+    injector_token = VaultAccess(verifier_id="scenario_injector")
     vault_df = load_split_lazy(
         manifest=manifest,
         split_name=SplitName.VAULT,
-        vault_access=vault_access,
-        run_id=run_id,
+        vault_access=injector_token,
+        run_id=f"scenario_build:{scenario_id}",
         purpose="data_shift_injection",
     ).collect(engine="streaming")
     transformed = transform_fn(vault_df)

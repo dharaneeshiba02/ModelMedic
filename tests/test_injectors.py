@@ -4,16 +4,15 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
-import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 
 from modelmedic.data.io import ROW_ID_COL, ingest_to_parquet
 from modelmedic.data.splits import (
     VaultAccess,
-    VaultAccessError,
     create_four_way_split,
     load_split_lazy,
+    load_split_manifest,
 )
 from modelmedic.injectors.data_shift import inject_data_shift
 from modelmedic.injectors.noisy_labels import inject_noisy_labels
@@ -22,6 +21,7 @@ from modelmedic.types import DatasetSettings, FailureType, SplitName, TaskType
 
 
 def _make_split_dataset(tmp_path: Path, n_rows: int = 400):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(7)
     x0 = rng.normal(size=n_rows)
     x1 = rng.normal(size=n_rows)
@@ -105,19 +105,13 @@ def test_noisy_labels_train_only_and_ground_truth(tmp_path: Path) -> None:
 def test_data_shift_train_clean_same_spec_across_val_vault_test(tmp_path: Path) -> None:
     manifest, settings = _make_split_dataset(tmp_path)
 
-    # Without VaultAccess -> refused
-    with pytest.raises(VaultAccessError):
-        inject_data_shift(manifest, settings, severity=0.5, seed=12, out_dir=tmp_path / "ds_fail")
-
-    token = VaultAccess()
     res = inject_data_shift(
         manifest,
         settings,
         severity=0.5,
         seed=12,
         out_dir=tmp_path / "ds_ok",
-        vault_access=token,
-        run_id="inject_shift_1",
+        scenario_id="sc_01",
     )
     assert res.ground_truth.failure_type == FailureType.DATA_SHIFT
     assert SplitName.TRAIN not in res.split_parquet_overrides
@@ -127,18 +121,31 @@ def test_data_shift_train_clean_same_spec_across_val_vault_test(tmp_path: Path) 
         SplitName.TEST,
     }
     assert res.ground_truth.details["labels_modified"] is False
-    assert len(token.audit_log) == 1
+
+    # Scenario build used 'scenario_build:sc_01' with purpose='data_shift_injection',
+    # so a subsequent Verifier read with a new run_id succeeds.
+    verifier_token = VaultAccess()
+    assert any(
+        e.run_id == "scenario_build:sc_01" and e.purpose == "data_shift_injection"
+        for e in verifier_token.audit_log
+    )
+    vault_read = load_split_lazy(
+        manifest,
+        SplitName.VAULT,
+        vault_access=verifier_token,
+        run_id="verifier_run_1",
+    ).collect()
+    assert vault_read.height == manifest.row_counts["vault"]
 
     # Verify exact same shift_spec was applied to VAL, VAULT, TEST and labels unchanged
     shift_spec: dict[str, dict[str, float]] = res.ground_truth.details["shift_spec"]
-    check_token = VaultAccess()
-    for s_name in (SplitName.VALIDATION, SplitName.VAULT, SplitName.TEST):
+    for idx_run, s_name in enumerate((SplitName.VALIDATION, SplitName.VAULT, SplitName.TEST)):
         orig = (
             load_split_lazy(
                 manifest,
                 s_name,
-                vault_access=check_token if s_name == SplitName.VAULT else None,
-                run_id="verify_clean" if s_name == SplitName.VAULT else None,
+                vault_access=VaultAccess() if s_name == SplitName.VAULT else None,
+                run_id=f"verify_clean_{idx_run}" if s_name == SplitName.VAULT else None,
             )
             .sort(ROW_ID_COL)
             .collect()
@@ -152,3 +159,51 @@ def test_data_shift_train_clean_same_spec_across_val_vault_test(tmp_path: Path) 
     # Confirm TRAIN is completely unchanged
     train_orig = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect()
     assert train_orig.height == manifest.row_counts["train"]
+
+
+def test_injectors_do_not_modify_original_manifest_or_parquet(tmp_path: Path) -> None:
+    manifest, settings = _make_split_dataset(tmp_path)
+    inject_subgroup_drop(manifest, settings, severity=0.3, seed=1, out_dir=tmp_path / "o1")
+    inject_noisy_labels(manifest, settings, severity=0.2, seed=2, out_dir=tmp_path / "o2")
+    inject_data_shift(manifest, settings, severity=0.4, seed=3, out_dir=tmp_path / "o3", scenario_id="o3")
+
+    # Original manifest hash & all 4 index files still verify cleanly
+    verified = load_split_manifest(tmp_path / "splits" / "manifest.json")
+    assert verified.content_hash == manifest.content_hash
+
+
+def test_data_shift_spec_independent_of_vault_rows(tmp_path: Path) -> None:
+    manifest1, settings = _make_split_dataset(tmp_path / "d1")
+    res1 = inject_data_shift(
+        manifest1, settings, severity=0.5, seed=12, out_dir=tmp_path / "out1", scenario_id="v1"
+    )
+
+    # Create a second dataset identical on TRAIN, but with VAULT features scaled by 100x
+    vault_ids = set(pl.read_parquet(manifest1.vault_idx_path)[ROW_ID_COL].to_list())
+    df_base = pl.read_parquet(manifest1.parquet_path)
+    df_mod = df_base.with_columns(
+        pl.when(pl.col(ROW_ID_COL).is_in(list(vault_ids)))
+        .then(pl.col("x0") * 100.0 + 50.0)
+        .otherwise(pl.col("x0"))
+        .alias("x0"),
+        pl.when(pl.col(ROW_ID_COL).is_in(list(vault_ids)))
+        .then(pl.col("x1") * -50.0)
+        .otherwise(pl.col("x1"))
+        .alias("x1"),
+    )
+    mod_pq = tmp_path / "d2" / "mod.parquet"
+    mod_pq.parent.mkdir(parents=True, exist_ok=True)
+    df_mod.write_parquet(mod_pq)
+    manifest2 = create_four_way_split(mod_pq, settings, tmp_path / "d2" / "splits", seed=42)
+
+    res2 = inject_data_shift(
+        manifest2, settings, severity=0.5, seed=12, out_dir=tmp_path / "out2", scenario_id="v2"
+    )
+    assert res1.ground_truth.details["shift_spec"] == res2.ground_truth.details["shift_spec"]
+
+
+def test_no_vault_access_in_injectors_source() -> None:
+    inj_dir = Path(__file__).resolve().parents[1] / "src" / "modelmedic" / "injectors"
+    for py_file in inj_dir.glob("*.py"):
+        text = py_file.read_text(encoding="utf-8")
+        assert "VaultAccess" not in text, f"VaultAccess found in {py_file.name}"

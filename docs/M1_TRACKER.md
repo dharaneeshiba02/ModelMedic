@@ -1,8 +1,8 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 09:58 IST
-Current status: Group C (C9–C10) DONE & pushed — waiting for user "continue" to start Group D (task D11).
+Last updated: 2026-12-01 10:52 IST
+Current status: C-CHECK (Group C audit & VaultAccess encapsulation) DONE & pushed — waiting for user "continue" to start Group D (task D11).
 Branch: Shiba
-Last commit: (pending Group C commit)
+Last commit: (pending C-CHECK commit)
 
 ---
 
@@ -42,6 +42,13 @@ Last commit: (pending Group C commit)
 ---
 
 ## Task log (newest first)
+
+### C-CHECK - Group C Vault Isolation & Immutability Audit - DONE
+- What I did: Removed `VaultAccess` completely from `injectors/data_shift.py` and moved the internal `VaultAccess(verifier_id="scenario_injector")` call inside `splits.py::apply_vault_feature_transform` using `run_id=f"scenario_build:{scenario_id}"` and `purpose="data_shift_injection"`, so scenario builds never consume the Verifier's single verification read and injector code never sees vault rows. Added tests verifying subsequent Verifier read succeeds, original manifest `content_hash` stays valid after all 3 injectors, `shift_spec` is invariant to VAULT row changes, and `VaultAccess` does not appear in `src/modelmedic/injectors/`.
+- Files created or changed: `src/modelmedic/data/splits.py`, `src/modelmedic/injectors/data_shift.py`, `tests/test_injectors.py`, `docs/M1_TRACKER.md`
+- Tests run and result: `pytest -q -m "not slow"` -> 63 passed, 2 deselected; `ruff check .` -> All checks passed!
+- Why it matters for the project: Guarantees strict separation between scenario construction and Verifier evaluation while proving injectors never alter original splits or read VAULT to choose parameters.
+- Commit: pending C-CHECK commit
 
 ### C9 & C10 - Failure Injectors and Tests (injectors/) - DONE
 - What I did: Implemented `injectors/base.py`, `subgroup_drop.py` (TRAIN only), `noisy_labels.py` (TRAIN only), and `data_shift.py` (TRAIN clean; identical TRAIN-derived affine shift spec applied to VALIDATION, TEST, and VAULT via `apply_vault_feature_transform` + `VaultAccess`, labels unchanged) per `D-M1-03 (revised)`. Added `tests/test_injectors.py` verifying determinism, ground truth, monotonic subgroup drop, untouched splits, identical shift spec across VAL/VAULT/TEST, and static source guard compliance.

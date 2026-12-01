@@ -10,7 +10,6 @@ import polars as pl
 
 from modelmedic.data.io import ROW_ID_COL
 from modelmedic.data.splits import (
-    VaultAccess,
     apply_vault_feature_transform,
     to_public_manifest,
 )
@@ -83,8 +82,7 @@ def inject_data_shift(
     severity: float,
     seed: int,
     out_dir: Path,
-    vault_access: VaultAccess | None = None,
-    run_id: str | None = None,
+    scenario_id: str | None = None,
 ) -> InjectionResult:
     """Apply an identical TRAIN-derived feature shift to VALIDATION, VAULT, and TEST.
 
@@ -92,7 +90,9 @@ def inject_data_shift(
         - TRAIN stays completely clean and is used only to compute the shift spec.
         - VALIDATION, VAULT, and TEST all receive the exact same seeded shift spec.
         - No labels are ever changed.
-        - VAULT is accessed strictly via `apply_vault_feature_transform` and `VaultAccess`.
+        - This injector never receives or holds a vault capability token or sees vault rows;
+          `splits.apply_vault_feature_transform` handles the vault transform internally
+          under a `scenario_build:` ledger entry so the Verifier's read is unconsumed.
     """
     sev = validate_severity(severity)
     pub = to_public_manifest(manifest)
@@ -105,10 +105,10 @@ def inject_data_shift(
     val_path = write_split_override(val_shifted, out_dir, "validation_data_shift.parquet")
     test_path = write_split_override(test_shifted, out_dir, "test_data_shift.parquet")
 
+    sc_id = scenario_id or f"s{seed}_{out_dir.name}"
     vault_split_name, vault_path = apply_vault_feature_transform(
         manifest=manifest,
-        vault_access=vault_access,
-        run_id=run_id,
+        scenario_id=sc_id,
         transform_fn=lambda df: _apply_shift_spec(df, shift_spec),
         out_path=out_dir / "vault_data_shift.parquet",
     )
