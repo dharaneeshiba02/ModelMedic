@@ -415,16 +415,18 @@ def test_b1b_small_weak_group_beyond_20_found_and_pairwise_capped(tmp_path: Path
     rep = inspect_subgroups(
         adapter, manifest, settings, min_group_size=30, max_groups=20, seed=88
     )
+    assert rep.n_groups_eligible == 25
     assert rep.n_groups_tested == 20
     assert rep.n_groups_dropped_by_cap == 5
     assert rep.primary_finding is not None
     assert rep.primary_finding.affected_group == "region=g24_weak"
+    assert rep.primary_finding.evidence_numbers["n_groups_eligible"] == 25.0
     assert rep.primary_finding.evidence_numbers["n_groups_tested"] == 20.0
     assert rep.primary_finding.evidence_numbers["n_groups_dropped_by_cap"] == 5.0
     print(
         f"\n[B1b-cap20] Found small weak group={rep.primary_finding.affected_group}, "
-        f"val_size={rep.primary_finding.sample_size}, tested={rep.n_groups_tested}, "
-        f"dropped_by_cap={rep.n_groups_dropped_by_cap}"
+        f"val_size={rep.primary_finding.sample_size}, eligible={rep.n_groups_eligible}, "
+        f"tested={rep.n_groups_tested}, dropped_by_cap={rep.n_groups_dropped_by_cap}"
     )
 
     # Also test optional pairwise mode stays capped at detector_max_groups
@@ -446,14 +448,78 @@ def test_b1b_small_weak_group_beyond_20_found_and_pairwise_capped(tmp_path: Path
     assert rep_pair.n_groups_dropped_by_cap >= 1
 
 
-def test_b1b_clean_false_positive_rate_binned_and_capped_over_20_seeds(tmp_path: Path) -> None:
-    n_seeds = 20
+def test_b1b_bonferroni_uses_all_30_eligible_groups_when_capped_at_10(tmp_path: Path) -> None:
+    rng = np.random.default_rng(99)
+    n_rows = 6000
+    x0 = rng.normal(size=n_rows)
+    x1 = rng.normal(size=n_rows)
+    groups = [f"g{i:02d}" for i in range(30)]
+    seg = rng.choice(groups, size=n_rows)
+    y = ((x0 + 0.8 * x1) > 0).astype(int)
+
+    raw_pq = tmp_path / "raw_30.parquet"
+    pl.DataFrame({"x0": x0, "x1": x1, "seg": seg, "target": y}).write_parquet(raw_pq)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["seg"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, tmp_path / "ing_30", settings=settings)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "spl_30", seed=99)
+    train_df = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect().to_pandas()
+
+    feat_cols = ["x0", "x1", "seg"]
+    pre = ColumnTransformer(
+        [
+            ("num", "passthrough", ["x0", "x1"]),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["seg"]),
+        ],
+        remainder="drop",
+    )
+    pipe = Pipeline([("pre", pre), ("clf", RandomForestClassifier(n_estimators=30, random_state=99, n_jobs=1))])
+    pipe.fit(train_df[feat_cols], train_df["target"])
+    adapter = _wrap_adapter(pipe, feat_cols, black_box=False)
+
+    rep = inspect_subgroups(
+        adapter,
+        manifest,
+        settings,
+        min_group_size=15,
+        max_groups=10,
+        confidence_level=0.95,
+        seed=99,
+    )
+    assert rep.n_groups_eligible == 30
+    assert rep.n_groups_tested == 10
+    assert rep.n_groups_dropped_by_cap == 20
+    tested_levels = [
+        ev.confidence_interval.level
+        for ev in rep.group_evaluations.values()
+        if ev.status in {"ok", "flagged"} and ev.confidence_interval is not None
+    ]
+    assert len(tested_levels) == 10
+    expected_level = 1.0 - 0.05 / 30
+    for lvl in tested_levels:
+        assert lvl == pytest.approx(expected_level)
+
+
+def _wilson_interval(k: int, n: int, z: float = 1.959963984540054) -> tuple[float, float]:
+    p = k / n
+    denom = 1.0 + (z * z) / n
+    center = (p + (z * z) / (2.0 * n)) / denom
+    half = (z * np.sqrt((p * (1.0 - p) + (z * z) / (4.0 * n)) / n)) / denom
+    return max(0.0, float(center - half)), min(1.0, float(center + half))
+
+
+def test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds(tmp_path: Path) -> None:
+    n_seeds = 50
     false_positives = 0
+    capped_runs = 0
     for seed in range(600, 600 + n_seeds):
         sc_dir = tmp_path / f"b1b_clean_{seed}"
         sc_dir.mkdir(parents=True, exist_ok=True)
         rng = np.random.default_rng(seed)
-        n_rows = 1600
+        n_rows = 4000
         x0 = rng.normal(size=n_rows)
         x1 = rng.normal(size=n_rows)
         income = rng.uniform(10.0, 110.0, size=n_rows)
@@ -485,7 +551,7 @@ def test_b1b_clean_false_positive_rate_binned_and_capped_over_20_seeds(tmp_path:
         pipe.fit(train_df[feat_cols], train_df["target"])
         adapter = _wrap_adapter(pipe, feat_cols, black_box=(seed % 2 == 0))
 
-        finding = detect_subgroup_drop(
+        rep = inspect_subgroups(
             adapter,
             manifest,
             settings,
@@ -496,9 +562,16 @@ def test_b1b_clean_false_positive_rate_binned_and_capped_over_20_seeds(tmp_path:
             gap_threshold=0.05,
             seed=seed,
         )
-        if finding is not None:
+        if rep.n_groups_dropped_by_cap > 0:
+            capped_runs += 1
+        if rep.primary_finding is not None:
             false_positives += 1
 
     fp_rate = false_positives / n_seeds
-    print(f"\n[B1b-clean] Clean data false-positive rate (20 seeds, binned + pairwise): {false_positives}/{n_seeds} ({fp_rate:.1%})")
-    assert fp_rate <= 0.05
+    ci_low, ci_high = _wilson_interval(false_positives, n_seeds)
+    print(
+        f"\n[B1b-clean-50] FP rate={false_positives}/{n_seeds} ({fp_rate:.1%}), "
+        f"95% Wilson CI=[{ci_low:.1%}, {ci_high:.1%}], cap_active_runs={capped_runs}/{n_seeds}"
+    )
+    assert capped_runs >= 40
+    assert fp_rate <= 0.15

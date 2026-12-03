@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 21:42 IST
-Current status: Group B, task B1b (`subgroup_detector` binning, pairwise mode, lowest-accuracy cap) complete. Waiting for review before B5.
+Last updated: 2026-12-03 21:56 IST
+Current status: Group B, task B1b Bonferroni fix complete. Waiting for review before B5.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -49,6 +49,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 ---
 
 ## Task log (newest first)
+
+- **2026-12-03 — B1b Bonferroni fix (`subgroup_detector`):** Applied Bonferroni across ALL eligible groups (`n_groups_eligible`) before the `detector_max_groups` cap instead of after, reporting both `n_groups_eligible` and `n_groups_tested`. Verified 30 eligible / cap-10 uses correction for 30, 50-seed clean false-positive rate with numeric binning + pairwise + active cap measured `0/50` (`0.0%`, 95% Wilson CI `[0.0%, 7.1%]`), and injected subgroup-drop detection remained `8/8` (`100.0%`), numeric drop (`income=q1`, gap `0.519`), and beyond-20 small weak group (`region=g24_weak`).
 
 - **2026-12-03 — B1b (`subgroup_detector` group selection):** Added TRAIN-quantile binning for continuous numeric sensitive columns (`detector_subgroup_n_bins=4`), optional pairwise subgroup testing (`detector_subgroup_pairwise=False`), lowest-validation-accuracy selection when groups exceed `detector_max_groups` (reporting `n_groups_tested` and `n_groups_dropped_by_cap`), and Bonferroni control across tested groups. Verified low-income numeric bin drop (`income=q1[10.19,34]`, gap `0.519`), small weak group beyond top-20 by size found (`region=g24_weak`, `val_size=38`, `tested=20`, `dropped_by_cap=5`), and `1/20` (`5.0%`) clean false-positive rate over 20 seeds.
 

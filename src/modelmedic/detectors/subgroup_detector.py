@@ -68,6 +68,7 @@ class SubgroupInspectionResult(BaseModel):
     too_small_groups: dict[str, str] = Field(default_factory=dict)
     overall_metrics: dict[str, float] = Field(default_factory=dict)
     train_group_counts: dict[str, int] = Field(default_factory=dict)
+    n_groups_eligible: int = Field(default=0, ge=0)
     n_groups_tested: int = Field(default=0, ge=0)
     n_groups_dropped_by_cap: int = Field(default=0, ge=0)
     dropped_groups: tuple[str, ...] = ()
@@ -469,19 +470,21 @@ def inspect_subgroups(
         for c in all_candidates
         if c.val_size >= resolved_min_size
     ]
-    # Keep groups with lowest validation accuracy when exceeding detector_max_groups.
+    # Keep groups with lowest validation accuracy when exceeding detector_max_groups,
+    # but apply Bonferroni across ALL eligible groups before the cap (no look-elsewhere bias).
     eligible.sort(key=lambda c: (c.val_accuracy, -c.val_size, c.group_key))
+    n_eligible = len(eligible)
     tested_candidates = eligible[:resolved_max_groups]
     dropped_candidates = eligible[resolved_max_groups:]
     n_tested = len(tested_candidates)
     n_dropped = len(dropped_candidates)
 
     adj_level = (
-        1.0 - (1.0 - confidence_level) / n_tested
-        if n_tested > 1
+        1.0 - (1.0 - confidence_level) / n_eligible
+        if n_eligible > 1
         else confidence_level
     )
-    adj_level = min(adj_level, 0.9999)
+    adj_level = min(adj_level, 0.99999)
 
     rng = np.random.default_rng(resolved_seed)
     group_evals: dict[str, GroupEvaluation] = {}
@@ -543,8 +546,9 @@ def inspect_subgroups(
             note = (
                 f"Subgroup '{c.group_key}' ({c.val_size} validation rows) has accuracy {g_acc:.1%} "
                 f"compared to overall accuracy {overall_acc:.1%}, a drop of {gap:.1%} "
-                f"({adj_level:.1%} Bonferroni CI [{ci.lower:.1%}, {ci.upper:.1%}] across "
-                f"{n_tested} tested groups, {n_dropped} dropped by cap, threshold {resolved_gap_thr:.1%})."
+                f"({adj_level:.2%} Bonferroni CI [{ci.lower:.1%}, {ci.upper:.1%}] over "
+                f"{n_eligible} eligible / {n_tested} tested groups, {n_dropped} dropped by cap, "
+                f"threshold {resolved_gap_thr:.1%})."
             )
             findings.append(
                 Finding(
@@ -563,6 +567,7 @@ def inspect_subgroups(
                         "group_size": float(c.val_size),
                         "train_group_size": float(c.train_size),
                         "threshold": float(resolved_gap_thr),
+                        "n_groups_eligible": float(n_eligible),
                         "n_groups_tested": float(n_tested),
                         "n_groups_dropped_by_cap": float(n_dropped),
                     },
@@ -581,6 +586,7 @@ def inspect_subgroups(
         too_small_groups=too_small,
         overall_metrics=overall_metrics,
         train_group_counts=train_counts,
+        n_groups_eligible=n_eligible,
         n_groups_tested=n_tested,
         n_groups_dropped_by_cap=n_dropped,
         dropped_groups=tuple(c.group_key for c in dropped_candidates),
