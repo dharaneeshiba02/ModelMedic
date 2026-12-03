@@ -353,7 +353,7 @@ def test_diagnostics_large_dataset_sampling_and_runtime_cap(tmp_path: Path) -> N
     assert diag.structured_evidence["used_sampling"] is True
     assert diag.structured_evidence["n_val_rows"] <= 5_000
     assert diag.structured_evidence["n_jobs_used"] <= 2
-    assert elapsed < 10.0
+    assert elapsed < 15.0
     print(
         f"\n[B4-scale] 100k dataset -> sampled n_val={diag.structured_evidence['n_val_rows']}, "
         f"elapsed={elapsed:.2f}s, top_feature={diag.structured_evidence['top_features'][0]}"

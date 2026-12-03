@@ -7,11 +7,13 @@ from pathlib import Path
 
 import pytest
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
 from alembic import command
-from modelmedic.data.settings_loader import SettingsError
+from modelmedic.api.main import create_app
+from modelmedic.data.settings_loader import SettingsError, load_app_settings
 from modelmedic.db.engine import get_engine, get_session, resolve_db_url
 from modelmedic.db.repository import Repository
 
@@ -142,12 +144,39 @@ def test_audit_log_is_append_only_and_missing_db_url_fails(
     repo_methods = [m for m in dir(Repository) if "audit" in m.lower()]
     assert not any(m.startswith(("update_", "delete_", "remove_")) for m in repo_methods)
 
-    for key in ("DB_URL", "MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI"):
+    for key in ("DATABASE_URL", "DB_URL", "MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.chdir(tmp_path)
 
-    with pytest.raises(SettingsError, match="db_url"):
+    with pytest.raises(SettingsError, match="DATABASE_URL"):
         resolve_db_url()
+
+
+def test_runtime_rejects_sqlite_database_url_and_api_startup_requires_mysql(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in ("DATABASE_URL", "DB_URL", "MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "MEMORY_LIMIT_MB=1024",
+                f"DATA_DIR={tmp_path / 'data'}",
+                "MLFLOW_URI=./mlruns",
+                "DATABASE_URL=sqlite:///./runtime_forbidden.db",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SettingsError, match="mysql\\+pymysql://"):
+        load_app_settings(env_file=env_file)
+
+    with pytest.raises(SettingsError, match="DATABASE_URL"), TestClient(create_app()):
+        pass
 
 
 @pytest.mark.mysql

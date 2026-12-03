@@ -8,7 +8,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from modelmedic.types import DatasetSettings
@@ -55,7 +62,7 @@ class AppSettings(BaseSettings):
     frontend_origin: str = Field(default="http://localhost:5173")
     data_dir: Path = Field(...)
     mlflow_uri: str = Field(..., min_length=1)
-    db_url: SecretStr = Field(...)
+    database_url: SecretStr = Field(..., validation_alias=AliasChoices("DATABASE_URL", "DB_URL"))
 
     # Provider-agnostic OpenAI-compatible LLM client (disabled by default; never in Verifier)
     llm_enabled: bool = Field(default=False)
@@ -124,12 +131,21 @@ class AppSettings(BaseSettings):
             raise ValueError("mlflow_uri must not be empty")
         return value.strip()
 
-    @field_validator("db_url")
+    @field_validator("database_url")
     @classmethod
-    def _non_empty_db_url(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value().strip():
-            raise ValueError("db_url must not be empty")
-        return value
+    def _mysql_only_database_url(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value().strip()
+        if not raw or not raw.startswith("mysql+pymysql://"):
+            raise ValueError(
+                "DATABASE_URL (db_url) must be a MySQL URL starting with 'mysql+pymysql://'. "
+                "Set DATABASE_URL in .env (SQLite is for unit tests only)."
+            )
+        return SecretStr(raw)
+
+    @property
+    def db_url(self) -> SecretStr:
+        """Backward-compatible alias for `database_url`."""
+        return self.database_url
 
     @model_validator(mode="after")
     def _validate_llm_when_enabled(self) -> AppSettings:
@@ -162,7 +178,8 @@ class AppSettings(BaseSettings):
             "memory_limit_mb": self.memory_limit_mb,
             "data_dir": str(self.data_dir),
             "mlflow_uri": _redact_url(self.mlflow_uri),
-            "db_url": _redact_url(self.db_url.get_secret_value()),
+            "database_url": _redact_url(self.database_url.get_secret_value()),
+            "db_url": _redact_url(self.database_url.get_secret_value()),
             "llm_enabled": self.llm_enabled,
             "llm_primary_base_url": self.llm_primary_base_url,
             "llm_primary_model": self.llm_primary_model,
@@ -210,8 +227,13 @@ def load_app_settings(
             f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}"
             for err in exc.errors()
         ]
+        hint = (
+            " (set DATABASE_URL=mysql+pymysql://... in .env; legacy db_url alias also checked)"
+            if any("database_url" in item.lower() or "db_url" in item.lower() for item in missing_or_bad)
+            else ""
+        )
         raise SettingsError(
-            "Invalid or missing application settings: " + "; ".join(missing_or_bad)
+            "Invalid or missing application settings: " + "; ".join(missing_or_bad) + hint
         ) from exc
 
 

@@ -149,7 +149,7 @@ def test_m2_contracts_never_expose_vault_fields_and_settings_load(
                 "MEMORY_LIMIT_MB=1024",
                 f"DATA_DIR={tmp_path / 'data'}",
                 "MLFLOW_URI=./mlruns",
-                "DB_URL=sqlite:///./test.db",
+                "DATABASE_URL=mysql+pymysql://user:pw@localhost:3306/modelmedic_test",
                 "DETECTOR_MIN_GROUP_SIZE=25",
                 "VERIFIER_MAX_HARM_TOLERANCE=0.02",
                 "STOP_PATIENCE=3",
@@ -157,7 +157,7 @@ def test_m2_contracts_never_expose_vault_fields_and_settings_load(
         ),
         encoding="utf-8",
     )
-    for k in ("MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI", "DB_URL"):
+    for k in ("MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI", "DB_URL", "DATABASE_URL"):
         monkeypatch.delenv(k, raising=False)
     s = load_app_settings(env_file=env_file)
     assert s.detector_min_group_size == 25
@@ -275,13 +275,13 @@ def test_settings_rejects_out_of_range_m2_thresholds(
                 "MEMORY_LIMIT_MB=1024",
                 f"DATA_DIR={tmp_path / 'data'}",
                 "MLFLOW_URI=./mlruns",
-                "DB_URL=sqlite:///./test.db",
+                "DATABASE_URL=mysql+pymysql://user:pw@localhost:3306/modelmedic_test",
                 f"{env_key}={env_val}",
             ]
         ),
         encoding="utf-8",
     )
-    for k in ("MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI", "DB_URL", env_key):
+    for k in ("MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI", "DB_URL", "DATABASE_URL", env_key):
         monkeypatch.delenv(k, raising=False)
     with pytest.raises(SettingsError):
         load_app_settings(env_file=env_file)

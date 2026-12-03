@@ -26,7 +26,7 @@
 - [x] `data/sampler.py` (stratified & chunked sampling for 10k–10M rows)
 
 ### 3. db/
-- [x] `db/engine.py` (SQLAlchemy 2.x pooled engine for MySQL 8 + SQLite test/dev fallback)
+- [x] `db/engine.py` (SQLAlchemy 2.x pooled engine: MySQL 8 required for runtime, SQLite for unit tests only)
 - [x] `db/models.py` (10 ORM tables matching DDL)
 - [x] `db/repository.py` (M1 CRUD + append-only `audit_log`; chooser/benchmark queries in M2)
 - [x] Alembic `0001_initial_schema.py` migration

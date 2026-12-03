@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
@@ -18,6 +20,7 @@ from modelmedic.api import (
     routes_runs,
 )
 from modelmedic.api.event_bus import EventBus
+from modelmedic.db.engine import get_engine
 
 
 def _check_db_reachable(engine: Engine | None) -> bool:
@@ -37,7 +40,16 @@ def create_app(
     frontend_origin: str | None = None,
 ) -> FastAPI:
     """Create the FastAPI application bound to a local frontend origin and real EventBus."""
-    app = FastAPI(title="ModelMedic API", version=__version__)
+
+    @asynccontextmanager
+    async def _lifespan(app_instance: FastAPI) -> AsyncGenerator[None, None]:
+        if app_instance.state.engine is None:
+            app_instance.state.engine = get_engine()
+            if app_instance.state.event_bus.engine is None:
+                app_instance.state.event_bus = EventBus(engine=app_instance.state.engine)
+        yield
+
+    app = FastAPI(title="ModelMedic API", version=__version__, lifespan=_lifespan)
     origin = frontend_origin or os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 
     app.add_middleware(

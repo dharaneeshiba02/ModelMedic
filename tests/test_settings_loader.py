@@ -17,7 +17,15 @@ from modelmedic.types import TaskType
 def test_load_app_settings_from_env_and_redacts_secrets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for key in ("MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI", "DB_URL", "N_JOBS", "RANDOM_SEED"):
+    for key in (
+        "MEMORY_LIMIT_MB",
+        "DATA_DIR",
+        "MLFLOW_URI",
+        "DB_URL",
+        "DATABASE_URL",
+        "N_JOBS",
+        "RANDOM_SEED",
+    ):
         monkeypatch.delenv(key, raising=False)
 
     env_file = tmp_path / ".env"
@@ -48,7 +56,7 @@ def test_load_app_settings_from_env_and_redacts_secrets(
 def test_load_app_settings_fails_clearly_on_missing_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for key in ("MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI", "DB_URL"):
+    for key in ("MEMORY_LIMIT_MB", "DATA_DIR", "MLFLOW_URI", "DB_URL", "DATABASE_URL"):
         monkeypatch.delenv(key, raising=False)
 
     with pytest.raises(SettingsError) as exc_info:

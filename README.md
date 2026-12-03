@@ -51,7 +51,7 @@ mypy src/
 ## Database Migrations (Alembic)
 
 ```bash
-# Apply latest migrations (SQLite for dev, MySQL 8 for prod)
+# Apply latest migrations (MySQL 8 for runtime via DATABASE_URL in .env; SQLite is for unit tests only)
 alembic upgrade head
 
 # Create a new migration (after changing db/models.py)

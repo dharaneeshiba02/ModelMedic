@@ -46,7 +46,7 @@ description: Full ModelMedic architecture, agents, failure types, stack and fold
 ## Tech Stack
 - **ML & Diagnostics:** Python, scikit-learn, XGBoost, pandas, SHAP, Fairlearn, Evidently.
 - **Orchestration & Tracking:** LangGraph, MLflow (logging only).
-- **Backend & Storage:** FastAPI + Server-Sent Events (SSE), SQLite.
+- **Backend & Storage:** FastAPI + Server-Sent Events (SSE), MySQL 8 (runtime), SQLite (unit tests only).
 - **Frontend:** React + Vite + TypeScript + Tailwind CSS + Recharts.
 
 ## Dashboard Pages

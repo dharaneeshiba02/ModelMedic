@@ -13,13 +13,20 @@ from modelmedic.data.settings_loader import AppSettings, SettingsError, load_app
 
 
 def resolve_db_url(db_url: str | None = None, settings: AppSettings | None = None) -> str:
-    """Resolve database URL from explicit argument, AppSettings, or .env via settings_loader."""
+    """Resolve database URL; runtime (db_url=None) requires a MySQL DATABASE_URL in .env."""
     if db_url is not None:
-        if not db_url.strip():
-            raise SettingsError("db_url must not be empty.")
-        return db_url.strip()
+        cleaned = db_url.strip()
+        if not cleaned:
+            raise SettingsError("DATABASE_URL / db_url must not be empty.")
+        return cleaned
     loaded = settings if settings is not None else load_app_settings()
-    return loaded.db_url.get_secret_value()
+    url = loaded.database_url.get_secret_value().strip()
+    if not url.startswith("mysql+pymysql://"):
+        raise SettingsError(
+            "DATABASE_URL must be a MySQL URL starting with 'mysql+pymysql://'. "
+            "Set DATABASE_URL in .env."
+        )
+    return url
 
 
 def get_engine(db_url: str | None = None, settings: AppSettings | None = None) -> Engine:

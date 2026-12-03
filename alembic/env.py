@@ -1,4 +1,4 @@
-"""Alembic environment configured via settings_loader / DB_URL (no hardcoded credentials)."""
+"""Alembic environment configured via settings_loader / DATABASE_URL (no hardcoded credentials)."""
 
 from __future__ import annotations
 

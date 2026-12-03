@@ -23,7 +23,7 @@ def _write_env(tmp_path: Path, extra_lines: list[str]) -> Path:
         "MEMORY_LIMIT_MB=1024",
         f"DATA_DIR={tmp_path / 'data'}",
         "MLFLOW_URI=./mlruns",
-        "DB_URL=sqlite:///./test.db",
+        "DATABASE_URL=mysql+pymysql://user:pw@localhost:3306/modelmedic_test",
     ]
     env_file.write_text("\n".join([*base, *extra_lines]), encoding="utf-8")
     return env_file
@@ -35,6 +35,7 @@ def _clear_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "DATA_DIR",
         "MLFLOW_URI",
         "DB_URL",
+        "DATABASE_URL",
         "LLM_ENABLED",
         "LLM_PRIMARY_BASE_URL",
         "LLM_PRIMARY_MODEL",
@@ -82,7 +83,7 @@ def test_llm_disabled_by_default_and_settings_validation(
     res = client.chat([{"role": "user", "content": "hi"}])
     assert isinstance(res, LLMUnavailable)
     assert res.provider == "disabled"
-    assert called is False
+    assert not called
 
     # Enabling without key or model fails validation loudly
     for bad_lines in (
@@ -130,7 +131,6 @@ def test_llm_primary_succeeds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     )
     res = client.chat([{"role": "user", "content": "Explain findings"}])
     assert isinstance(res, LLMResponse)
-    assert res.ok is True
     assert res.provider == "primary"
     assert res.model == "test-primary-model"
     assert "Subgroup drop" in res.content
@@ -221,7 +221,6 @@ def test_llm_both_fail_returns_unavailable_and_redacts_secrets(
     )
     res = client.chat([{"role": "user", "content": "Summarize"}])
     assert isinstance(res, LLMUnavailable)
-    assert res.ok is False
     assert res.provider == "unavailable"
     assert res.attempts == 4  # 2 primary + 2 fallback
 

@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 22:36 IST
-Current status: Task M2-LLM (`src/modelmedic/llm/client.py` & `scripts/llm_smoke.py`) complete. Waiting for review before Group C.
+Last updated: 2026-12-03 23:02 IST
+Current status: Runtime DB locked to MySQL (`DATABASE_URL=mysql+pymysql://...`), SQLite unit-test-only (`D-M2-04`). Waiting for review before Group C.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -51,6 +51,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Task log (newest first)
 
+- **2026-12-03 — Runtime MySQL-only enforcement (`D-M2-04`):** Enforced `DATABASE_URL=mysql+pymysql://...` across `settings_loader.py`, `db/engine.py`, `alembic/env.py`, and FastAPI `lifespan` startup in `api/main.py` (failing immediately at startup if unset or non-MySQL). Kept explicit `db_url` SQLite support strictly for unit tests (`pytest -q`) and `@pytest.mark.mysql` on `MYSQL_TEST_URL`. Updated `.env.example`, `.env`, `README.md`, `docs/PROGRESS.md`, `.agents/rules/project-context.md`, `docs/DECISIONS.md` (`D-M2-04`), and tests.
+
 - **2026-12-03 — M2-LLM (`llm/client.py` & `scripts/llm_smoke.py`):** Added provider-agnostic OpenAI-compatible HTTP client using `httpx` with `llm_enabled=False` default, NVIDIA primary / Groq fallback URLs, unhardcoded model names, retry/backoff on timeouts/429/5xx/transport errors, `LLMUnavailable` safe return, sliding-window RPM rate limiter, `SecretStr` redaction across all logs/errors, settings validation when enabled, manual smoke script `scripts/llm_smoke.py`, and recorded `D-M2-03` in `docs/DECISIONS.md`. Tested with `httpx.MockTransport`, secret-redaction checks, rate-limiter tests, and static vault guard.
 
 - **2026-12-03 — B5b (sharpened detector scoring & 823-cell full-grid run):** Added `realized_subgroup_gap` + per-model realized-gap power buckets (`subgroup_detector` caught `66/69 = 95.65%` of real gaps > `0.05` with size >= `30`, and `100%` of drops `>= 0.10`), added returned-suspect group concentration (`scipy.stats.binomtest`) to `noise_detector` separating `subgroup_drop` (`mean=84.49%`, `95.74%` significant at `p < 0.01`) from uniform `noisy_labels` (`mean=53.16%`, `0.97%` at `p < 0.01`), split noise rate error by severity (valid `< 0.50` MAE `0.0256`, precision `82.1%`; `>= 0.50` marked outside valid range), and ran the full grid (`823/1056` cells in `360.95s` budget incl. `156` clean cells: FP `1/156` subgroup `0.6%` [`0.1%..3.5%`], `3/156` noise `1.9%` [`0.7%..5.5%`], `0/156` shift `0.0%` [`0.0%..2.4%`]).
@@ -93,6 +95,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 - **D-M2-01** (2026-12-03): Core B4 diagnostics use `sklearn.inspection.permutation_importance` and exact per-group metrics; `fairlearn` and `shap` are optional extras (`[project.optional-dependencies].explain`) imported lazily with fallback.
 - **D-M2-02** (2026-12-03): Standardized on `MYSQL_TEST_URL` as the optional live-MySQL test environment variable.
 - **D-M2-03** (2026-12-03): Added provider-agnostic OpenAI-compatible LLM client (`src/modelmedic/llm/client.py`), disabled by default (`llm_enabled=False`), never invoked in the Verifier or stop rules.
+- **D-M2-04** (2026-12-03): Made `DATABASE_URL` (`mysql+pymysql://...`) mandatory for all runtime paths (API, pipeline, Alembic CLI, scripts); SQLite is strictly for isolated unit tests and `@pytest.mark.mysql` uses `MYSQL_TEST_URL`.
 
 ---
 
