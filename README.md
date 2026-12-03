@@ -48,6 +48,17 @@ ruff check .
 mypy src/
 ```
 
+## MySQL setup
+
+ModelMedic uses **MySQL 8 Community Server** (free) at runtime via `DATABASE_URL` in `.env` (SQLite is reserved for isolated unit tests only).
+
+1. Install **MySQL 8 Community Server** (`https://dev.mysql.com/downloads/mysql/` or `winget install Oracle.MySQL`) and ensure the MySQL service is running.
+2. Run the setup helper:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\setup_mysql.ps1
+   ```
+3. Type your MySQL `root` password and a new password for `modelmedic_user` **only into the hidden prompt** (passwords are never echoed, logged, stored in shell history, or written to tracked files). The script creates `modelmedic` and `modelmedic_test`, writes URL-encoded credentials to local `.env`, runs `alembic upgrade head`, runs `pytest -q -m mysql`, and confirms `.env` is ignored by Git.
+
 ## Database Migrations (Alembic)
 
 ```bash

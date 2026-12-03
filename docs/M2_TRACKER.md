@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 23:02 IST
-Current status: Runtime DB locked to MySQL (`DATABASE_URL=mysql+pymysql://...`), SQLite unit-test-only (`D-M2-04`). Waiting for review before Group C.
+Last updated: 2026-12-03 23:27 IST
+Current status: Added interactive MySQL setup helper (`scripts/setup_mysql.ps1`) & README section. Waiting for user to run setup / review before Group C.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -50,6 +50,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 ---
 
 ## Task log (newest first)
+
+- **2026-12-03 — MySQL setup helper (`scripts/setup_mysql.ps1`):** Created interactive PowerShell setup helper using `Read-Host -AsSecureString`, temp restricted-ACL MySQL option file cleaned up in `finally`, idempotent `modelmedic`/`modelmedic_test` database and `modelmedic_user@localhost` provisioning, URL-encoded `.env` updates (never modifying tracked files), `alembic upgrade head`, `pytest -q -m mysql`, and `git check-ignore`/`git status` verification. Added `MySQL setup` section to `README.md` and unit tests (`tests/test_setup_mysql_script.py`) covering URL-encoding, `.env` line replacement, and secret guards without touching live MySQL.
 
 - **2026-12-03 — Runtime MySQL-only enforcement (`D-M2-04`):** Enforced `DATABASE_URL=mysql+pymysql://...` across `settings_loader.py`, `db/engine.py`, `alembic/env.py`, and FastAPI `lifespan` startup in `api/main.py` (failing immediately at startup if unset or non-MySQL). Kept explicit `db_url` SQLite support strictly for unit tests (`pytest -q`) and `@pytest.mark.mysql` on `MYSQL_TEST_URL`. Updated `.env.example`, `.env`, `README.md`, `docs/PROGRESS.md`, `.agents/rules/project-context.md`, `docs/DECISIONS.md` (`D-M2-04`), and tests.
 
