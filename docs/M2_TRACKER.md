@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 21:56 IST
-Current status: Group B, task B1b Bonferroni fix complete. Waiting for review before B5.
+Last updated: 2026-12-03 22:02 IST
+Current status: Group B, subgroup bootstrap-resolution fix complete. Waiting for review before B5.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -49,6 +49,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 ---
 
 ## Task log (newest first)
+
+- **2026-12-03 — Subgroup bootstrap resolution fix (`subgroup_detector`):** Scaled effective bootstrap resamples to `max(verifier_bootstrap_resamples, ceil(5 * n_eligible / alpha))` bounded by new setting `detector_subgroup_max_resamples=2000`, and reported `bootstrap_resamples_used` on `SubgroupInspectionResult` and `Finding`. Verified 40 eligible groups used `2000` resamples with max CI lower-bound difference `0.0017` across seeds, test-file runtime stayed `23.41s` vs `23.55s` before, 50-seed clean FP remained `0/50` (`0.0%`), and injected detection remained `8/8` (`100.0%`).
 
 - **2026-12-03 — B1b Bonferroni fix (`subgroup_detector`):** Applied Bonferroni across ALL eligible groups (`n_groups_eligible`) before the `detector_max_groups` cap instead of after, reporting both `n_groups_eligible` and `n_groups_tested`. Verified 30 eligible / cap-10 uses correction for 30, 50-seed clean false-positive rate with numeric binning + pairwise + active cap measured `0/50` (`0.0%`, 95% Wilson CI `[0.0%, 7.1%]`), and injected subgroup-drop detection remained `8/8` (`100.0%`), numeric drop (`income=q1`, gap `0.519`), and beyond-20 small weak group (`region=g24_weak`).
 

@@ -9,6 +9,7 @@ Why the VAULT and TEST isolation rules exist:
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,6 +72,7 @@ class SubgroupInspectionResult(BaseModel):
     n_groups_eligible: int = Field(default=0, ge=0)
     n_groups_tested: int = Field(default=0, ge=0)
     n_groups_dropped_by_cap: int = Field(default=0, ge=0)
+    bootstrap_resamples_used: int = Field(default=0, ge=0)
     dropped_groups: tuple[str, ...] = ()
     binned_columns: tuple[str, ...] = ()
     used_sampling: bool = False
@@ -320,6 +322,7 @@ def inspect_subgroups(
     n_bins: int | None = None,
     pairwise: bool | None = None,
     bootstrap_resamples: int | None = None,
+    max_bootstrap_resamples: int | None = None,
     sample_rows: int | None = None,
     confidence_level: float = 0.95,
     chunk_size: int = 10_000,
@@ -364,6 +367,11 @@ def inspect_subgroups(
         bootstrap_resamples
         if bootstrap_resamples is not None
         else (app_settings.verifier_bootstrap_resamples if app_settings else 200)
+    )
+    resolved_max_resamples = (
+        max_bootstrap_resamples
+        if max_bootstrap_resamples is not None
+        else (app_settings.detector_subgroup_max_resamples if app_settings else 2000)
     )
     resolved_sample = (
         sample_rows
@@ -486,6 +494,10 @@ def inspect_subgroups(
     )
     adj_level = min(adj_level, 0.99999)
 
+    alpha_base = 1.0 - confidence_level
+    tail_min = math.ceil(5.0 * max(1, n_eligible) / max(alpha_base, 1e-9))
+    effective_resamples = min(resolved_max_resamples, max(resolved_boot, tail_min))
+
     rng = np.random.default_rng(resolved_seed)
     group_evals: dict[str, GroupEvaluation] = {}
     too_small: dict[str, str] = {}
@@ -520,7 +532,7 @@ def inspect_subgroups(
         gap, ci = _bootstrap_accuracy_gap_ci(
             correct_group=correct[c.val_mask],
             correct_rest=correct[~c.val_mask],
-            n_resamples=resolved_boot,
+            n_resamples=effective_resamples,
             confidence_level=adj_level,
             rng=rng,
         )
@@ -570,6 +582,7 @@ def inspect_subgroups(
                         "n_groups_eligible": float(n_eligible),
                         "n_groups_tested": float(n_tested),
                         "n_groups_dropped_by_cap": float(n_dropped),
+                        "bootstrap_resamples_used": float(effective_resamples),
                     },
                     severity=round(severity, 6),
                     sample_size=c.val_size,
@@ -589,6 +602,7 @@ def inspect_subgroups(
         n_groups_eligible=n_eligible,
         n_groups_tested=n_tested,
         n_groups_dropped_by_cap=n_dropped,
+        bootstrap_resamples_used=effective_resamples,
         dropped_groups=tuple(c.group_key for c in dropped_candidates),
         binned_columns=binned_cols,
         used_sampling=used_sampling,
@@ -608,6 +622,7 @@ def detect_subgroup_drop(
     n_bins: int | None = None,
     pairwise: bool | None = None,
     bootstrap_resamples: int | None = None,
+    max_bootstrap_resamples: int | None = None,
     sample_rows: int | None = None,
     confidence_level: float = 0.95,
     chunk_size: int = 10_000,
@@ -626,6 +641,7 @@ def detect_subgroup_drop(
         n_bins=n_bins,
         pairwise=pairwise,
         bootstrap_resamples=bootstrap_resamples,
+        max_bootstrap_resamples=max_bootstrap_resamples,
         sample_rows=sample_rows,
         confidence_level=confidence_level,
         chunk_size=chunk_size,

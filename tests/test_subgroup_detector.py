@@ -423,6 +423,8 @@ def test_b1b_small_weak_group_beyond_20_found_and_pairwise_capped(tmp_path: Path
     assert rep.primary_finding.evidence_numbers["n_groups_eligible"] == 25.0
     assert rep.primary_finding.evidence_numbers["n_groups_tested"] == 20.0
     assert rep.primary_finding.evidence_numbers["n_groups_dropped_by_cap"] == 5.0
+    assert rep.bootstrap_resamples_used == 2000
+    assert rep.primary_finding.evidence_numbers["bootstrap_resamples_used"] == 2000.0
     print(
         f"\n[B1b-cap20] Found small weak group={rep.primary_finding.affected_group}, "
         f"val_size={rep.primary_finding.sample_size}, eligible={rep.n_groups_eligible}, "
@@ -575,3 +577,62 @@ def test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds(tmp_path:
     )
     assert capped_runs >= 40
     assert fp_rate <= 0.15
+
+
+def test_b1b_bootstrap_resolution_stable_across_seeds_with_40_eligible_groups(
+    tmp_path: Path,
+) -> None:
+    rng = np.random.default_rng(123)
+    n_rows = 8000
+    x0 = rng.normal(size=n_rows)
+    x1 = rng.normal(size=n_rows)
+    groups = [f"g{i:02d}" for i in range(40)]
+    seg = rng.choice(groups, size=n_rows)
+    y = ((x0 + 0.8 * x1) > 0).astype(int)
+
+    raw_pq = tmp_path / "raw_40.parquet"
+    pl.DataFrame({"x0": x0, "x1": x1, "seg": seg, "target": y}).write_parquet(raw_pq)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["seg"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, tmp_path / "ing_40", settings=settings)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "spl_40", seed=123)
+    train_df = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect().to_pandas()
+
+    feat_cols = ["x0", "x1", "seg"]
+    pre = ColumnTransformer(
+        [
+            ("num", "passthrough", ["x0", "x1"]),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["seg"]),
+        ],
+        remainder="drop",
+    )
+    pipe = Pipeline([("pre", pre), ("clf", RandomForestClassifier(n_estimators=30, random_state=123, n_jobs=1))])
+    pipe.fit(train_df[feat_cols], train_df["target"])
+    adapter = _wrap_adapter(pipe, feat_cols, black_box=False)
+
+    rep1 = inspect_subgroups(
+        adapter, manifest, settings, min_group_size=15, max_groups=20, seed=101
+    )
+    rep2 = inspect_subgroups(
+        adapter, manifest, settings, min_group_size=15, max_groups=20, seed=202
+    )
+    assert rep1.n_groups_eligible == 40
+    assert rep1.bootstrap_resamples_used > 200
+    assert rep1.bootstrap_resamples_used == 2000
+
+    diffs: list[float] = []
+    for k, ev1 in rep1.group_evaluations.items():
+        if ev1.status in {"ok", "flagged"} and ev1.confidence_interval is not None:
+            ev2 = rep2.group_evaluations[k]
+            assert ev2.confidence_interval is not None
+            diffs.append(abs(ev1.confidence_interval.lower - ev2.confidence_interval.lower))
+    max_diff = max(diffs)
+    print(
+        f"\n[B1b-boot-res] 40 eligible groups -> resamples={rep1.bootstrap_resamples_used}, "
+        f"max CI lower-bound diff across 2 seeds={max_diff:.4f}"
+    )
+    assert len(diffs) == 20
+    assert max_diff <= 0.04

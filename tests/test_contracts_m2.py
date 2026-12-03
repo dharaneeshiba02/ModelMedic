@@ -260,6 +260,8 @@ def test_m2_contracts_immutability_exclusion_and_aggregates() -> None:
         ("VERIFIER_MAX_HARM_TOLERANCE", "1.5"),
         ("VERIFIER_MAX_HARM_TOLERANCE", "-0.1"),
         ("VERIFIER_BOOTSTRAP_RESAMPLES", "5"),
+        ("DETECTOR_SUBGROUP_MAX_RESAMPLES", "50"),
+        ("DETECTOR_SUBGROUP_MAX_RESAMPLES", "100000"),
         ("STOP_TIME_CAP_SEC", "0"),
     ],
 )
