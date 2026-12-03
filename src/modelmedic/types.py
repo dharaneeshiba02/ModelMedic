@@ -7,7 +7,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class SplitName(StrEnum):
@@ -192,3 +192,150 @@ class RunEvent(BaseModel):
     status_text: str
     progress: dict[str, int] | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class ConfidenceInterval(BaseModel):
+    """Confidence interval for a metric or performance gap."""
+
+    model_config = ConfigDict(frozen=True)
+
+    lower: float
+    upper: float
+    level: float = Field(default=0.95, gt=0.0, lt=1.0)
+
+    @model_validator(mode="after")
+    def _check_bounds(self) -> ConfidenceInterval:
+        if self.lower > self.upper:
+            raise ValueError(f"ConfidenceInterval lower ({self.lower}) must be <= upper ({self.upper}).")
+        return self
+
+
+class Finding(BaseModel):
+    """Structured failure-detection finding (no vault paths or vault rows)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    failure_type: FailureType
+    affected_group: str | None = None
+    affected_columns: list[str] = Field(default_factory=list)
+    evidence_numbers: dict[str, float]
+    severity: float = Field(ge=0.0, le=1.0)
+    sample_size: int = Field(ge=1)
+    confidence_interval: ConfidenceInterval
+    used_sampling: bool = False
+    notes: str = ""
+
+    @field_validator("evidence_numbers")
+    @classmethod
+    def _require_evidence(cls, value: dict[str, float]) -> dict[str, float]:
+        if not value:
+            raise ValueError("Finding.evidence_numbers must contain at least one numeric metric.")
+        return value
+
+
+class Diagnosis(BaseModel):
+    """Ranked diagnostic findings plus structured feature/group/error evidence."""
+
+    model_config = ConfigDict(frozen=True)
+
+    findings: list[Finding] = Field(default_factory=list)
+    feature_importance: dict[str, float] = Field(default_factory=dict)
+    per_group_metrics: dict[str, dict[str, float]] = Field(default_factory=dict)
+    error_patterns: dict[str, Any] = Field(default_factory=dict)
+    structured_evidence: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _check_ranked(self) -> Diagnosis:
+        severities = [f.severity for f in self.findings]
+        if severities != sorted(severities, reverse=True):
+            raise ValueError("Diagnosis.findings must be ranked by severity descending.")
+        return self
+
+
+class RepairStatus(StrEnum):
+    """Outcome status of a single repair execution."""
+
+    OK = "ok"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+
+
+class RepairAction(BaseModel):
+    """Specification of a candidate repair action."""
+
+    model_config = ConfigDict(frozen=True)
+
+    repair_name: str = Field(min_length=1)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    target_failure: FailureType
+    required_model_level: AdapterLevel
+
+
+class RepairResult(BaseModel):
+    """Outcome of applying a RepairAction (scored on VALIDATION only)."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    repair_name: str = Field(min_length=1)
+    candidate_adapter: Any | None = None
+    target_val_metrics: dict[str, float] = Field(default_factory=dict)
+    overall_val_metrics: dict[str, float] = Field(default_factory=dict)
+    per_group_val_metrics: dict[str, dict[str, float]] = Field(default_factory=dict)
+    time_cost_sec: float = Field(ge=0.0)
+    what_changed: str = ""
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    status: RepairStatus
+    reason: str = ""
+
+    @model_validator(mode="after")
+    def _check_status_consistency(self) -> RepairResult:
+        if self.status in {RepairStatus.FAILED, RepairStatus.SKIPPED} and not self.reason.strip():
+            raise ValueError(f"RepairResult with status='{self.status}' must include a non-empty reason.")
+        return self
+
+
+class VerificationResult(BaseModel):
+    """Deterministic VAULT verification decision (never produced by an LLM)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    accepted: bool
+    reason: str = Field(min_length=1)
+    targeted_gain: float
+    harm_elsewhere: float
+    confidence_interval: ConfidenceInterval
+    run_id: str = Field(min_length=1)
+    thresholds_used: dict[str, float]
+    vault_before: dict[str, float] = Field(default_factory=dict)
+    vault_after: dict[str, float] = Field(default_factory=dict)
+
+
+class ChooserContext(BaseModel):
+    """Structured context features passed into the Smart Chooser."""
+
+    model_config = ConfigDict(frozen=True)
+
+    failure_type: FailureType
+    severity: float = Field(ge=0.0, le=1.0)
+    affected_group_size: int = Field(ge=0)
+    model_family: str = Field(min_length=1)
+    adapter_level: AdapterLevel
+    log_rows: float = Field(ge=0.0)
+    n_features: int = Field(ge=1)
+    class_imbalance: float = Field(ge=0.0, le=1.0)
+    time_used_sec: float = Field(ge=0.0)
+    tried_repairs: list[str] = Field(default_factory=list)
+    feature_vector: list[float] = Field(default_factory=list)
+
+
+class ChooserDecision(BaseModel):
+    """Output decision returned by the Smart Chooser or baseline strategy."""
+
+    model_config = ConfigDict(frozen=True)
+
+    selected_repair: str = Field(min_length=1)
+    expected_reward: float
+    arm_scores: dict[str, float] = Field(default_factory=dict)
+    masked_repairs: list[str] = Field(default_factory=list)
+    used_cold_start: bool = False
+    chooser_version_id: int | None = None

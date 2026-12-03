@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 11:39 IST
-Current status: Step 0 — planning complete, waiting for user "go" before writing Milestone 2 code.
+Last updated: 2026-12-03 16:22 IST
+Current status: Group A, task A1 (`types.py` contracts & prefixed settings) complete. Waiting for review before Group B.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -9,14 +9,14 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 ## To-do list
 
 ### Group A — Contracts & Shared Types (src/modelmedic/types.py)
-- [ ] A1. `types.py` (plus `settings_loader.py` & `.env.example` prefixes: `detector_`, `repair_`, `verifier_`, `chooser_`, `stop_`) — `Finding`, `Diagnosis`, `RepairAction`, `RepairResult`, `VerificationResult`, and Chooser input/output types; validation tests
+- [x] A1. `types.py` (plus `settings_loader.py` & `.env.example` prefixes: `detector_`, `repair_`, `verifier_`, `chooser_`, `stop_`) — `Finding`, `Diagnosis`, `RepairAction`, `RepairResult`, `VerificationResult`, and Chooser input/output types; validation tests
 
 ### Group B — Detectors & Diagnostics (src/modelmedic/detectors/, diagnostics/)
 - [ ] B1. `detectors/subgroup_detector.py` — per-group accuracy/macro-F1/recall on VALIDATION vs overall, min-rows & confidence-interval check, multiple-comparison control -> `Finding`
 - [ ] B2. `detectors/noise_detector.py` — out-of-fold predicted probabilities on TRAIN, confident-disagreement suspect row IDs (TRAIN only), noise rate overall/per-class -> `Finding`
 - [ ] B3. `detectors/shift_detector.py` — TRAIN vs VALIDATION PSI/KS (numeric), PSI/chi-square (categorical), classifier two-sample AUC -> `Finding`
-- [ ] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `evidently_diag.py` or error-pattern diagnostics) — feature importance (SHAP / permutation fallback), per-group metrics, error patterns -> `Diagnosis`
-- [ ] B5. `detectors/scoring.py` (or benchmark detector scorer) + `tests/test_detectors.py` & `tests/test_diagnostics.py` — score detectors over injected scenarios/seeds (detection rate, false alarm rate, localization, magnitude error, runtime vs rows)
+- [ ] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`) — feature importance (`permutation_importance` core + lazy optional `shap`/`fairlearn` fallback), per-group metrics, error patterns -> `Diagnosis`
+- [ ] B5. `detectors/scoring.py` + `tests/test_detectors.py` & `tests/test_diagnostics.py` — score detectors over injected scenarios/seeds (detection rate, false alarm rate, localization, magnitude error, runtime vs rows)
 
 ### Group C — Repairs (src/modelmedic/repairs/)
 - [ ] C1. `repairs/base.py` & `repairs/registry.py` — repair interface (name, target failures, required `AdapterLevel`, params, `apply() -> RepairResult`) and capability-filtering registry
@@ -49,7 +49,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Task log (newest first)
 
-_No Milestone 2 tasks completed yet._
+- **2026-12-03 — A1 (`types.py` contracts & prefixed settings):** Added frozen Pydantic contracts (`ConfidenceInterval`, `Finding`, `Diagnosis`, `RepairStatus`, `RepairAction`, `RepairResult`, `VerificationResult`, `ChooserContext`, `ChooserDecision`) with validation and zero vault-data fields, added M2 prefixed settings (`detector_`, `repair_`, `verifier_`, `chooser_`, `stop_`) to `settings_loader.py` and `.env.example`, recorded `D-M2-01` (optional `explain` extra for `fairlearn`/`shap`) and `D-M4-01` in `docs/DECISIONS.md` and `docs/PLAN.md`, and verified with `tests/test_contracts_m2.py`, `ruff check .`, and `pyrefly check`.
 
 ---
 
@@ -62,12 +62,13 @@ _None yet._
 ## Decisions and deviations
 
 - **D-M4-01** (2026-12-03): Added optional Milestone 4 (image-model support via embeddings) to `docs/PLAN.md`, gated until the tabular pipeline, benchmarks, dashboard/chatbot, and report draft are complete.
+- **D-M2-01** (2026-12-03): Core B4 diagnostics use `sklearn.inspection.permutation_importance` and exact per-group metrics; `fairlearn` and `shap` are optional extras (`[project.optional-dependencies].explain`) imported lazily with fallback.
 
 ---
 
 ## How to resume
 
-**Next task:** Group A (`A1` — `types.py` contracts & `settings_loader.py` M2 prefixes).
-**Waiting for:** User to say "go" after reviewing the Milestone 2 checklist.
-**Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q -m "not slow"`
-**Key context:** Milestone 1 is verified on `Shiba-m2` (`93 passed, 1 skipped`). **Reminder:** run `graphify update .` after finishing each group.
+**Next task:** Group B (`B1` — Detector `subgroup_detector`).
+**Half-done:** None — Group A (`A1`) is complete.
+**Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
+**Key context:** Milestone 1 and Milestone 2 Group A are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.

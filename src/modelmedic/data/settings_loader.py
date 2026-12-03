@@ -64,6 +64,32 @@ class AppSettings(BaseSettings):
     nvidia_nim_api_key: SecretStr | None = None
     deepseek_api_key: SecretStr | None = None
 
+    # Milestone 2 settings (prefixed by subsystem)
+    detector_subgroup_gap_threshold: float = Field(default=0.05, ge=0.0, le=1.0)
+    detector_min_group_size: int = Field(default=30, ge=1)
+    detector_max_groups: int = Field(default=20, ge=1)
+    detector_noise_conf_threshold: float = Field(default=0.75, gt=0.5, lt=1.0)
+    detector_shift_psi_threshold: float = Field(default=0.20, ge=0.0)
+    detector_shift_auc_threshold: float = Field(default=0.65, ge=0.5, le=1.0)
+    detector_sample_rows: int = Field(default=20_000, ge=100)
+    detector_shap_max_rows: int = Field(default=1_000, ge=50)
+
+    repair_max_drop_fraction: float = Field(default=0.30, gt=0.0, le=0.9)
+    repair_relabel_conf_threshold: float = Field(default=0.90, gt=0.5, lt=1.0)
+    repair_sample_rows: int = Field(default=50_000, ge=100)
+
+    verifier_min_gain_margin: float = Field(default=0.01, ge=0.0)
+    verifier_max_harm_tolerance: float = Field(default=0.02, ge=0.0)
+    verifier_bootstrap_resamples: int = Field(default=200, ge=20)
+
+    chooser_alpha: float = Field(default=1.0, gt=0.0)
+    chooser_time_ref_sec: float = Field(default=30.0, gt=0.0)
+    chooser_time_weight: float = Field(default=0.05, ge=0.0)
+
+    stop_target_metric_value: float = Field(default=0.95, gt=0.0, le=1.0)
+    stop_patience: int = Field(default=2, ge=1)
+    stop_time_cap_sec: float = Field(default=1800.0, gt=0.0)
+
     @field_validator("mlflow_uri")
     @classmethod
     def _non_empty_mlflow(cls, value: str) -> str:
