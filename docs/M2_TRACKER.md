@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 21:11 IST
-Current status: Group B, task B3 (`shift_detector`) complete. Waiting for review before B4.
+Last updated: 2026-12-03 21:20 IST
+Current status: Group B, task B4 (`diagnostics/`) complete. Waiting for review before B5.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -15,7 +15,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 - [x] B1. `detectors/subgroup_detector.py` — per-group accuracy/macro-F1/recall on VALIDATION vs overall, min-rows & confidence-interval check, multiple-comparison control -> `Finding`
 - [x] B2. `detectors/noise_detector.py` — out-of-fold predicted probabilities on TRAIN, confident-disagreement suspect row IDs (TRAIN only), noise rate overall/per-class -> `Finding`
 - [x] B3. `detectors/shift_detector.py` — TRAIN vs VALIDATION PSI/KS (numeric), PSI/chi-square (categorical), classifier two-sample AUC -> `Finding`
-- [ ] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`) — feature importance (`permutation_importance` core + lazy optional `shap`/`fairlearn` fallback), per-group metrics, error patterns -> `Diagnosis`
+- [x] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`) — feature importance (`permutation_importance` core + lazy optional `shap`/`fairlearn` fallback), per-group metrics, error patterns -> `Diagnosis`
 - [ ] B5. `detectors/scoring.py` + `tests/test_detectors.py` & `tests/test_diagnostics.py` — score detectors over injected scenarios/seeds (detection rate, false alarm rate, localization, magnitude error, runtime vs rows)
 
 ### Group C — Repairs (src/modelmedic/repairs/)
@@ -49,6 +49,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Task log (newest first)
 
+- **2026-12-03 — B4 (`diagnostics/`):** Implemented `error_diag.py` (validation error concentration by class confusion, sensitive/listed column slices with bootstrap CIs, and low/medium/high confidence bins), `fairlearn_diag.py` (per-group accuracy, recall, selection rate with lazy `fairlearn` import and matching core fallback), `shap_diag.py` (sampled SHAP with explicit skipped reasons for `BLACK_BOX`, non-tree/linear models, or missing `shap`), and `run_diagnostics` + `compute_permutation_importance` in `diagnostics/__init__.py` returning factual `Diagnosis` without picking repairs. Added `detector_perm_repeats` and `detector_perm_max_rows` settings. Tested absent optional libs, subgroup error concentration (`group=B` error rate `0.512` vs `0.250`), confident noisy-label errors (`90.9%` confident, mean `0.965`), black-box SHAP skip, `fairlearn`/core parity, and `100k`-row sampled runtime (`4.27s`).
+
 - **2026-12-03 — B3 (`shift_detector`):** Implemented TRAIN vs VALIDATION covariate-shift detector (`inspect_data_shift`, `detect_data_shift`) using features only (never labels, models, vault, or test). Computed numeric PSI (quantile bins from TRAIN) + two-sample KS, categorical PSI (with explicit `__UNSEEN__` bucket) + chi-square, explicit missingness rate checks, Benjamini-Hochberg FDR adjustment requiring both PSI/missingness effect size and adjusted p-value significance, a cross-validated domain classifier with bootstrap AUC CI and top separating feature importances, and a separate non-blocking label-prior note. Added `detector_shift_alpha`, `detector_shift_n_bins`, `detector_shift_missing_gap_threshold`, and `detector_shift_prior_gap_threshold` settings. Verified `6/6` (100.0%) detection across small/medium/large shifts (`100.0%` feature precision & recall), unseen categories, missingness jumps, single-feature localization, and `0/20` (0.0%) false positives at both `n=1,000` and sampled `n=100,000`.
 
 - **2026-12-03 — B2 (`noise_detector`):** Implemented out-of-fold confident-learning noisy-label detector (`inspect_noisy_labels`, `detect_noisy_labels`) reading TRAIN only (via `PublicSplitManifest` / `data.sampler`, never VAULT/TEST), cloning refittable adapters across `detector_noise_kfold` folds and marking `BLACK_BOX` adapters with `"lower confidence: model saw these rows in training"`. Added per-class thresholds, disagreement ranking, suspect row ID cap (`detector_noise_max_suspects`), per-class rates, threshold-excluding bootstrap CI gating (`detector_noise_rate_threshold`), memory/n_jobs limits, and extracted shared detector split helpers into `detectors/_shared.py`. Tested `8/8` (100.0%) detection across 5%/10%/20%/30% injected noise (`MAE=0.0223`, mean top-K precision `77.8%`), `0/20` (0.0%) clean false positives, black-box marker, multiclass, and sampling caps.
@@ -76,7 +78,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** Group B (`B4` — Diagnostics `fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`).
-**Half-done:** None — `B3` (`shift_detector`) is complete.
+**Next task:** Group B (`B5` — Detector scorer `detectors/scoring.py` & `tests/test_detectors.py`).
+**Half-done:** None — `B4` (`diagnostics/`) is complete.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
-**Key context:** Milestone 1, M2 Group A, and M2 B1–B3 are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** Milestone 1, M2 Group A, and M2 B1–B4 are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.
