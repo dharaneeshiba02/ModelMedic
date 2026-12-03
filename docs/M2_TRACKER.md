@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 22:28 IST
-Current status: Group B complete including B5b sharpened measurements. Waiting for review before Group C.
+Last updated: 2026-12-03 22:36 IST
+Current status: Task M2-LLM (`src/modelmedic/llm/client.py` & `scripts/llm_smoke.py`) complete. Waiting for review before Group C.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -18,6 +18,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 - [x] B3. `detectors/shift_detector.py` — TRAIN vs VALIDATION PSI/KS (numeric), PSI/chi-square (categorical), classifier two-sample AUC -> `Finding`
 - [x] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`) — feature importance (`permutation_importance` core + lazy optional `shap`/`fairlearn` fallback), per-group metrics, error patterns -> `Diagnosis`
 - [x] B5. `detectors/scoring.py` + `tests/test_detectors.py` & `tests/test_diagnostics.py` — score detectors over injected scenarios/seeds (detection rate, false alarm rate, localization, magnitude error, runtime vs rows)
+- [x] M2-LLM. `llm/client.py` & `scripts/llm_smoke.py` — provider-agnostic OpenAI-compatible HTTP client (NVIDIA primary + Groq fallback, off by default, retries/backoff, sliding-window rate limiter, key redaction, static vault guard)
 
 ### Group C — Repairs (src/modelmedic/repairs/)
 - [ ] C1. `repairs/base.py` & `repairs/registry.py` — repair interface (name, target failures, required `AdapterLevel`, params, `apply() -> RepairResult`) and capability-filtering registry
@@ -49,6 +50,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 ---
 
 ## Task log (newest first)
+
+- **2026-12-03 — M2-LLM (`llm/client.py` & `scripts/llm_smoke.py`):** Added provider-agnostic OpenAI-compatible HTTP client using `httpx` with `llm_enabled=False` default, NVIDIA primary / Groq fallback URLs, unhardcoded model names, retry/backoff on timeouts/429/5xx/transport errors, `LLMUnavailable` safe return, sliding-window RPM rate limiter, `SecretStr` redaction across all logs/errors, settings validation when enabled, manual smoke script `scripts/llm_smoke.py`, and recorded `D-M2-03` in `docs/DECISIONS.md`. Tested with `httpx.MockTransport`, secret-redaction checks, rate-limiter tests, and static vault guard.
 
 - **2026-12-03 — B5b (sharpened detector scoring & 823-cell full-grid run):** Added `realized_subgroup_gap` + per-model realized-gap power buckets (`subgroup_detector` caught `66/69 = 95.65%` of real gaps > `0.05` with size >= `30`, and `100%` of drops `>= 0.10`), added returned-suspect group concentration (`scipy.stats.binomtest`) to `noise_detector` separating `subgroup_drop` (`mean=84.49%`, `95.74%` significant at `p < 0.01`) from uniform `noisy_labels` (`mean=53.16%`, `0.97%` at `p < 0.01`), split noise rate error by severity (valid `< 0.50` MAE `0.0256`, precision `82.1%`; `>= 0.50` marked outside valid range), and ran the full grid (`823/1056` cells in `360.95s` budget incl. `156` clean cells: FP `1/156` subgroup `0.6%` [`0.1%..3.5%`], `3/156` noise `1.9%` [`0.7%..5.5%`], `0/156` shift `0.0%` [`0.0%..2.4%`]).
 
@@ -89,6 +92,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 - **D-M4-01** (2026-12-03): Added optional Milestone 4 (image-model support via embeddings) to `docs/PLAN.md`, gated until the tabular pipeline, benchmarks, dashboard/chatbot, and report draft are complete.
 - **D-M2-01** (2026-12-03): Core B4 diagnostics use `sklearn.inspection.permutation_importance` and exact per-group metrics; `fairlearn` and `shap` are optional extras (`[project.optional-dependencies].explain`) imported lazily with fallback.
 - **D-M2-02** (2026-12-03): Standardized on `MYSQL_TEST_URL` as the optional live-MySQL test environment variable.
+- **D-M2-03** (2026-12-03): Added provider-agnostic OpenAI-compatible LLM client (`src/modelmedic/llm/client.py`), disabled by default (`llm_enabled=False`), never invoked in the Verifier or stop rules.
 
 ---
 

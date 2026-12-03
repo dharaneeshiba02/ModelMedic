@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from modelmedic.types import DatasetSettings
@@ -57,7 +57,20 @@ class AppSettings(BaseSettings):
     mlflow_uri: str = Field(..., min_length=1)
     db_url: SecretStr = Field(...)
 
-    # Optional hosted LLM keys (kept as SecretStr so they are never printed/logged)
+    # Provider-agnostic OpenAI-compatible LLM client (disabled by default; never in Verifier)
+    llm_enabled: bool = Field(default=False)
+    llm_primary_base_url: str = Field(default="https://integrate.api.nvidia.com/v1")
+    llm_primary_model: str = Field(default="")
+    llm_primary_api_key: SecretStr | None = None
+    llm_fallback_base_url: str = Field(default="https://api.groq.com/openai/v1")
+    llm_fallback_model: str = Field(default="")
+    llm_fallback_api_key: SecretStr | None = None
+    llm_timeout_sec: float = Field(default=30.0, gt=0.0, le=300.0)
+    llm_max_retries: int = Field(default=2, ge=0, le=10)
+    llm_max_tokens: int = Field(default=512, ge=16, le=8192)
+    llm_rate_limit_rpm: int = Field(default=20, ge=1, le=600)
+
+    # Legacy/M1 provider switch fields (kept for backward compatibility)
     llm_provider: str = Field(default="fake")
     google_ai_studio_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
@@ -118,6 +131,29 @@ class AppSettings(BaseSettings):
             raise ValueError("db_url must not be empty")
         return value
 
+    @model_validator(mode="after")
+    def _validate_llm_when_enabled(self) -> AppSettings:
+        if self.llm_enabled:
+            if not self.llm_primary_base_url.strip():
+                raise ValueError("llm_primary_base_url is required when llm_enabled=True")
+            if not self.llm_primary_model.strip():
+                raise ValueError("llm_primary_model is required when llm_enabled=True")
+            if (
+                self.llm_primary_api_key is None
+                or not self.llm_primary_api_key.get_secret_value().strip()
+            ):
+                raise ValueError("llm_primary_api_key is required when llm_enabled=True")
+            has_fb_key = (
+                self.llm_fallback_api_key is not None
+                and bool(self.llm_fallback_api_key.get_secret_value().strip())
+            )
+            has_fb_model = bool(self.llm_fallback_model.strip())
+            if has_fb_key and not has_fb_model:
+                raise ValueError("llm_fallback_model is required when llm_fallback_api_key is set")
+            if has_fb_model and not has_fb_key:
+                raise ValueError("llm_fallback_api_key is required when llm_fallback_model is set")
+        return self
+
     def safe_summary(self) -> dict[str, Any]:
         """Return a log-safe dictionary with all secrets and credentials redacted."""
         return {
@@ -127,6 +163,13 @@ class AppSettings(BaseSettings):
             "data_dir": str(self.data_dir),
             "mlflow_uri": _redact_url(self.mlflow_uri),
             "db_url": _redact_url(self.db_url.get_secret_value()),
+            "llm_enabled": self.llm_enabled,
+            "llm_primary_base_url": self.llm_primary_base_url,
+            "llm_primary_model": self.llm_primary_model,
+            "has_llm_primary_api_key": self.llm_primary_api_key is not None,
+            "llm_fallback_base_url": self.llm_fallback_base_url,
+            "llm_fallback_model": self.llm_fallback_model,
+            "has_llm_fallback_api_key": self.llm_fallback_api_key is not None,
             "llm_provider": self.llm_provider,
             "has_google_ai_studio_api_key": self.google_ai_studio_api_key is not None,
             "has_groq_api_key": self.groq_api_key is not None,
