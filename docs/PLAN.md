@@ -703,3 +703,17 @@ Every event persisted in `steps` and streamed via `GET /api/runs/{run_id}/events
 - [ ] FastAPI SSE + all 15 React views work end-to-end with zero fake progress indicators.
 - [ ] Measured scaling curve (10k–10M rows) recorded and reported honestly.
 - [ ] RECLAIM paper draft / evaluation tables and ModelMedic demo rehearsed.
+
+---
+
+## 10. Milestone 4 (Optional Extension): Image-Model Support via Embeddings
+
+> **Gate (D-M4-01):** Do NOT start Milestone 4 until: (1) the tabular pipeline works end-to-end, (2) full benchmark results exist, (3) the dashboard and grounded chatbot run, and (4) the RECLAIM report draft is complete.
+
+- **Scope:** Image-classification debugging and repair via frozen feature embeddings (tabularized representation).
+- **Components:**
+  - `image_loader`: Load image datasets + metadata/labels lazily in batches.
+  - `ImageEmbeddingAdapter` (`BLACK_BOX`): Wrap an image classifier/backbone as `AdapterLevel.BLACK_BOX` for detection and diagnosis.
+  - `embedding_extractor`: Extract fixed-size embeddings from a frozen backbone on a stratified sample/batch.
+  - `replacement_head_repair`: Train a lightweight linear/MLP replacement head on extracted embeddings (reusing tabular subgroup/noise/shift repairs without fine-tuning the backbone).
+  - `zero_shot_group_estimate`: Optional zero-shot subgroup discovery/estimation, **explicitly labelled as an estimate** in all findings and reports.

@@ -9,3 +9,10 @@ __pycache__/
 mlruns/
 *.db
 graphify-out/
+
+
+*.egg-info/
+.venv/
+.venv*/
+*.py[cod]
+.pytest_cache/
