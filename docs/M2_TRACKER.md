@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 22:02 IST
-Current status: Group B, subgroup bootstrap-resolution fix complete. Waiting for review before B5.
+Last updated: 2026-12-03 22:11 IST
+Current status: Group B complete (B1–B5). Waiting for review before Group C.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -17,7 +17,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 - [x] B2. `detectors/noise_detector.py` — out-of-fold predicted probabilities on TRAIN, confident-disagreement suspect row IDs (TRAIN only), noise rate overall/per-class -> `Finding`
 - [x] B3. `detectors/shift_detector.py` — TRAIN vs VALIDATION PSI/KS (numeric), PSI/chi-square (categorical), classifier two-sample AUC -> `Finding`
 - [x] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`) — feature importance (`permutation_importance` core + lazy optional `shap`/`fairlearn` fallback), per-group metrics, error patterns -> `Diagnosis`
-- [ ] B5. `detectors/scoring.py` + `tests/test_detectors.py` & `tests/test_diagnostics.py` — score detectors over injected scenarios/seeds (detection rate, false alarm rate, localization, magnitude error, runtime vs rows)
+- [x] B5. `detectors/scoring.py` + `tests/test_detectors.py` & `tests/test_diagnostics.py` — score detectors over injected scenarios/seeds (detection rate, false alarm rate, localization, magnitude error, runtime vs rows)
 
 ### Group C — Repairs (src/modelmedic/repairs/)
 - [ ] C1. `repairs/base.py` & `repairs/registry.py` — repair interface (name, target failures, required `AdapterLevel`, params, `apply() -> RepairResult`) and capability-filtering registry
@@ -50,6 +50,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Task log (newest first)
 
+- **2026-12-03 — B5 (`detectors/scoring.py`):** Implemented VAULT/TEST-safe detector scoring harness (`score_detectors`, `build_detector_scenario_grid`, `summarize_detector_scores`, `format_detector_score_summary`) across `subgroup_drop`, `noisy_labels`, `data_shift`, and `clean` over 5 severities (`0.05..0.70`), 3 datasets (`synth_binary`, `synth_multiclass`, `sklearn_breast_cancer`), and 3 model families (`logreg`, `random_forest`, `hist_gbm`), saving CSV output under `data/` with configurable `detector_scoring_time_budget_sec` and `detector_scoring_full_grid`. Measured 96-cell grid (`78.88s`): clean FP `0/21` (`0.0%`, Wilson `[0.0%, 15.5%]`) for all 3 detectors; `min_sev>=80%` of `0.05` (noise), `0.15` (shift), `None` (subgroup_drop max `60%` at `0.50/0.70`); localization `1.000` (subgroup), `0.6711` / MAE `0.0769` (noise), `1.000` prec / `0.8991` recall (shift); median/max times `0.026/0.043s` (subgroup), `0.238/0.484s` (noise), `0.502/0.569s` (shift).
+
 - **2026-12-03 — Subgroup bootstrap resolution fix (`subgroup_detector`):** Scaled effective bootstrap resamples to `max(verifier_bootstrap_resamples, ceil(5 * n_eligible / alpha))` bounded by new setting `detector_subgroup_max_resamples=2000`, and reported `bootstrap_resamples_used` on `SubgroupInspectionResult` and `Finding`. Verified 40 eligible groups used `2000` resamples with max CI lower-bound difference `0.0017` across seeds, test-file runtime stayed `23.41s` vs `23.55s` before, 50-seed clean FP remained `0/50` (`0.0%`), and injected detection remained `8/8` (`100.0%`).
 
 - **2026-12-03 — B1b Bonferroni fix (`subgroup_detector`):** Applied Bonferroni across ALL eligible groups (`n_groups_eligible`) before the `detector_max_groups` cap instead of after, reporting both `n_groups_eligible` and `n_groups_tested`. Verified 30 eligible / cap-10 uses correction for 30, 50-seed clean false-positive rate with numeric binning + pairwise + active cap measured `0/50` (`0.0%`, 95% Wilson CI `[0.0%, 7.1%]`), and injected subgroup-drop detection remained `8/8` (`100.0%`), numeric drop (`income=q1`, gap `0.519`), and beyond-20 small weak group (`region=g24_weak`).
@@ -71,7 +73,11 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Failures and blockers
 
-_None yet._
+### Known detector limitations measured in B5
+- **`subgroup_drop` power curve reached max `60%` (`0.50`/`0.70` severity, `min_sev>=80%` = `None`):** Two real causes: (1) additive `logreg` without feature-group interactions rarely exhibits a large validation gap from symmetric subgroup label flips, and (2) `<= 0.30` label flips in one subgroup are absorbed below the `0.05` accuracy-gap + Bonferroni CI cutoff. **Controlling settings:** `detector_subgroup_gap_threshold`, `detector_min_group_size`.
+- **`noise_detector` cross-triggered on `84%` of `subgroup_drop` scenarios:** Because `inject_subgroup_drop` injects real label flips into `TRAIN` for that subgroup, `noise_detector` legitimately detects those corrupted labels in `TRAIN`. Downstream `run_diagnostics` / Group C Smart Chooser will disambiguate group-concentrated noise vs uniform noise. **Controlling setting:** `detector_noise_rate_threshold`.
+- **`data_shift` did not fire at `0.05` severity (`0%` at `0.05`, `80%` at `0.15`):** A `0.10*std` mean shift stays below the `0.20` PSI effect-size guard (which protects `0%` clean FP at large `n`). **Controlling setting:** `detector_shift_psi_threshold`.
+- **`noise_rate_mae` averaged `0.0769` across `0.05..0.70`:** Extreme `0.70` noise (>50% flips) exceeds majority class signal, inflating rate error compared to `<= 0.30` (`MAE=0.0223` in B2). **Controlling settings:** `detector_noise_rate_threshold`, `detector_noise_kfold`.
 
 ---
 
@@ -85,7 +91,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** Group B (`B5` — Detector scorer `detectors/scoring.py` & `tests/test_detectors.py`).
-**Half-done:** None — `B4` (`diagnostics/`) is complete.
+**Next task:** Group C (`C1` — `repairs/base.py` & `repairs/registry.py`).
+**Half-done:** None — Group B (`B1`–`B5`) is complete.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
-**Key context:** Milestone 1, M2 Group A, and M2 B1–B4 are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** Milestone 1, M2 Group A, and M2 Group B are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.

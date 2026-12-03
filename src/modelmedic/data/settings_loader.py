@@ -85,6 +85,8 @@ class AppSettings(BaseSettings):
     detector_shap_max_rows: int = Field(default=1_000, ge=50)
     detector_perm_repeats: int = Field(default=5, ge=2, le=50)
     detector_perm_max_rows: int = Field(default=2_000, ge=50)
+    detector_scoring_time_budget_sec: float = Field(default=120.0, gt=0.0)
+    detector_scoring_full_grid: bool = Field(default=False)
 
     repair_max_drop_fraction: float = Field(default=0.30, gt=0.0, le=0.9)
     repair_relabel_conf_threshold: float = Field(default=0.90, gt=0.5, lt=1.0)

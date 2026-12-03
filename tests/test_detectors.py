@@ -1,0 +1,106 @@
+"""Tests for Group B5 detector scoring harness (`src/modelmedic/detectors/scoring.py`)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from modelmedic.data.splits import VaultAccess
+from modelmedic.detectors.scoring import (
+    build_detector_scenario_grid,
+    format_detector_score_summary,
+    score_detectors,
+    summarize_detector_scores,
+)
+
+
+def test_score_detectors_small_grid_budget_vault_safe_and_clean_fp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    csv_out = data_dir / "detector_scores.csv"
+
+    scenarios = build_detector_scenario_grid(full_grid=False)
+    df = score_detectors(
+        scenarios,
+        work_dir=tmp_path / "work",
+        output_csv_path=csv_out,
+        time_budget_sec=120.0,
+    )
+
+    assert csv_out.exists()
+    assert len(df) == len(scenarios)
+    assert not df.attrs["summary"]["budget_exhausted"]
+
+    expected_cols = {
+        "scenario_id",
+        "dataset",
+        "failure_type",
+        "severity",
+        "model_family",
+        "seed",
+        "subgroup_fired",
+        "noise_fired",
+        "shift_fired",
+        "subgroup_time_sec",
+        "noise_time_sec",
+        "shift_time_sec",
+        "total_time_sec",
+        "subgroup_localized",
+        "noise_rate_est",
+        "noise_rate_abs_error",
+        "noise_top_k_precision",
+        "shift_feature_precision",
+        "shift_feature_recall",
+        "shift_domain_auc",
+        "vault_touched",
+    }
+    assert expected_cols.issubset(set(df.columns))
+    assert not df["vault_touched"].any()
+
+    # Audit log may contain only injector `scenario_build:` entries, never detector reads
+    ledger = VaultAccess(ledger_path=data_dir / "vault_ledger.db")
+    non_build_entries = [e for e in ledger.audit_log if not e.run_id.startswith("scenario_build:")]
+    assert non_build_entries == []
+
+    summary = summarize_detector_scores(
+        df,
+        budget_exhausted=df.attrs["summary"]["budget_exhausted"],
+        elapsed_total_sec=df.attrs["summary"]["elapsed_total_sec"],
+    )
+    print("\n" + format_detector_score_summary(summary))
+
+    # Clean false positives must stay <= 5% per detector on the small grid
+    for det_name in ("subgroup", "noise", "shift"):
+        assert summary.clean_false_positives[det_name]["rate"] <= 0.05
+
+    # All 3 failure types and all 3 datasets / models represented
+    assert set(df["failure_type"].unique()) == {"subgroup_drop", "noisy_labels", "data_shift", "clean"}
+    assert set(df["dataset"].unique()) == {"synth_binary", "synth_multiclass", "sklearn_breast_cancer"}
+    assert set(df["model_family"].unique()) == {"logreg", "random_forest", "hist_gbm"}
+
+
+def test_detector_scoring_full_grid_flag_and_time_budget_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DETECTOR_SCORING_FULL_GRID", "true")
+    full_scenarios = build_detector_scenario_grid()
+    assert len(full_scenarios) >= 720
+
+    monkeypatch.setenv("DETECTOR_SCORING_FULL_GRID", "false")
+    small_scenarios = build_detector_scenario_grid()
+    assert 60 <= len(small_scenarios) <= 120
+
+    # Immediate budget exhaustion returns empty/partial DataFrame gracefully
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data_b"))
+    df_budget = score_detectors(
+        small_scenarios,
+        work_dir=tmp_path / "work_b",
+        output_csv_path=tmp_path / "data_b" / "budget.csv",
+        time_budget_sec=0.0,
+    )
+    assert df_budget.attrs["summary"]["budget_exhausted"] is True
+    assert len(df_budget) == 0
