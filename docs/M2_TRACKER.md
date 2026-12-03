@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 20:05 IST
-Current status: Group B, task B1 (`subgroup_detector`) complete. Waiting for review before B2.
+Last updated: 2026-12-03 21:02 IST
+Current status: Group B, task B2 (`noise_detector`) complete. Waiting for review before B3.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -13,7 +13,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ### Group B — Detectors & Diagnostics (src/modelmedic/detectors/, diagnostics/)
 - [x] B1. `detectors/subgroup_detector.py` — per-group accuracy/macro-F1/recall on VALIDATION vs overall, min-rows & confidence-interval check, multiple-comparison control -> `Finding`
-- [ ] B2. `detectors/noise_detector.py` — out-of-fold predicted probabilities on TRAIN, confident-disagreement suspect row IDs (TRAIN only), noise rate overall/per-class -> `Finding`
+- [x] B2. `detectors/noise_detector.py` — out-of-fold predicted probabilities on TRAIN, confident-disagreement suspect row IDs (TRAIN only), noise rate overall/per-class -> `Finding`
 - [ ] B3. `detectors/shift_detector.py` — TRAIN vs VALIDATION PSI/KS (numeric), PSI/chi-square (categorical), classifier two-sample AUC -> `Finding`
 - [ ] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`) — feature importance (`permutation_importance` core + lazy optional `shap`/`fairlearn` fallback), per-group metrics, error patterns -> `Diagnosis`
 - [ ] B5. `detectors/scoring.py` + `tests/test_detectors.py` & `tests/test_diagnostics.py` — score detectors over injected scenarios/seeds (detection rate, false alarm rate, localization, magnitude error, runtime vs rows)
@@ -49,6 +49,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Task log (newest first)
 
+- **2026-12-03 — B2 (`noise_detector`):** Implemented out-of-fold confident-learning noisy-label detector (`inspect_noisy_labels`, `detect_noisy_labels`) reading TRAIN only (via `PublicSplitManifest` / `data.sampler`, never VAULT/TEST), cloning refittable adapters across `detector_noise_kfold` folds and marking `BLACK_BOX` adapters with `"lower confidence: model saw these rows in training"`. Added per-class thresholds, disagreement ranking, suspect row ID cap (`detector_noise_max_suspects`), per-class rates, threshold-excluding bootstrap CI gating (`detector_noise_rate_threshold`), memory/n_jobs limits, and extracted shared detector split helpers into `detectors/_shared.py`. Tested `8/8` (100.0%) detection across 5%/10%/20%/30% injected noise (`MAE=0.0223`, mean top-K precision `77.8%`), `0/20` (0.0%) clean false positives, black-box marker, multiclass, and sampling caps.
+
 - **2026-12-03 — B1 (`subgroup_detector`):** Implemented subgroup performance-drop detector (`detect_subgroup_drop` and `inspect_subgroups`) reading TRAIN and VALIDATION only, using `predict_proba` only on binary and multiclass targets for both refittable and black-box adapters. Added Bonferroni-adjusted stratified bootstrap CIs, minimum group size check (`too small to judge`), and threshold + non-zero-gap gating returning `Finding`. Tested VAULT/TEST isolation, undersized groups, binary/multiclass + black-box/refittable modes, sampling flag, `8/8` (100.0%) detection/localization on injected subgroup-drop scenarios, and `0/20` (0.0%) false positives across 20 clean seeds.
 
 - **2026-12-03 — A1 review fixes:** Switched M2 frozen contract sequence fields (`affected_columns`, `findings`, `tried_repairs`, `feature_vector`, `masked_repairs`) to immutable `tuple`s, excluded `RepairResult.candidate_adapter` from DB/JSON serialization (`exclude=True`), added the upper bound (`<= 1.0`) on `verifier_max_harm_tolerance`, recorded `MYSQL_TEST_URL` as `D-M2-02` in `docs/DECISIONS.md`, and added tests for contract immutability, adapter exclusion, aggregate-only vault results, and out-of-range settings.
@@ -72,7 +74,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** Group B (`B2` — Detector `noise_detector`).
-**Half-done:** None — `B1` (`subgroup_detector`) is complete.
+**Next task:** Group B (`B3` — Detector `shift_detector`).
+**Half-done:** None — `B2` (`noise_detector`) is complete.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
-**Key context:** Milestone 1, M2 Group A, and M2 B1 are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** Milestone 1, M2 Group A, M2 B1, and M2 B2 are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.

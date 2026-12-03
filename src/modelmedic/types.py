@@ -223,6 +223,8 @@ class Finding(BaseModel):
     sample_size: int = Field(ge=1)
     confidence_interval: ConfidenceInterval
     used_sampling: bool = False
+    suspect_row_ids: tuple[int, ...] = ()
+    per_class_rates: dict[str, float] = Field(default_factory=dict)
     notes: str = ""
 
     @field_validator("evidence_numbers")
