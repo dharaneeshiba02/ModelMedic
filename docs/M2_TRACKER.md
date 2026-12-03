@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 19:55 IST
-Current status: Group A, task A1 (`types.py` contracts & prefixed settings) reviewed and hardened. Waiting for review before Group B.
+Last updated: 2026-12-03 20:05 IST
+Current status: Group B, task B1 (`subgroup_detector`) complete. Waiting for review before B2.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -12,7 +12,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 - [x] A1. `types.py` (plus `settings_loader.py` & `.env.example` prefixes: `detector_`, `repair_`, `verifier_`, `chooser_`, `stop_`) — `Finding`, `Diagnosis`, `RepairAction`, `RepairResult`, `VerificationResult`, and Chooser input/output types; validation tests
 
 ### Group B — Detectors & Diagnostics (src/modelmedic/detectors/, diagnostics/)
-- [ ] B1. `detectors/subgroup_detector.py` — per-group accuracy/macro-F1/recall on VALIDATION vs overall, min-rows & confidence-interval check, multiple-comparison control -> `Finding`
+- [x] B1. `detectors/subgroup_detector.py` — per-group accuracy/macro-F1/recall on VALIDATION vs overall, min-rows & confidence-interval check, multiple-comparison control -> `Finding`
 - [ ] B2. `detectors/noise_detector.py` — out-of-fold predicted probabilities on TRAIN, confident-disagreement suspect row IDs (TRAIN only), noise rate overall/per-class -> `Finding`
 - [ ] B3. `detectors/shift_detector.py` — TRAIN vs VALIDATION PSI/KS (numeric), PSI/chi-square (categorical), classifier two-sample AUC -> `Finding`
 - [ ] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`) — feature importance (`permutation_importance` core + lazy optional `shap`/`fairlearn` fallback), per-group metrics, error patterns -> `Diagnosis`
@@ -49,6 +49,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Task log (newest first)
 
+- **2026-12-03 — B1 (`subgroup_detector`):** Implemented subgroup performance-drop detector (`detect_subgroup_drop` and `inspect_subgroups`) reading TRAIN and VALIDATION only, using `predict_proba` only on binary and multiclass targets for both refittable and black-box adapters. Added Bonferroni-adjusted stratified bootstrap CIs, minimum group size check (`too small to judge`), and threshold + non-zero-gap gating returning `Finding`. Tested VAULT/TEST isolation, undersized groups, binary/multiclass + black-box/refittable modes, sampling flag, `8/8` (100.0%) detection/localization on injected subgroup-drop scenarios, and `0/20` (0.0%) false positives across 20 clean seeds.
+
 - **2026-12-03 — A1 review fixes:** Switched M2 frozen contract sequence fields (`affected_columns`, `findings`, `tried_repairs`, `feature_vector`, `masked_repairs`) to immutable `tuple`s, excluded `RepairResult.candidate_adapter` from DB/JSON serialization (`exclude=True`), added the upper bound (`<= 1.0`) on `verifier_max_harm_tolerance`, recorded `MYSQL_TEST_URL` as `D-M2-02` in `docs/DECISIONS.md`, and added tests for contract immutability, adapter exclusion, aggregate-only vault results, and out-of-range settings.
 - **2026-12-03 — A1 (`types.py` contracts & prefixed settings):** Added frozen Pydantic contracts (`ConfidenceInterval`, `Finding`, `Diagnosis`, `RepairStatus`, `RepairAction`, `RepairResult`, `VerificationResult`, `ChooserContext`, `ChooserDecision`) with validation and zero vault-data fields, added M2 prefixed settings (`detector_`, `repair_`, `verifier_`, `chooser_`, `stop_`) to `settings_loader.py` and `.env.example`, recorded `D-M2-01` (optional `explain` extra for `fairlearn`/`shap`) and `D-M4-01` in `docs/DECISIONS.md` and `docs/PLAN.md`, and verified with `tests/test_contracts_m2.py`, `ruff check .`, and `pyrefly check`.
 
@@ -70,7 +72,7 @@ _None yet._
 
 ## How to resume
 
-**Next task:** Group B (`B1` — Detector `subgroup_detector`).
-**Half-done:** None — Group A (`A1`) is complete.
+**Next task:** Group B (`B2` — Detector `noise_detector`).
+**Half-done:** None — `B1` (`subgroup_detector`) is complete.
 **Command to run first after resuming:** `.venv\Scripts\python.exe -m pytest -q`
-**Key context:** Milestone 1 and Milestone 2 Group A are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.
+**Key context:** Milestone 1, M2 Group A, and M2 B1 are verified on `Shiba-m2`. **Reminder:** run `graphify update .` after finishing each group.
