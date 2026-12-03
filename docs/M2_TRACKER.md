@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 16:22 IST
-Current status: Group A, task A1 (`types.py` contracts & prefixed settings) complete. Waiting for review before Group B.
+Last updated: 2026-12-03 19:55 IST
+Current status: Group A, task A1 (`types.py` contracts & prefixed settings) reviewed and hardened. Waiting for review before Group B.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -49,6 +49,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Task log (newest first)
 
+- **2026-12-03 — A1 review fixes:** Switched M2 frozen contract sequence fields (`affected_columns`, `findings`, `tried_repairs`, `feature_vector`, `masked_repairs`) to immutable `tuple`s, excluded `RepairResult.candidate_adapter` from DB/JSON serialization (`exclude=True`), added the upper bound (`<= 1.0`) on `verifier_max_harm_tolerance`, recorded `MYSQL_TEST_URL` as `D-M2-02` in `docs/DECISIONS.md`, and added tests for contract immutability, adapter exclusion, aggregate-only vault results, and out-of-range settings.
 - **2026-12-03 — A1 (`types.py` contracts & prefixed settings):** Added frozen Pydantic contracts (`ConfidenceInterval`, `Finding`, `Diagnosis`, `RepairStatus`, `RepairAction`, `RepairResult`, `VerificationResult`, `ChooserContext`, `ChooserDecision`) with validation and zero vault-data fields, added M2 prefixed settings (`detector_`, `repair_`, `verifier_`, `chooser_`, `stop_`) to `settings_loader.py` and `.env.example`, recorded `D-M2-01` (optional `explain` extra for `fairlearn`/`shap`) and `D-M4-01` in `docs/DECISIONS.md` and `docs/PLAN.md`, and verified with `tests/test_contracts_m2.py`, `ruff check .`, and `pyrefly check`.
 
 ---
@@ -63,6 +64,7 @@ _None yet._
 
 - **D-M4-01** (2026-12-03): Added optional Milestone 4 (image-model support via embeddings) to `docs/PLAN.md`, gated until the tabular pipeline, benchmarks, dashboard/chatbot, and report draft are complete.
 - **D-M2-01** (2026-12-03): Core B4 diagnostics use `sklearn.inspection.permutation_importance` and exact per-group metrics; `fairlearn` and `shap` are optional extras (`[project.optional-dependencies].explain`) imported lazily with fallback.
+- **D-M2-02** (2026-12-03): Standardized on `MYSQL_TEST_URL` as the optional live-MySQL test environment variable.
 
 ---
 

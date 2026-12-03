@@ -217,7 +217,7 @@ class Finding(BaseModel):
 
     failure_type: FailureType
     affected_group: str | None = None
-    affected_columns: list[str] = Field(default_factory=list)
+    affected_columns: tuple[str, ...] = ()
     evidence_numbers: dict[str, float]
     severity: float = Field(ge=0.0, le=1.0)
     sample_size: int = Field(ge=1)
@@ -238,7 +238,7 @@ class Diagnosis(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    findings: list[Finding] = Field(default_factory=list)
+    findings: tuple[Finding, ...] = ()
     feature_importance: dict[str, float] = Field(default_factory=dict)
     per_group_metrics: dict[str, dict[str, float]] = Field(default_factory=dict)
     error_patterns: dict[str, Any] = Field(default_factory=dict)
@@ -277,7 +277,7 @@ class RepairResult(BaseModel):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     repair_name: str = Field(min_length=1)
-    candidate_adapter: Any | None = None
+    candidate_adapter: Any | None = Field(default=None, exclude=True)
     target_val_metrics: dict[str, float] = Field(default_factory=dict)
     overall_val_metrics: dict[str, float] = Field(default_factory=dict)
     per_group_val_metrics: dict[str, dict[str, float]] = Field(default_factory=dict)
@@ -311,7 +311,7 @@ class VerificationResult(BaseModel):
 
 
 class ChooserContext(BaseModel):
-    """Structured context features passed into the Smart Chooser."""
+    """Structured context features passed into the Smart Chooser (TRAIN and VALIDATION only)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -324,8 +324,8 @@ class ChooserContext(BaseModel):
     n_features: int = Field(ge=1)
     class_imbalance: float = Field(ge=0.0, le=1.0)
     time_used_sec: float = Field(ge=0.0)
-    tried_repairs: list[str] = Field(default_factory=list)
-    feature_vector: list[float] = Field(default_factory=list)
+    tried_repairs: tuple[str, ...] = ()
+    feature_vector: tuple[float, ...] = ()
 
 
 class ChooserDecision(BaseModel):
@@ -336,6 +336,6 @@ class ChooserDecision(BaseModel):
     selected_repair: str = Field(min_length=1)
     expected_reward: float
     arm_scores: dict[str, float] = Field(default_factory=dict)
-    masked_repairs: list[str] = Field(default_factory=list)
+    masked_repairs: tuple[str, ...] = ()
     used_cold_start: bool = False
     chooser_version_id: int | None = None

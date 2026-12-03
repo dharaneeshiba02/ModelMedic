@@ -79,7 +79,7 @@ class AppSettings(BaseSettings):
     repair_sample_rows: int = Field(default=50_000, ge=100)
 
     verifier_min_gain_margin: float = Field(default=0.01, ge=0.0)
-    verifier_max_harm_tolerance: float = Field(default=0.02, ge=0.0)
+    verifier_max_harm_tolerance: float = Field(default=0.02, ge=0.0, le=1.0)
     verifier_bootstrap_resamples: int = Field(default=200, ge=20)
 
     chooser_alpha: float = Field(default=1.0, gt=0.0)
