@@ -12,6 +12,12 @@ from modelmedic.detectors.noise_detector import (
     detect_noisy_labels,
     inspect_noisy_labels,
 )
+from modelmedic.detectors.shift_detector import (
+    FeatureShiftReport,
+    ShiftInspectionResult,
+    detect_data_shift,
+    inspect_data_shift,
+)
 from modelmedic.detectors.subgroup_detector import (
     GroupEvaluation,
     SubgroupInspectionResult,
@@ -20,12 +26,16 @@ from modelmedic.detectors.subgroup_detector import (
 )
 
 __all__ = [
+    "FeatureShiftReport",
     "GroupEvaluation",
     "LOWER_CONFIDENCE_MARKER",
     "NoiseInspectionResult",
+    "ShiftInspectionResult",
     "SubgroupInspectionResult",
+    "detect_data_shift",
     "detect_noisy_labels",
     "detect_subgroup_drop",
+    "inspect_data_shift",
     "inspect_noisy_labels",
     "inspect_subgroups",
 ]

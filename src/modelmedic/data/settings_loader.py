@@ -74,6 +74,10 @@ class AppSettings(BaseSettings):
     detector_noise_max_suspects: int = Field(default=1000, ge=10)
     detector_shift_psi_threshold: float = Field(default=0.20, ge=0.0)
     detector_shift_auc_threshold: float = Field(default=0.65, ge=0.5, le=1.0)
+    detector_shift_alpha: float = Field(default=0.05, gt=0.0, lt=1.0)
+    detector_shift_n_bins: int = Field(default=10, ge=2, le=50)
+    detector_shift_missing_gap_threshold: float = Field(default=0.05, ge=0.0, le=1.0)
+    detector_shift_prior_gap_threshold: float = Field(default=0.05, ge=0.0, le=1.0)
     detector_sample_rows: int = Field(default=20_000, ge=100)
     detector_shap_max_rows: int = Field(default=1_000, ge=50)
 
