@@ -309,3 +309,196 @@ def test_subgroup_detector_sampling_flag_when_above_sample_rows(tmp_path: Path) 
     )
     assert report.used_sampling is True
     assert int(report.overall_metrics["n_val_rows"]) <= 100
+
+
+def test_b1b_numeric_sensitive_column_binning_detects_low_income_drop(tmp_path: Path) -> None:
+    rng = np.random.default_rng(77)
+    n_rows = 1600
+    x0 = rng.normal(size=n_rows)
+    x1 = rng.normal(size=n_rows)
+    income = rng.uniform(10.0, 110.0, size=n_rows)
+    y = ((x0 + 0.8 * x1) > 0).astype(int)
+
+    raw_pq = tmp_path / "raw_num.parquet"
+    pl.DataFrame({"x0": x0, "x1": x1, "income": income, "target": y}).write_parquet(raw_pq)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["income"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, tmp_path / "ing_num", settings=settings)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "spl_num", seed=77)
+
+    train_df = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect().to_pandas()
+    q25 = float(np.quantile(train_df["income"], 0.25))
+    low_mask = train_df["income"] <= q25
+    # Flip 60% of labels in low-income quartile in TRAIN only
+    flip_idx = rng.choice(np.flatnonzero(low_mask), size=int(0.60 * np.sum(low_mask)), replace=False)
+    train_df.loc[flip_idx, "target"] = 1 - train_df.loc[flip_idx, "target"]
+
+    feat_cols = ["x0", "x1", "income"]
+    clf = RandomForestClassifier(n_estimators=50, random_state=77, n_jobs=1).fit(
+        train_df[feat_cols], train_df["target"]
+    )
+    adapter = SklearnAdapter(
+        clf,
+        ModelMetadata(
+            model_family="sklearn",
+            adapter_level=AdapterLevel.REFITTABLE,
+            task_type=TaskType.CLASSIFICATION,
+            feature_names=feat_cols,
+        ),
+    )
+
+    report = inspect_subgroups(adapter, manifest, settings, n_bins=4, min_group_size=30, seed=77)
+    assert "income" in report.binned_columns
+    assert len(report.group_evaluations) == 4
+    assert report.primary_finding is not None
+    assert report.primary_finding.affected_group is not None
+    assert report.primary_finding.affected_group.startswith("income=q1")
+    print(
+        f"\n[B1b-numeric] Detected={report.primary_finding.affected_group}, "
+        f"gap={report.primary_finding.evidence_numbers['metric_gap']:.3f}"
+    )
+
+
+def test_b1b_small_weak_group_beyond_20_found_and_pairwise_capped(tmp_path: Path) -> None:
+    rng = np.random.default_rng(88)
+    # Top 24 groups ~4.0-4.4% each (~50-55 val rows); g24_weak ~3.1% (~35-42 val rows >= 30, outside top 20 by size)
+    weights = np.array([4.4] * 20 + [4.0, 4.0, 4.0, 4.0, 3.1], dtype=float)
+    n_rows = 9000
+    x0 = rng.normal(size=n_rows)
+    x1 = rng.normal(size=n_rows)
+    y = ((x0 + 0.8 * x1) > 0).astype(int)
+    probs = weights / weights.sum()
+    groups = [f"g{i:02d}" for i in range(24)] + ["g24_weak"]
+    region = rng.choice(groups, size=n_rows, p=probs)
+    tier = rng.choice(["T1", "T2"], size=n_rows, p=[0.5, 0.5])
+
+    raw_pq = tmp_path / "raw_25.parquet"
+    pl.DataFrame({"x0": x0, "x1": x1, "region": region, "tier": tier, "target": y}).write_parquet(
+        raw_pq
+    )
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["region"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, tmp_path / "ing_25", settings=settings)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "spl_25", seed=88)
+
+    train_df = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect().to_pandas()
+    weak_pos = np.flatnonzero(train_df["region"] == "g24_weak")
+    flip_pos = rng.choice(weak_pos, size=int(0.75 * len(weak_pos)), replace=False)
+    train_df.loc[flip_pos, "target"] = 1 - train_df.loc[flip_pos, "target"]
+
+    feat_cols = ["x0", "x1", "region", "tier"]
+    pre = ColumnTransformer(
+        [
+            ("num", "passthrough", ["x0", "x1"]),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["region", "tier"]),
+        ],
+        remainder="drop",
+    )
+    pipe = Pipeline([("pre", pre), ("clf", RandomForestClassifier(n_estimators=40, random_state=88, n_jobs=1))])
+    pipe.fit(train_df[feat_cols], train_df["target"])
+    adapter = SklearnAdapter(
+        pipe,
+        ModelMetadata(
+            model_family="sklearn",
+            adapter_level=AdapterLevel.REFITTABLE,
+            task_type=TaskType.CLASSIFICATION,
+            feature_names=feat_cols,
+        ),
+    )
+
+    rep = inspect_subgroups(
+        adapter, manifest, settings, min_group_size=30, max_groups=20, seed=88
+    )
+    assert rep.n_groups_tested == 20
+    assert rep.n_groups_dropped_by_cap == 5
+    assert rep.primary_finding is not None
+    assert rep.primary_finding.affected_group == "region=g24_weak"
+    assert rep.primary_finding.evidence_numbers["n_groups_tested"] == 20.0
+    assert rep.primary_finding.evidence_numbers["n_groups_dropped_by_cap"] == 5.0
+    print(
+        f"\n[B1b-cap20] Found small weak group={rep.primary_finding.affected_group}, "
+        f"val_size={rep.primary_finding.sample_size}, tested={rep.n_groups_tested}, "
+        f"dropped_by_cap={rep.n_groups_dropped_by_cap}"
+    )
+
+    # Also test optional pairwise mode stays capped at detector_max_groups
+    pair_settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["region", "tier"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    rep_pair = inspect_subgroups(
+        adapter,
+        manifest,
+        pair_settings,
+        min_group_size=30,
+        max_groups=20,
+        pairwise=True,
+        seed=88,
+    )
+    assert rep_pair.n_groups_tested == 20
+    assert rep_pair.n_groups_dropped_by_cap >= 1
+
+
+def test_b1b_clean_false_positive_rate_binned_and_capped_over_20_seeds(tmp_path: Path) -> None:
+    n_seeds = 20
+    false_positives = 0
+    for seed in range(600, 600 + n_seeds):
+        sc_dir = tmp_path / f"b1b_clean_{seed}"
+        sc_dir.mkdir(parents=True, exist_ok=True)
+        rng = np.random.default_rng(seed)
+        n_rows = 1600
+        x0 = rng.normal(size=n_rows)
+        x1 = rng.normal(size=n_rows)
+        income = rng.uniform(10.0, 110.0, size=n_rows)
+        group = rng.choice(["A", "B", "C", "D"], size=n_rows, p=[0.25, 0.25, 0.25, 0.25])
+        y = ((x0 + 0.8 * x1) > 0).astype(int)
+
+        raw_pq = sc_dir / "raw.parquet"
+        pl.DataFrame({"x0": x0, "x1": x1, "income": income, "group": group, "target": y}).write_parquet(
+            raw_pq
+        )
+        settings = DatasetSettings(
+            target_column="target",
+            sensitive_columns=["income", "group"],
+            task_type=TaskType.CLASSIFICATION,
+        )
+        pq_path, _ = ingest_to_parquet(raw_pq, sc_dir / "ing", settings=settings)
+        manifest = create_four_way_split(pq_path, settings, sc_dir / "spl", seed=seed)
+        train_df = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect().to_pandas()
+
+        feat_cols = ["x0", "x1", "income", "group"]
+        pre = ColumnTransformer(
+            [
+                ("num", "passthrough", ["x0", "x1", "income"]),
+                ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["group"]),
+            ],
+            remainder="drop",
+        )
+        pipe = Pipeline([("pre", pre), ("clf", RandomForestClassifier(n_estimators=40, random_state=seed, n_jobs=1))])
+        pipe.fit(train_df[feat_cols], train_df["target"])
+        adapter = _wrap_adapter(pipe, feat_cols, black_box=(seed % 2 == 0))
+
+        finding = detect_subgroup_drop(
+            adapter,
+            manifest,
+            settings,
+            min_group_size=30,
+            max_groups=20,
+            n_bins=4,
+            pairwise=True,
+            gap_threshold=0.05,
+            seed=seed,
+        )
+        if finding is not None:
+            false_positives += 1
+
+    fp_rate = false_positives / n_seeds
+    print(f"\n[B1b-clean] Clean data false-positive rate (20 seeds, binned + pairwise): {false_positives}/{n_seeds} ({fp_rate:.1%})")
+    assert fp_rate <= 0.05

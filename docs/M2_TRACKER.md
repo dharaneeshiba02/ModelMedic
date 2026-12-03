@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 21:20 IST
-Current status: Group B, task B4 (`diagnostics/`) complete. Waiting for review before B5.
+Last updated: 2026-12-03 21:42 IST
+Current status: Group B, task B1b (`subgroup_detector` binning, pairwise mode, lowest-accuracy cap) complete. Waiting for review before B5.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -13,6 +13,7 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ### Group B — Detectors & Diagnostics (src/modelmedic/detectors/, diagnostics/)
 - [x] B1. `detectors/subgroup_detector.py` — per-group accuracy/macro-F1/recall on VALIDATION vs overall, min-rows & confidence-interval check, multiple-comparison control -> `Finding`
+- [x] B1b. `detectors/subgroup_detector.py` — quantile binning of numeric sensitive columns (`detector_subgroup_n_bins`), optional pairwise mode (`detector_subgroup_pairwise`), keep lowest-accuracy groups up to `detector_max_groups`, report tested & dropped counts with Bonferroni control
 - [x] B2. `detectors/noise_detector.py` — out-of-fold predicted probabilities on TRAIN, confident-disagreement suspect row IDs (TRAIN only), noise rate overall/per-class -> `Finding`
 - [x] B3. `detectors/shift_detector.py` — TRAIN vs VALIDATION PSI/KS (numeric), PSI/chi-square (categorical), classifier two-sample AUC -> `Finding`
 - [x] B4. `diagnostics/` (`fairlearn_diag.py`, `shap_diag.py`, `error_diag.py`) — feature importance (`permutation_importance` core + lazy optional `shap`/`fairlearn` fallback), per-group metrics, error patterns -> `Diagnosis`
@@ -48,6 +49,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 ---
 
 ## Task log (newest first)
+
+- **2026-12-03 — B1b (`subgroup_detector` group selection):** Added TRAIN-quantile binning for continuous numeric sensitive columns (`detector_subgroup_n_bins=4`), optional pairwise subgroup testing (`detector_subgroup_pairwise=False`), lowest-validation-accuracy selection when groups exceed `detector_max_groups` (reporting `n_groups_tested` and `n_groups_dropped_by_cap`), and Bonferroni control across tested groups. Verified low-income numeric bin drop (`income=q1[10.19,34]`, gap `0.519`), small weak group beyond top-20 by size found (`region=g24_weak`, `val_size=38`, `tested=20`, `dropped_by_cap=5`), and `1/20` (`5.0%`) clean false-positive rate over 20 seeds.
 
 - **2026-12-03 — B4 (`diagnostics/`):** Implemented `error_diag.py` (validation error concentration by class confusion, sensitive/listed column slices with bootstrap CIs, and low/medium/high confidence bins), `fairlearn_diag.py` (per-group accuracy, recall, selection rate with lazy `fairlearn` import and matching core fallback), `shap_diag.py` (sampled SHAP with explicit skipped reasons for `BLACK_BOX`, non-tree/linear models, or missing `shap`), and `run_diagnostics` + `compute_permutation_importance` in `diagnostics/__init__.py` returning factual `Diagnosis` without picking repairs. Added `detector_perm_repeats` and `detector_perm_max_rows` settings. Tested absent optional libs, subgroup error concentration (`group=B` error rate `0.512` vs `0.250`), confident noisy-label errors (`90.9%` confident, mean `0.965`), black-box SHAP skip, `fairlearn`/core parity, and `100k`-row sampled runtime (`4.27s`).
 

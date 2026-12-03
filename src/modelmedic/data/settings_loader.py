@@ -68,6 +68,8 @@ class AppSettings(BaseSettings):
     detector_subgroup_gap_threshold: float = Field(default=0.05, ge=0.0, le=1.0)
     detector_min_group_size: int = Field(default=30, ge=1)
     detector_max_groups: int = Field(default=20, ge=1)
+    detector_subgroup_n_bins: int = Field(default=4, ge=2, le=20)
+    detector_subgroup_pairwise: bool = Field(default=False)
     detector_noise_conf_threshold: float = Field(default=0.75, gt=0.5, lt=1.0)
     detector_noise_kfold: int = Field(default=5, ge=2, le=20)
     detector_noise_rate_threshold: float = Field(default=0.025, ge=0.0, lt=1.0)

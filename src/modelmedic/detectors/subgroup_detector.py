@@ -8,7 +8,9 @@ Why the VAULT and TEST isolation rules exist:
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -46,7 +48,7 @@ class GroupEvaluation(BaseModel):
     group_key: str
     column: str
     value: str
-    status: Literal["flagged", "ok", "too small to judge"]
+    status: Literal["flagged", "ok", "too small to judge", "dropped by cap"]
     val_size: int = Field(ge=0)
     train_size: int = Field(ge=0)
     accuracy: float | None = None
@@ -57,7 +59,7 @@ class GroupEvaluation(BaseModel):
 
 
 class SubgroupInspectionResult(BaseModel):
-    """Full subgroup inspection output including unflagged and too-small groups."""
+    """Full subgroup inspection output including unflagged, capped, and too-small groups."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -66,6 +68,10 @@ class SubgroupInspectionResult(BaseModel):
     too_small_groups: dict[str, str] = Field(default_factory=dict)
     overall_metrics: dict[str, float] = Field(default_factory=dict)
     train_group_counts: dict[str, int] = Field(default_factory=dict)
+    n_groups_tested: int = Field(default=0, ge=0)
+    n_groups_dropped_by_cap: int = Field(default=0, ge=0)
+    dropped_groups: tuple[str, ...] = ()
+    binned_columns: tuple[str, ...] = ()
     used_sampling: bool = False
 
     @property
@@ -74,26 +80,16 @@ class SubgroupInspectionResult(BaseModel):
         return self.findings[0] if self.findings else None
 
 
-def _count_train_groups(
-    pub: PublicSplitManifest,
-    overrides: dict[SplitName, Path],
-    sensitive_columns: Sequence[str],
-) -> dict[str, int]:
-    """Count rows per sensitive subgroup in TRAIN without reading feature or VAULT/TEST data."""
-    if not sensitive_columns:
-        return {}
-    lf = scan_public_split_lazy(pub, SplitName.TRAIN, overrides, columns=list(sensitive_columns))
-    counts: dict[str, int] = {}
-    for col in sensitive_columns:
-        grouped = (
-            lf.filter(pl.col(col).is_not_null())
-            .group_by(col)
-            .len()
-            .collect(engine="streaming")
-        )
-        for row in grouped.iter_rows(named=True):
-            counts[f"{col}={row[col]}"] = int(row["len"])
-    return counts
+@dataclass(frozen=True)
+class _CandidateGroup:
+    group_key: str
+    columns: tuple[str, ...]
+    col_label: str
+    value_label: str
+    val_mask: np.ndarray
+    val_size: int
+    train_size: int
+    val_accuracy: float = 0.0
 
 
 def _select_validation_row_ids(
@@ -123,6 +119,11 @@ def _select_validation_row_ids(
         return chosen, True
 
     strat_col = sensitive_columns[0]
+    if meta_df[strat_col].dtype.is_numeric() and meta_df[strat_col].n_unique() > 50:
+        chosen = rng.choice(all_ids, size=max_rows, replace=False)
+        chosen.sort()
+        return chosen, True
+
     chosen_parts: list[np.ndarray] = []
     grouped = meta_df.partition_by(strat_col, as_dict=True, maintain_order=True)
     for _, grp in sorted(grouped.items(), key=lambda kv: str(kv[0])):
@@ -184,6 +185,80 @@ def _predict_validation_outcomes(
     return y_true, y_pred, sens_arrays, used_sampling
 
 
+def _load_train_sensitive_arrays(
+    pub: PublicSplitManifest,
+    overrides: dict[SplitName, Path],
+    sensitive_columns: Sequence[str],
+) -> dict[str, np.ndarray]:
+    if not sensitive_columns:
+        return {}
+    lf = scan_public_split_lazy(pub, SplitName.TRAIN, overrides, columns=list(sensitive_columns))
+    df_pd = lf.collect(engine="streaming").to_pandas()
+    return {col: df_pd[col].to_numpy() for col in sensitive_columns}
+
+
+def _assign_quantile_bins(
+    arr: np.ndarray,
+    interior_edges: np.ndarray,
+    labels: list[str],
+) -> np.ndarray:
+    """Map numeric array values into precomputed quantile interval labels (preserving nulls)."""
+    out = np.empty(len(arr), dtype=object)
+    out[:] = None
+    valid = ~pd.isna(arr)
+    if np.any(valid):
+        nums = arr[valid].astype(np.float64)
+        bin_ids = np.searchsorted(interior_edges, nums, side="right")
+        out[valid] = np.array([labels[int(b)] for b in bin_ids], dtype=object)
+    return out
+
+
+def _prepare_binned_sensitive_arrays(
+    train_sens: dict[str, np.ndarray],
+    val_sens: dict[str, np.ndarray],
+    sensitive_columns: Sequence[str],
+    n_bins: int,
+) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray], tuple[str, ...]]:
+    """Bin continuous numeric sensitive columns into TRAIN quantile bins; keep categoricals intact."""
+    out_train: dict[str, np.ndarray] = {}
+    out_val: dict[str, np.ndarray] = {}
+    binned_cols: list[str] = []
+
+    for col in sensitive_columns:
+        tr_arr = train_sens.get(col, np.empty(0, dtype=object))
+        va_arr = val_sens[col]
+        is_num = (
+            len(va_arr) > 0
+            and np.issubdtype(va_arr.dtype, np.number)
+            and not np.issubdtype(va_arr.dtype, np.bool_)
+        )
+        if not is_num:
+            out_train[col] = tr_arr
+            out_val[col] = va_arr
+            continue
+
+        ref_arr = tr_arr if len(tr_arr) > 0 else va_arr
+        ref_clean = ref_arr[~pd.isna(ref_arr)].astype(np.float64)
+        if len(np.unique(ref_clean)) <= n_bins:
+            out_train[col] = tr_arr
+            out_val[col] = va_arr
+            continue
+
+        edges = np.unique(np.quantile(ref_clean, np.linspace(0.0, 1.0, n_bins + 1)))
+        if len(edges) < 2:
+            out_train[col] = tr_arr
+            out_val[col] = va_arr
+            continue
+
+        labels = [f"q{i + 1}[{edges[i]:.4g},{edges[i + 1]:.4g}]" for i in range(len(edges) - 1)]
+        interior = edges[1:-1]
+        out_train[col] = _assign_quantile_bins(tr_arr, interior, labels)
+        out_val[col] = _assign_quantile_bins(va_arr, interior, labels)
+        binned_cols.append(col)
+
+    return out_train, out_val, tuple(binned_cols)
+
+
 def _bootstrap_accuracy_gap_ci(
     correct_group: np.ndarray,
     correct_rest: np.ndarray,
@@ -241,6 +316,8 @@ def inspect_subgroups(
     min_group_size: int | None = None,
     gap_threshold: float | None = None,
     max_groups: int | None = None,
+    n_bins: int | None = None,
+    pairwise: bool | None = None,
     bootstrap_resamples: int | None = None,
     sample_rows: int | None = None,
     confidence_level: float = 0.95,
@@ -272,6 +349,16 @@ def inspect_subgroups(
         if max_groups is not None
         else (app_settings.detector_max_groups if app_settings else 20)
     )
+    resolved_n_bins = (
+        n_bins
+        if n_bins is not None
+        else (app_settings.detector_subgroup_n_bins if app_settings else 4)
+    )
+    resolved_pairwise = (
+        pairwise
+        if pairwise is not None
+        else (app_settings.detector_subgroup_pairwise if app_settings else False)
+    )
     resolved_boot = (
         bootstrap_resamples
         if bootstrap_resamples is not None
@@ -289,8 +376,8 @@ def inspect_subgroups(
     if not settings.sensitive_columns:
         return SubgroupInspectionResult()
 
-    train_counts = _count_train_groups(pub, overrides, settings.sensitive_columns)
-    y_true, y_pred, sens_arrays, used_sampling = _predict_validation_outcomes(
+    raw_train_sens = _load_train_sensitive_arrays(pub, overrides, settings.sensitive_columns)
+    y_true, y_pred, raw_val_sens, used_sampling = _predict_validation_outcomes(
         adapter=adapter,
         pub=pub,
         overrides=overrides,
@@ -298,6 +385,9 @@ def inspect_subgroups(
         sample_rows=resolved_sample,
         chunk_size=chunk_size,
         seed=resolved_seed,
+    )
+    train_sens, val_sens, binned_cols = _prepare_binned_sensitive_arrays(
+        raw_train_sens, raw_val_sens, settings.sensitive_columns, resolved_n_bins
     )
 
     all_labels = list(adapter.classes_)
@@ -311,22 +401,84 @@ def inspect_subgroups(
         "n_val_rows": float(n_val),
     }
 
-    # Collect candidate groups across sensitive columns, capping per-run evaluated groups cleanly.
-    candidates: list[tuple[str, object, np.ndarray, int]] = []
-    for col in settings.sensitive_columns:
-        col_vals = sens_arrays[col]
-        valid_mask = ~pd.isna(col_vals)
-        unique_vals = sorted(set(col_vals[valid_mask].tolist()), key=str)
-        per_col = [(val, (col_vals == val) & valid_mask) for val in unique_vals]
-        per_col.sort(key=lambda item: (-int(np.sum(item[1])), str(item[0])))
-        for val, mask in per_col[:resolved_max_groups]:
-            candidates.append((col, val, mask, int(np.sum(mask))))
+    # Build single-column candidate groups (and optional pairwise combinations).
+    train_counts: dict[str, int] = {}
+    single_by_col: dict[str, list[_CandidateGroup]] = {}
+    all_candidates: list[_CandidateGroup] = []
 
-    # Bonferroni adjustment across testable groups (those >= min_group_size) controls false positives.
-    n_testable = sum(1 for _, _, _, sz in candidates if sz >= resolved_min_size)
+    for col in settings.sensitive_columns:
+        va_vals = val_sens[col]
+        va_valid = ~pd.isna(va_vals)
+        tr_vals = train_sens.get(col, np.empty(0, dtype=object))
+        tr_valid = ~pd.isna(tr_vals) if len(tr_vals) > 0 else np.empty(0, dtype=bool)
+        unique_vals = sorted(set(va_vals[va_valid].tolist()), key=str)
+        col_list: list[_CandidateGroup] = []
+        for val in unique_vals:
+            va_mask = va_valid & (va_vals == val)
+            tr_size = int(np.sum(tr_valid & (tr_vals == val))) if len(tr_vals) > 0 else 0
+            key = f"{col}={val}"
+            train_counts[key] = tr_size
+            cand = _CandidateGroup(
+                group_key=key,
+                columns=(col,),
+                col_label=col,
+                value_label=str(val),
+                val_mask=va_mask,
+                val_size=int(np.sum(va_mask)),
+                train_size=tr_size,
+            )
+            col_list.append(cand)
+            all_candidates.append(cand)
+        single_by_col[col] = col_list
+
+    if resolved_pairwise and len(settings.sensitive_columns) >= 2:
+        for col_a, col_b in itertools.combinations(settings.sensitive_columns, 2):
+            large_a = [c for c in single_by_col[col_a] if c.val_size >= resolved_min_size]
+            large_b = [c for c in single_by_col[col_b] if c.val_size >= resolved_min_size]
+            for ca in large_a:
+                for cb in large_b:
+                    pair_mask = ca.val_mask & cb.val_mask
+                    pair_val_size = int(np.sum(pair_mask))
+                    if pair_val_size == 0:
+                        continue
+                    pair_key = f"{ca.group_key} & {cb.group_key}"
+                    all_candidates.append(
+                        _CandidateGroup(
+                            group_key=pair_key,
+                            columns=(col_a, col_b),
+                            col_label=f"{col_a} & {col_b}",
+                            value_label=f"{ca.value_label} & {cb.value_label}",
+                            val_mask=pair_mask,
+                            val_size=pair_val_size,
+                            train_size=min(ca.train_size, cb.train_size),
+                        )
+                    )
+
+    undersized = [c for c in all_candidates if c.val_size < resolved_min_size]
+    eligible = [
+        _CandidateGroup(
+            group_key=c.group_key,
+            columns=c.columns,
+            col_label=c.col_label,
+            value_label=c.value_label,
+            val_mask=c.val_mask,
+            val_size=c.val_size,
+            train_size=c.train_size,
+            val_accuracy=float(np.mean(correct[c.val_mask])),
+        )
+        for c in all_candidates
+        if c.val_size >= resolved_min_size
+    ]
+    # Keep groups with lowest validation accuracy when exceeding detector_max_groups.
+    eligible.sort(key=lambda c: (c.val_accuracy, -c.val_size, c.group_key))
+    tested_candidates = eligible[:resolved_max_groups]
+    dropped_candidates = eligible[resolved_max_groups:]
+    n_tested = len(tested_candidates)
+    n_dropped = len(dropped_candidates)
+
     adj_level = (
-        1.0 - (1.0 - confidence_level) / n_testable
-        if n_testable > 1
+        1.0 - (1.0 - confidence_level) / n_tested
+        if n_tested > 1
         else confidence_level
     )
     adj_level = min(adj_level, 0.9999)
@@ -336,25 +488,35 @@ def inspect_subgroups(
     too_small: dict[str, str] = {}
     findings: list[Finding] = []
 
-    for col, val, mask, val_size in candidates:
-        group_key = f"{col}={val}"
-        train_size = train_counts.get(group_key, 0)
-        if val_size < resolved_min_size:
-            too_small[group_key] = "too small to judge"
-            group_evals[group_key] = GroupEvaluation(
-                group_key=group_key,
-                column=col,
-                value=str(val),
-                status="too small to judge",
-                val_size=val_size,
-                train_size=train_size,
-            )
-            continue
+    for c in undersized:
+        too_small[c.group_key] = "too small to judge"
+        group_evals[c.group_key] = GroupEvaluation(
+            group_key=c.group_key,
+            column=c.col_label,
+            value=c.value_label,
+            status="too small to judge",
+            val_size=c.val_size,
+            train_size=c.train_size,
+        )
 
-        g_acc, g_f1, g_rec = _group_classification_metrics(y_true[mask], y_pred[mask], all_labels)
+    for c in dropped_candidates:
+        group_evals[c.group_key] = GroupEvaluation(
+            group_key=c.group_key,
+            column=c.col_label,
+            value=c.value_label,
+            status="dropped by cap",
+            val_size=c.val_size,
+            train_size=c.train_size,
+            accuracy=round(c.val_accuracy, 6),
+        )
+
+    for c in tested_candidates:
+        g_acc, g_f1, g_rec = _group_classification_metrics(
+            y_true[c.val_mask], y_pred[c.val_mask], all_labels
+        )
         gap, ci = _bootstrap_accuracy_gap_ci(
-            correct_group=correct[mask],
-            correct_rest=correct[~mask],
+            correct_group=correct[c.val_mask],
+            correct_rest=correct[~c.val_mask],
             n_resamples=resolved_boot,
             confidence_level=adj_level,
             rng=rng,
@@ -362,13 +524,13 @@ def inspect_subgroups(
 
         flagged = gap > resolved_gap_thr and ci.lower > 0.0
         status: Literal["flagged", "ok"] = "flagged" if flagged else "ok"
-        group_evals[group_key] = GroupEvaluation(
-            group_key=group_key,
-            column=col,
-            value=str(val),
+        group_evals[c.group_key] = GroupEvaluation(
+            group_key=c.group_key,
+            column=c.col_label,
+            value=c.value_label,
             status=status,
-            val_size=val_size,
-            train_size=train_size,
+            val_size=c.val_size,
+            train_size=c.train_size,
             accuracy=round(g_acc, 6),
             macro_f1=round(g_f1, 6),
             macro_recall=round(g_rec, 6),
@@ -379,15 +541,16 @@ def inspect_subgroups(
         if flagged:
             severity = float(min(1.0, max(0.0, gap / max(overall_acc, 1e-6))))
             note = (
-                f"Subgroup '{group_key}' ({val_size} validation rows) has accuracy {g_acc:.1%} "
+                f"Subgroup '{c.group_key}' ({c.val_size} validation rows) has accuracy {g_acc:.1%} "
                 f"compared to overall accuracy {overall_acc:.1%}, a drop of {gap:.1%} "
-                f"({adj_level:.1%} CI [{ci.lower:.1%}, {ci.upper:.1%}], threshold {resolved_gap_thr:.1%})."
+                f"({adj_level:.1%} Bonferroni CI [{ci.lower:.1%}, {ci.upper:.1%}] across "
+                f"{n_tested} tested groups, {n_dropped} dropped by cap, threshold {resolved_gap_thr:.1%})."
             )
             findings.append(
                 Finding(
                     failure_type=FailureType.SUBGROUP_DROP,
-                    affected_group=group_key,
-                    affected_columns=(col,),
+                    affected_group=c.group_key,
+                    affected_columns=c.columns,
                     evidence_numbers={
                         "metric_gap": round(gap, 6),
                         "gap": round(gap, 6),
@@ -397,12 +560,14 @@ def inspect_subgroups(
                         "group_macro_f1": round(g_f1, 6),
                         "overall_macro_recall": round(overall_rec, 6),
                         "group_macro_recall": round(g_rec, 6),
-                        "group_size": float(val_size),
-                        "train_group_size": float(train_size),
+                        "group_size": float(c.val_size),
+                        "train_group_size": float(c.train_size),
                         "threshold": float(resolved_gap_thr),
+                        "n_groups_tested": float(n_tested),
+                        "n_groups_dropped_by_cap": float(n_dropped),
                     },
                     severity=round(severity, 6),
-                    sample_size=val_size,
+                    sample_size=c.val_size,
                     confidence_interval=ci,
                     used_sampling=used_sampling,
                     notes=note,
@@ -416,6 +581,10 @@ def inspect_subgroups(
         too_small_groups=too_small,
         overall_metrics=overall_metrics,
         train_group_counts=train_counts,
+        n_groups_tested=n_tested,
+        n_groups_dropped_by_cap=n_dropped,
+        dropped_groups=tuple(c.group_key for c in dropped_candidates),
+        binned_columns=binned_cols,
         used_sampling=used_sampling,
     )
 
@@ -430,6 +599,8 @@ def detect_subgroup_drop(
     min_group_size: int | None = None,
     gap_threshold: float | None = None,
     max_groups: int | None = None,
+    n_bins: int | None = None,
+    pairwise: bool | None = None,
     bootstrap_resamples: int | None = None,
     sample_rows: int | None = None,
     confidence_level: float = 0.95,
@@ -446,6 +617,8 @@ def detect_subgroup_drop(
         min_group_size=min_group_size,
         gap_threshold=gap_threshold,
         max_groups=max_groups,
+        n_bins=n_bins,
+        pairwise=pairwise,
         bootstrap_resamples=bootstrap_resamples,
         sample_rows=sample_rows,
         confidence_level=confidence_level,
