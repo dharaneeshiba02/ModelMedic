@@ -225,6 +225,7 @@ class Finding(BaseModel):
     used_sampling: bool = False
     suspect_row_ids: tuple[int, ...] = ()
     per_class_rates: dict[str, float] = Field(default_factory=dict)
+    suspect_concentration_group: str | None = None
     notes: str = ""
 
     @field_validator("evidence_numbers")

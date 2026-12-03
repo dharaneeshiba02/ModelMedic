@@ -50,9 +50,16 @@ def test_score_detectors_small_grid_budget_vault_safe_and_clean_fp(
         "shift_time_sec",
         "total_time_sec",
         "subgroup_localized",
+        "realized_subgroup_gap",
+        "realized_group_val_size",
+        "realized_gap_bucket",
         "noise_rate_est",
         "noise_rate_abs_error",
         "noise_top_k_precision",
+        "noise_suspect_top_group",
+        "noise_suspect_concentration",
+        "noise_suspect_chance_share",
+        "noise_suspect_p_value",
         "shift_feature_precision",
         "shift_feature_recall",
         "shift_domain_auc",
@@ -77,7 +84,15 @@ def test_score_detectors_small_grid_budget_vault_safe_and_clean_fp(
     for det_name in ("subgroup", "noise", "shift"):
         assert summary.clean_false_positives[det_name]["rate"] <= 0.05
 
-    # All 3 failure types and all 3 datasets / models represented
+    # B5b realized-gap, noise-concentration separation, and per-severity noise range flags
+    assert summary.subgroup_power_by_realized_gap
+    assert int(summary.subgroup_catch_rate_above_threshold["eligible"] or 0) >= 1
+    assert "subgroup_drop" in summary.noise_vs_subgroup_concentration
+    assert "noisy_labels" in summary.noise_vs_subgroup_concentration
+    assert summary.noise_rate_by_severity["0.30"]["outside_valid_range"] is False
+    assert summary.noise_rate_by_severity["0.50"]["outside_valid_range"] is True
+    assert summary.noise_rate_by_severity["0.70"]["outside_valid_range"] is True
+
     assert set(df["failure_type"].unique()) == {"subgroup_drop", "noisy_labels", "data_shift", "clean"}
     assert set(df["dataset"].unique()) == {"synth_binary", "synth_multiclass", "sklearn_breast_cancer"}
     assert set(df["model_family"].unique()) == {"logreg", "random_forest", "hist_gbm"}
@@ -89,6 +104,8 @@ def test_detector_scoring_full_grid_flag_and_time_budget_cap(
     monkeypatch.setenv("DETECTOR_SCORING_FULL_GRID", "true")
     full_scenarios = build_detector_scenario_grid()
     assert len(full_scenarios) >= 720
+    clean_count = sum(1 for sc in full_scenarios if sc.failure_type == "clean")
+    assert clean_count >= 150
 
     monkeypatch.setenv("DETECTOR_SCORING_FULL_GRID", "false")
     small_scenarios = build_detector_scenario_grid()

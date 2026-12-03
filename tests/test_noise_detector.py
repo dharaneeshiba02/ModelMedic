@@ -29,6 +29,7 @@ from modelmedic.detectors.noise_detector import (
     inspect_noisy_labels,
 )
 from modelmedic.injectors.noisy_labels import inject_noisy_labels
+from modelmedic.injectors.subgroup_drop import inject_subgroup_drop
 from modelmedic.types import (
     AdapterLevel,
     DatasetSettings,
@@ -320,3 +321,63 @@ def test_noise_detector_false_positive_rate_across_20_clean_seeds(tmp_path: Path
     fp_rate = false_positives / n_seeds
     print(f"\n[B2] Clean data false-positive rate (20 seeds): {false_positives}/{n_seeds} ({fp_rate:.1%})")
     assert fp_rate <= 0.05
+
+
+def test_noise_detector_suspect_group_concentration_separates_subgroup_drop_from_uniform_noise(
+    tmp_path: Path,
+) -> None:
+    rng = np.random.default_rng(77)
+    n_rows = 1200
+    x0 = rng.normal(size=n_rows)
+    x1 = rng.normal(size=n_rows)
+    x2 = rng.normal(size=n_rows)
+    group = rng.choice(["A", "B"], size=n_rows, p=[0.55, 0.45])
+    y = ((x0 + 0.8 * x1 + 0.2 * x2) > 0).astype(int)
+
+    raw_pq = tmp_path / "raw_conc.parquet"
+    pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y}).write_parquet(raw_pq)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["group"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, tmp_path / "ing_conc", settings=settings)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "spl_conc", seed=77)
+
+    # 1. Subgroup-drop injection concentrates noise suspects inside the target subgroup
+    inj_sg = inject_subgroup_drop(manifest, settings, severity=0.50, seed=77, out_dir=tmp_path / "sg")
+    tr_sg = pl.read_parquet(inj_sg.split_parquet_overrides[SplitName.TRAIN]).to_pandas()
+    ad_sg = _fit_hgb(tr_sg, settings, seed=77)
+    rep_sg = inspect_noisy_labels(
+        ad_sg, manifest, settings, split_parquet_overrides=inj_sg.split_parquet_overrides, seed=77
+    )
+    expected_grp = f"group={inj_sg.ground_truth.details['affected_subgroup']}"
+    assert rep_sg.finding is not None
+    assert rep_sg.suspect_top_group == expected_grp
+    assert rep_sg.finding.suspect_concentration_group == expected_grp
+    assert rep_sg.suspect_group_concentration is not None
+    assert rep_sg.suspect_group_chance_rate is not None
+    assert rep_sg.suspect_group_p_value is not None
+    assert rep_sg.suspect_group_concentration >= 0.70
+    assert rep_sg.suspect_group_concentration > rep_sg.suspect_group_chance_rate
+    assert rep_sg.suspect_group_p_value < 0.01
+    assert "suspect_group_concentration" in rep_sg.finding.evidence_numbers
+
+    # 2. Pure uniform noisy-labels injection matches group chance share
+    inj_nl = inject_noisy_labels(manifest, settings, severity=0.20, seed=77, out_dir=tmp_path / "nl")
+    tr_nl = pl.read_parquet(inj_nl.split_parquet_overrides[SplitName.TRAIN]).to_pandas()
+    ad_nl = _fit_hgb(tr_nl, settings, seed=77)
+    rep_nl = inspect_noisy_labels(
+        ad_nl, manifest, settings, split_parquet_overrides=inj_nl.split_parquet_overrides, seed=77
+    )
+    assert rep_nl.finding is not None
+    assert rep_nl.suspect_group_concentration is not None
+    assert rep_nl.suspect_group_p_value is not None
+    assert rep_nl.suspect_group_p_value >= 0.01
+    assert rep_sg.suspect_group_concentration > rep_nl.suspect_group_concentration
+    print(
+        f"\n[B2-conc] subgroup_drop: grp={rep_sg.suspect_top_group} "
+        f"conc={rep_sg.suspect_group_concentration:.1%} vs chance={rep_sg.suspect_group_chance_rate:.1%} "
+        f"(p={rep_sg.suspect_group_p_value:.3e}) | uniform_noise: "
+        f"conc={rep_nl.suspect_group_concentration:.1%}, p={rep_nl.suspect_group_p_value:.3f}"
+    )

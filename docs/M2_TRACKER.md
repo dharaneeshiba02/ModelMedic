@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 22:11 IST
-Current status: Group B complete (B1–B5). Waiting for review before Group C.
+Last updated: 2026-12-03 22:28 IST
+Current status: Group B complete including B5b sharpened measurements. Waiting for review before Group C.
 Branch: Shiba-m2
 Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
 
@@ -50,6 +50,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Task log (newest first)
 
+- **2026-12-03 — B5b (sharpened detector scoring & 823-cell full-grid run):** Added `realized_subgroup_gap` + per-model realized-gap power buckets (`subgroup_detector` caught `66/69 = 95.65%` of real gaps > `0.05` with size >= `30`, and `100%` of drops `>= 0.10`), added returned-suspect group concentration (`scipy.stats.binomtest`) to `noise_detector` separating `subgroup_drop` (`mean=84.49%`, `95.74%` significant at `p < 0.01`) from uniform `noisy_labels` (`mean=53.16%`, `0.97%` at `p < 0.01`), split noise rate error by severity (valid `< 0.50` MAE `0.0256`, precision `82.1%`; `>= 0.50` marked outside valid range), and ran the full grid (`823/1056` cells in `360.95s` budget incl. `156` clean cells: FP `1/156` subgroup `0.6%` [`0.1%..3.5%`], `3/156` noise `1.9%` [`0.7%..5.5%`], `0/156` shift `0.0%` [`0.0%..2.4%`]).
+
 - **2026-12-03 — B5 (`detectors/scoring.py`):** Implemented VAULT/TEST-safe detector scoring harness (`score_detectors`, `build_detector_scenario_grid`, `summarize_detector_scores`, `format_detector_score_summary`) across `subgroup_drop`, `noisy_labels`, `data_shift`, and `clean` over 5 severities (`0.05..0.70`), 3 datasets (`synth_binary`, `synth_multiclass`, `sklearn_breast_cancer`), and 3 model families (`logreg`, `random_forest`, `hist_gbm`), saving CSV output under `data/` with configurable `detector_scoring_time_budget_sec` and `detector_scoring_full_grid`. Measured 96-cell grid (`78.88s`): clean FP `0/21` (`0.0%`, Wilson `[0.0%, 15.5%]`) for all 3 detectors; `min_sev>=80%` of `0.05` (noise), `0.15` (shift), `None` (subgroup_drop max `60%` at `0.50/0.70`); localization `1.000` (subgroup), `0.6711` / MAE `0.0769` (noise), `1.000` prec / `0.8991` recall (shift); median/max times `0.026/0.043s` (subgroup), `0.238/0.484s` (noise), `0.502/0.569s` (shift).
 
 - **2026-12-03 — Subgroup bootstrap resolution fix (`subgroup_detector`):** Scaled effective bootstrap resamples to `max(verifier_bootstrap_resamples, ceil(5 * n_eligible / alpha))` bounded by new setting `detector_subgroup_max_resamples=2000`, and reported `bootstrap_resamples_used` on `SubgroupInspectionResult` and `Finding`. Verified 40 eligible groups used `2000` resamples with max CI lower-bound difference `0.0017` across seeds, test-file runtime stayed `23.41s` vs `23.55s` before, 50-seed clean FP remained `0/50` (`0.0%`), and injected detection remained `8/8` (`100.0%`).
@@ -73,11 +75,12 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 
 ## Failures and blockers
 
-### Known detector limitations measured in B5
-- **`subgroup_drop` power curve reached max `60%` (`0.50`/`0.70` severity, `min_sev>=80%` = `None`):** Two real causes: (1) additive `logreg` without feature-group interactions rarely exhibits a large validation gap from symmetric subgroup label flips, and (2) `<= 0.30` label flips in one subgroup are absorbed below the `0.05` accuracy-gap + Bonferroni CI cutoff. **Controlling settings:** `detector_subgroup_gap_threshold`, `detector_min_group_size`.
-- **`noise_detector` cross-triggered on `84%` of `subgroup_drop` scenarios:** Because `inject_subgroup_drop` injects real label flips into `TRAIN` for that subgroup, `noise_detector` legitimately detects those corrupted labels in `TRAIN`. Downstream `run_diagnostics` / Group C Smart Chooser will disambiguate group-concentrated noise vs uniform noise. **Controlling setting:** `detector_noise_rate_threshold`.
-- **`data_shift` did not fire at `0.05` severity (`0%` at `0.05`, `80%` at `0.15`):** A `0.10*std` mean shift stays below the `0.20` PSI effect-size guard (which protects `0%` clean FP at large `n`). **Controlling setting:** `detector_shift_psi_threshold`.
-- **`noise_rate_mae` averaged `0.0769` across `0.05..0.70`:** Extreme `0.70` noise (>50% flips) exceeds majority class signal, inflating rate error compared to `<= 0.30` (`MAE=0.0223` in B2). **Controlling settings:** `detector_noise_rate_threshold`, `detector_noise_kfold`.
+### Known detector limitations measured in B5 / B5b
+- **`subgroup_drop` power curve vs realized gap (`min_sev>=80%` = `None`, but `66/69 = 95.65%` caught when realized gap > `0.05`):** Additive `logreg` had `<0.03` realized gap in `73/75` cells (symmetric group flips barely alter additive linear predictions); on `random_forest`/`hist_gbm`/`xgboost`, `100%` of realized drops `>= 0.10` and `83.3%` in `0.05-0.10` were caught. **Controlling settings:** `detector_subgroup_gap_threshold`, `detector_min_group_size`.
+- **`noise_detector` cross-triggered on `83.6%` of `subgroup_drop` scenarios:** Because `inject_subgroup_drop` corrupts real `TRAIN` labels in one subgroup, `noise_detector` detects them; its new `suspect_concentration_group` + `binomtest` separates them cleanly (`95.7%` vs `0.97%` significant at `p < 0.01`). **Controlling setting:** `detector_noise_rate_threshold`.
+- **`noisy_labels` at `0.05` severity reached `66.7%` (`min_sev>=80%` = `0.15`) and `data_shift` at `0.15` reached `54.6%` (`min_sev>=80%` = `0.30`) on smaller datasets:** At `n_train ~ 341` (`sklearn_breast_cancer`), 5% flips (~17 rows) yields a wide 95% CI whose lower bound can dip below `0.025`; at `0.05–0.15` shift on 8-feature `breast_cancer`, fewer features clear `PSI > 0.20`. **Controlling settings:** `detector_noise_rate_threshold`, `detector_shift_psi_threshold`.
+- **Flip rates `>= 0.50` are outside `noise_detector`'s valid range:** `0.50` (`MAE=0.0581`) and `0.70` (`MAE=0.2583`) break majority-class learnability; valid range (`< 0.50`) MAE is `0.0256` (`0.0123` at `0.05`, `0.0240` at `0.15`, `0.0407` at `0.30`). **Controlling settings:** `detector_noise_rate_threshold`, `detector_noise_kfold`.
+- **Full-grid budget cap:** Default `detector_scoring_time_budget_sec=300.0` (test run used `360.0s`) completed `823/1056` cells (`156/156` clean cells + `667` injected cells) before stopping cleanly at budget. **Controlling setting:** `detector_scoring_time_budget_sec`.
 
 ---
 

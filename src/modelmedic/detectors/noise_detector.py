@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
+from scipy.stats import binomtest
 from sklearn.model_selection import StratifiedKFold
 
 from modelmedic.adapters.base import ModelAdapter
@@ -48,6 +49,10 @@ class NoiseInspectionResult(BaseModel):
     per_class_rates: dict[str, float] = Field(default_factory=dict)
     per_class_thresholds: dict[str, float] = Field(default_factory=dict)
     suspect_row_ids: tuple[int, ...] = ()
+    suspect_top_group: str | None = None
+    suspect_group_concentration: float | None = Field(default=None, ge=0.0, le=1.0)
+    suspect_group_chance_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    suspect_group_p_value: float | None = Field(default=None, ge=0.0, le=1.0)
     n_suspects_total: int = Field(ge=0)
     n_train_rows: int = Field(ge=1)
     k_folds_used: int = Field(ge=0)
@@ -122,6 +127,77 @@ def _bootstrap_noise_rate_ci(
     low = min(low, est_rate)
     high = max(high, est_rate)
     return ConfidenceInterval(lower=max(0.0, low), upper=min(1.0, high), level=confidence_level)
+
+
+def _compute_suspect_group_concentration(
+    train_pd: pd.DataFrame,
+    returned_positions: np.ndarray,
+    sensitive_columns: list[str],
+    n_bins: int = 4,
+) -> tuple[str | None, float | None, float | None, float | None]:
+    """Measure how strongly returned suspects concentrate inside one sensitive subgroup."""
+    n_rows = len(train_pd)
+    n_returned = len(returned_positions)
+    if n_rows == 0 or n_returned == 0 or not sensitive_columns:
+        return None, None, None, None
+
+    returned_mask = np.zeros(n_rows, dtype=bool)
+    returned_mask[returned_positions] = True
+
+    best_group: str | None = None
+    best_share = 0.0
+    best_chance = 0.0
+    best_p = 1.0
+    best_excess = -1.0
+
+    for col in sensitive_columns:
+        if col not in train_pd.columns:
+            continue
+        arr = train_pd[col].to_numpy()
+        valid = ~pd.isna(arr)
+        is_num = (
+            np.issubdtype(arr.dtype, np.number)
+            and not np.issubdtype(arr.dtype, np.bool_)
+        )
+        if is_num and np.any(valid):
+            clean_nums = arr[valid].astype(np.float64)
+            if len(np.unique(clean_nums)) > n_bins:
+                edges = np.unique(np.quantile(clean_nums, np.linspace(0.0, 1.0, n_bins + 1)))
+                if len(edges) >= 2:
+                    labels = [
+                        f"q{i + 1}[{edges[i]:.4g},{edges[i + 1]:.4g}]"
+                        for i in range(len(edges) - 1)
+                    ]
+                    binned = np.empty(n_rows, dtype=object)
+                    binned[:] = None
+                    bin_ids = np.searchsorted(edges[1:-1], clean_nums, side="right")
+                    binned[valid] = np.array([labels[int(b)] for b in bin_ids], dtype=object)
+                    arr = binned
+                    valid = ~pd.isna(arr)
+
+        unique_vals = sorted(set(arr[valid].tolist()), key=str)[:20]
+        for val in unique_vals:
+            g_mask = valid & (arr == val)
+            n_g = int(np.sum(g_mask))
+            if n_g == 0 or n_g >= n_rows:
+                continue
+            k_g = int(np.sum(returned_mask & g_mask))
+            share = float(k_g / n_returned)
+            chance = float(n_g / n_rows)
+            p_val = float(binomtest(k_g, n_returned, p=chance, alternative="greater").pvalue)
+            excess = share - chance
+            if excess > best_excess or (
+                abs(excess - best_excess) <= 1e-12 and p_val < best_p
+            ):
+                best_excess = excess
+                best_group = f"{col}={val}"
+                best_share = share
+                best_chance = chance
+                best_p = p_val
+
+    if best_group is None:
+        return None, None, None, None
+    return best_group, round(best_share, 6), round(best_chance, 6), round(best_p, 8)
 
 
 def inspect_noisy_labels(
@@ -234,7 +310,16 @@ def inspect_noisy_labels(
     # Rank by disagreement margin descending, then row_id ascending for determinism.
     order = np.lexsort((row_ids[suspect_positions], -margin[suspect_positions]))
     ranked_positions = suspect_positions[order]
-    capped_ids = tuple(int(row_ids[pos]) for pos in ranked_positions[:resolved_max_suspects])
+    returned_positions = ranked_positions[:resolved_max_suspects]
+    capped_ids = tuple(int(row_ids[pos]) for pos in returned_positions)
+
+    n_bins_conc = app_settings.detector_subgroup_n_bins if app_settings else 4
+    conc_group, conc_share, conc_chance, conc_p = _compute_suspect_group_concentration(
+        train_pd=train_pd,
+        returned_positions=returned_positions,
+        sensitive_columns=settings.sensitive_columns,
+        n_bins=n_bins_conc,
+    )
 
     n_suspects = len(suspect_positions)
     est_rate = float(n_suspects / n_rows)
@@ -276,13 +361,23 @@ def inspect_noisy_labels(
         }
         for cls_key, cls_rate in per_class_rates.items():
             evidence[f"class_noise_rate_{cls_key}"] = cls_rate
+        if conc_group is not None and conc_share is not None and conc_chance is not None and conc_p is not None:
+            evidence["suspect_group_concentration"] = conc_share
+            evidence["suspect_group_chance_share"] = conc_chance
+            evidence["suspect_group_p_value"] = conc_p
 
         per_class_text = ", ".join(f"{k}: {v:.1%}" for k, v in per_class_rates.items())
+        conc_text = (
+            f" Top suspect group '{conc_group}': {conc_share:.1%} of suspects vs "
+            f"{conc_chance:.1%} chance (p={conc_p:.4g})."
+            if conc_group is not None and conc_share is not None and conc_chance is not None and conc_p is not None
+            else ""
+        )
         base_note = (
             f"Estimated {est_rate:.1%} noisy labels in TRAIN "
             f"({n_suspects}/{n_rows} suspect rows; {confidence_level:.0%} CI "
             f"[{ci.lower:.1%}, {ci.upper:.1%}], threshold {resolved_rate_thr:.1%}). "
-            f"Per-class rates: {per_class_text}."
+            f"Per-class rates: {per_class_text}.{conc_text}"
         )
         note = f"{base_note} Note: {conf_note}." if conf_note else base_note
 
@@ -297,6 +392,7 @@ def inspect_noisy_labels(
             used_sampling=used_sampling,
             suspect_row_ids=capped_ids,
             per_class_rates=per_class_rates,
+            suspect_concentration_group=conc_group,
             notes=note,
         )
 
@@ -307,6 +403,10 @@ def inspect_noisy_labels(
         per_class_rates=per_class_rates,
         per_class_thresholds=per_class_thresholds,
         suspect_row_ids=capped_ids,
+        suspect_top_group=conc_group,
+        suspect_group_concentration=conc_share,
+        suspect_group_chance_rate=conc_chance,
+        suspect_group_p_value=conc_p,
         n_suspects_total=n_suspects,
         n_train_rows=n_rows,
         k_folds_used=k_used,
