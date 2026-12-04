@@ -481,6 +481,63 @@ def test_c3_downweight_noise_routes_sample_weight_across_families(
 # ---------------------------------------------------------------------------
 
 
+def test_c3_fast_noise_asymmetric_subgroup_and_clean_smoke(tmp_path: Path) -> None:
+    manifest, settings = _make_noise_dataset("synth_binary_subpop", seed=401, root_dir=tmp_path)
+    rep_drop = DropSuspectLabelsRepair()
+    rep_relabel = RelabelHighConfRepair()
+    rep_down = DownweightNoiseRepair()
+    rep_resample = ResampleSubgroupRepair()
+
+    # Uniform & asymmetric noisy_labels smoke
+    for mode, sev in (("uniform", 0.25), ("noisy_labels_asymmetric", 0.25)):
+        inj = inject_noisy_labels(
+            manifest,
+            settings,
+            severity=sev,
+            seed=401,
+            out_dir=tmp_path / f"inj_{mode}",
+            mode=mode,
+        )
+        tr_df, _ = _load_tr_va(manifest, inj.split_parquet_overrides)
+        ad = _fit_pipeline_adapter(tr_df, settings, "logreg", 401)
+        for rep in (rep_drop, rep_relabel, rep_down):
+            res = rep.apply(
+                ad,
+                manifest,
+                settings,
+                split_parquet_overrides=inj.split_parquet_overrides,
+                work_dir=tmp_path / f"work_{mode}",
+                seed=401,
+            )
+            assert res.status == RepairStatus.OK, res.reason
+
+    # Subgroup label_flip + ResampleSubgroupRepair smoke
+    inj_sg = inject_subgroup_drop(
+        manifest, settings, severity=0.35, seed=401, out_dir=tmp_path / "inj_sg", mode="label_flip"
+    )
+    tr_sg, _ = _load_tr_va(manifest, inj_sg.split_parquet_overrides)
+    ad_sg = _fit_pipeline_adapter(tr_sg, settings, "logreg", 401)
+    tg = f"{inj_sg.ground_truth.details['sensitive_column']}={inj_sg.ground_truth.details['affected_subgroup']}"
+    res_sg = rep_resample.apply(
+        ad_sg,
+        manifest,
+        settings,
+        target_group=tg,
+        split_parquet_overrides=inj_sg.split_parquet_overrides,
+        work_dir=tmp_path / "work_sg",
+        seed=401,
+    )
+    assert res_sg.status == RepairStatus.OK, res_sg.reason
+
+    # Clean data cap check
+    tr_clean, _ = _load_tr_va(manifest)
+    ad_clean = _fit_pipeline_adapter(tr_clean, settings, "logreg", 401)
+    res_clean = rep_drop.apply(ad_clean, manifest, settings, work_dir=tmp_path / "work_clean", seed=401)
+    assert res_clean.status == RepairStatus.OK
+    assert res_clean.parameters["fraction_removed"] <= 0.30 + 1e-9
+
+
+@pytest.mark.slow
 def test_c3_empirical_noisy_labels_subgroup_label_flip_and_clean(tmp_path: Path) -> None:
     datasets = ("synth_binary_subpop", "synth_multiclass_subpop", "sklearn_digits_parity")
     model_families = ("logreg", "random_forest", "hist_gbm", "xgboost", "lightgbm")
@@ -747,6 +804,7 @@ def test_c3_empirical_noisy_labels_subgroup_label_flip_and_clean(tmp_path: Path)
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_c3b_subgroup_label_flip_rates_and_asymmetric_noise(tmp_path: Path) -> None:
     datasets = ("synth_binary_subpop", "synth_multiclass_subpop", "sklearn_digits_parity")
     model_families = ("logreg", "random_forest", "hist_gbm", "xgboost", "lightgbm")

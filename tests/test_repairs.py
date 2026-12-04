@@ -739,6 +739,24 @@ def _boot_ci_median(vals: np.ndarray, n_boot: int = 1000, seed: int = 42) -> tup
     return float(lo), float(hi)
 
 
+def test_c2b_fast_underrepresented_vs_label_flip_smoke(tmp_path: Path) -> None:
+    manifest, settings = _build_c2b_dataset("synth_binary_subpop", 301, tmp_path / "fast_ds")
+    inj_u = inject_subgroup_underrepresented(
+        manifest, settings, severity=0.90, seed=301, out_dir=tmp_path / "inj_u", min_remaining=5
+    )
+    tr_u, _ = _load_train_val_pandas(manifest, inj_u.split_parquet_overrides)
+    ad_u = _fit_c2b_model(tr_u, settings, "logreg", 301)
+    tg = f"{inj_u.ground_truth.details['sensitive_column']}={inj_u.ground_truth.details['affected_subgroup']}"
+    for rep, p in (
+        (SubgroupReweightRepair(), {"multiplier": 2.0}),
+        (GroupBalanceRepair(), {"mode": "oversample"}),
+        (GroupBalanceRepair(), {"mode": "undersample"}),
+    ):
+        r = rep.apply(ad_u, manifest, settings, target_group=tg, parameters=p, split_parquet_overrides=inj_u.split_parquet_overrides, seed=301)
+        assert r.status == RepairStatus.OK, r.reason
+
+
+@pytest.mark.slow
 def test_c2b_fair_evaluation_underrepresented_vs_label_flip(tmp_path: Path) -> None:
     rw = SubgroupReweightRepair()
     gb = GroupBalanceRepair()

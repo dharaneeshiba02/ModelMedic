@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 12:29 IST
-Current status: Completed C3b fair noise repair evaluation (0.30 drop cap, 0.20/0.35/0.60 subgroup label flips, noisy_labels_asymmetric). Ready for review before C4.
+Last updated: 2026-12-04 13:29 IST
+Current status: Completed Step 1 (`-m "not slow"` test split) and Group C4 (`shift_repairs.py`, `blackbox_repairs.py`, empirical benchmarks). Ready for review before C5.
 Branch: Shiba-m2
-Last commit: ecfac8a Add Group C3 noise and label-cleaning repairs
+Last commit: f4c0ba7 Add C3b asymmetric noise injector, 0.30 cap, and fair noise benchmarks
 
 ---
 
@@ -24,7 +24,7 @@ Last commit: ecfac8a Add Group C3 noise and label-cleaning repairs
 - [x] C1. `repairs/base.py` & `repairs/registry.py` — repair interface (name, target failures, required `AdapterLevel`, params, `apply() -> RepairResult`) and capability-filtering registry
 - [x] C2. `repairs/subgroup_repairs.py` — reweighting (inverse group frequency / multiplier levels) and group balancing for sklearn Pipelines, XGBoost, LightGBM, CatBoost
 - [x] C3. `repairs/noise_repairs.py` — label cleaning & resampling using B2 suspect IDs (drop capped by setting, high-confidence relabel, down-weight, oversample/undersample) on TRAIN only
-- [ ] C4. `repairs/shift_repairs.py` & `repairs/blackbox_repairs.py` — importance-weighted retrain (TRAIN vs VALIDATION features only, never labels/vault) and black-box post-processing threshold wrapper
+- [x] C4. `repairs/shift_repairs.py` & `repairs/blackbox_repairs.py` — importance-weighted retrain (TRAIN vs VALIDATION features only, never labels/vault) and black-box post-processing threshold wrapper
 - [ ] C5. `repairs/runner.py` (scoring, wall-clock cost, safe failure catching + `steps` logging) & `tests/test_repairs.py`
 
 ### Group D — Verifier & Stop Rules (src/modelmedic/verifier/)
@@ -77,9 +77,18 @@ Last commit: ecfac8a Add Group C3 noise and label-cleaning repairs
     - `0.35` (`33/45` materialized): **`resample_subgroup` is best overall** (`60.6%` target win rate, target `+0.0182`, other `+0.0030`, overall `+0.0096`), outperforming `drop_suspect_labels` (`+0.0141` target, `+0.0075` overall), `downweight_noise` (`+0.0131` target, `+0.0049` overall), and `subgroup_reweight_ref` (`-0.0400` other-group harm). `do_nothing_best` overall: `11/33 (33.3%)`, target: `8/33 (24.2%)`.
     - `0.60` (`45/45` materialized, *above 0.5: labels in the group are majority-wrong, not recoverable from the data*): no repair reliably recovers (`drop` `44.4%` `+0.0035`, `downweight` `44.4%` `+0.0025`, `resample` `46.7%` `-0.0044`, `relabel` `6.7%` `-0.0078`, `subgroup_reweight` `26.7%` `-0.0172` and overall `-0.0147`). `do_nothing_best` overall: `20/45 (44.4%)`, target: `16/45 (35.6%)`.
 
+- **C4 — Which Shift / Black-Box Repair Works for Which Cause (`n >= 30` per case across 5 model families & 3 datasets, 95% bootstrap CIs):**
+  - **Global feature `data_shift` (`ImportanceReweightRepair`, `clip_max = 5, 10, 20`, `n=30` each):** Reweighting TRAIN to shifted VALIDATION features shrinks Kish Effective Sample Size sharply (`67.2%` at `0.15` -> `35.9%–40.3%` at `0.40` -> `14.8%–24.4%` at `0.70`, triggering safe `SKIPPED` rejections in `33.3%` of large shifts when overlap fails `repair_min_ess_fraction=0.10`), while increasing refit variance (`win=3.3%–20.0%`, mean delta `-0.0083` to `-0.0394`; `do_nothing_best` `83.3%` at small/large, `93.3%` at medium shift). Under pure feature mean+scale shift without conditional drift, post-processing thresholds outperform importance reweighting.
+  - **`ThresholdPostProcessRepair` (split-tuned on stratified 50% of VALIDATION, scored on held-out 50%):**
+    - On `data_shift` (`sev=0.40`): `black_box` (`XGBoostBoosterAdapter`, `n=30`) won `15/30` (`50.0%` [`33.3%`, `66.7%`]), mean held-out delta `+0.0079` [`-0.0059`, `+0.0209`]; `refittable` (`n=30`) won `9/30` (`30.0%`), mean `+0.0017` [`-0.0104`, `+0.0154`].
+    - On `subgroup_drop` (realized gap `> 0.05`): `black_box` (`n=30`) won target `13/30` (`43.3%`), mean held-out target **`+0.0271`** [`+0.0065`, `+0.0503`], overall `-0.0051`; `refittable` (`n=38`) won target `17/38` (`44.7%`), mean target `+0.0168` [`-0.0087`, `+0.0438`], overall `+0.0001`. Provides a meaningful recovery lever for `BLACK_BOX` models when refitting is impossible.
+    - On `clean data`: held-out scoring avoids false claims (`black_box` `9/30 = 30.0%`, mean `-0.0139`; `refittable` `8/30 = 26.7%`, mean `-0.0042`).
+
 ---
 
 ## Task log (newest first)
+
+- **2026-12-04 — Step 1 (`slow` marker separation) + C4 (`repairs/shift_repairs.py`, `repairs/blackbox_repairs.py`):** Configured `addopts = '-v --tb=short -m "not slow"'` in `pyproject.toml`, marked long empirical/grid benchmarks `@pytest.mark.slow`, and kept fast smoke coverage in default `pytest -q`. Implemented feature-only `ImportanceReweightRepair` (labels strictly excluded from `compute_importance_weights`, normalized clipped weights, ESS/`SKIPPED` overlap check via `repair_min_ess_fraction=0.10`, multi-family sample-weight routing) and `ThresholdPostProcessRepair` + `ThresholdAdjustedAdapter` (`BLACK_BOX` wrapper, exact identity mode, stratified half-VALIDATION tuning/eval reporting), adding unit, label-permutation, and 30+/38-scenario empirical tests in `tests/test_shift_blackbox_repairs.py`.
 
 - **2026-12-04 — C3b (0.30 drop cap, subgroup flip rates 0.20/0.35/0.60, `noisy_labels_asymmetric`):** Restored `repair_max_drop_fraction=0.30` in `settings_loader.py`, `.env.example`, and `DropSuspectLabelsRepair`; documented the `>0.5` label-flip unrecoverability threshold in `injectors/subgroup_drop.py`; added `inject_noisy_labels_asymmetric` (`mode="noisy_labels_asymmetric"`) in `src/modelmedic/injectors/noisy_labels.py` with vault/hash/determinism tests in `tests/test_injectors.py`; and ran 30+/47+ scenario C3b benchmarks across 5 model families & 3 datasets in `tests/test_noise_repairs.py`.
 

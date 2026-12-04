@@ -8,6 +8,7 @@ import pytest
 
 from modelmedic.data.splits import VaultAccess
 from modelmedic.detectors.scoring import (
+    DetectorScenario,
     build_detector_scenario_grid,
     format_detector_score_summary,
     score_detectors,
@@ -15,6 +16,31 @@ from modelmedic.detectors.scoring import (
 )
 
 
+def test_score_detectors_fast_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data_dir = tmp_path / "data_fast"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    csv_out = data_dir / "detector_scores_fast.csv"
+    scenarios = [
+        DetectorScenario(
+            scenario_id=f"fast_{ft}",
+            dataset_name="synth_binary",
+            failure_type=ft,
+            severity=0.0 if ft == "clean" else 0.40,
+            model_family="logreg",
+            seed=77,
+        )
+        for ft in ("subgroup_drop", "noisy_labels", "data_shift", "clean")
+    ]
+    df = score_detectors(scenarios, work_dir=tmp_path / "work_fast", output_csv_path=csv_out, time_budget_sec=60.0)
+    assert len(df) == 4
+    assert not df["vault_touched"].any()
+    summary = summarize_detector_scores(df, budget_exhausted=False, elapsed_total_sec=1.0)
+    assert "subgroup" in summary.clean_false_positives
+    assert format_detector_score_summary(summary)
+
+
+@pytest.mark.slow
 def test_score_detectors_small_grid_budget_vault_safe_and_clean_fp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

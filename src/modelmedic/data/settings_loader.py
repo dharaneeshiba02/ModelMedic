@@ -110,6 +110,7 @@ class AppSettings(BaseSettings):
 
     repair_max_drop_fraction: float = Field(default=0.30, gt=0.0, le=0.9)
     repair_relabel_conf_threshold: float = Field(default=0.90, gt=0.5, lt=1.0)
+    repair_min_ess_fraction: float = Field(default=0.10, gt=0.0, lt=1.0)
     repair_sample_rows: int = Field(default=50_000, ge=100)
 
     verifier_min_gain_margin: float = Field(default=0.01, ge=0.0)

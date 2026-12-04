@@ -56,10 +56,10 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-v --tb=short"
+addopts = '-v --tb=short -m "not slow"'
 asyncio_default_fixture_loop_scope = "function"
 markers = [
-    "slow: marks tests as slow (1M-row scale tests). Run with: pytest -m slow",
+    "slow: marks slow empirical/scale studies (1M-row and 30+ scenario benchmarks). Run with: pytest -m slow",
     "mysql: marks tests requiring a live MySQL 8 instance via MYSQL_TEST_URL",
 ]
 
