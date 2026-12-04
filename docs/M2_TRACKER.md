@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 10:32 IST
-Current status: Fixed Alembic URL percent-escaping and DB password masking in errors/tests; ready for user to run live MySQL test before Group C.
+Last updated: 2026-12-04 10:50 IST
+Current status: Completed Group C1 + C2 (BaseRepair, RepairRegistry, SubgroupReweightRepair, GroupBalanceRepair). Ready for review before C3.
 Branch: Shiba-m2
-Last commit: b06f2e4 Add interactive MySQL setup helper and unit tests
+Last commit: 217610a Fix Alembic URL percent escaping and DB error redaction
 
 ---
 
@@ -21,8 +21,8 @@ Last commit: b06f2e4 Add interactive MySQL setup helper and unit tests
 - [x] M2-LLM. `llm/client.py` & `scripts/llm_smoke.py` — provider-agnostic OpenAI-compatible HTTP client (NVIDIA primary + Groq fallback, off by default, retries/backoff, sliding-window rate limiter, key redaction, static vault guard)
 
 ### Group C — Repairs (src/modelmedic/repairs/)
-- [ ] C1. `repairs/base.py` & `repairs/registry.py` — repair interface (name, target failures, required `AdapterLevel`, params, `apply() -> RepairResult`) and capability-filtering registry
-- [ ] C2. `repairs/subgroup_repairs.py` — reweighting (inverse group frequency / multiplier levels) and group balancing for sklearn Pipelines, XGBoost, LightGBM, CatBoost
+- [x] C1. `repairs/base.py` & `repairs/registry.py` — repair interface (name, target failures, required `AdapterLevel`, params, `apply() -> RepairResult`) and capability-filtering registry
+- [x] C2. `repairs/subgroup_repairs.py` — reweighting (inverse group frequency / multiplier levels) and group balancing for sklearn Pipelines, XGBoost, LightGBM, CatBoost
 - [ ] C3. `repairs/noise_repairs.py` — label cleaning & resampling using B2 suspect IDs (drop capped by setting, high-confidence relabel, down-weight, oversample/undersample) on TRAIN only
 - [ ] C4. `repairs/shift_repairs.py` & `repairs/blackbox_repairs.py` — importance-weighted retrain (TRAIN vs VALIDATION features only, never labels/vault) and black-box post-processing threshold wrapper
 - [ ] C5. `repairs/runner.py` (scoring, wall-clock cost, safe failure catching + `steps` logging) & `tests/test_repairs.py`
@@ -50,6 +50,8 @@ Last commit: b06f2e4 Add interactive MySQL setup helper and unit tests
 ---
 
 ## Task log (newest first)
+
+- **2026-12-04 — C1 + C2 (`repairs/base.py`, `repairs/registry.py`, `repairs/subgroup_repairs.py`):** Implemented `BaseRepair` ABC with typed parameter defaults/ranges, deterministic seed + `n_jobs` + `memory_limit_mb`/`sampler` support, safe `RepairStatus.FAILED` handling (capability, invalid params, timeouts, OOM), and `RepairRegistry.for_failure_and_model()` hiding refittable repairs from `BLACK_BOX` adapters. Implemented `SubgroupReweightRepair` (inverse group frequency weights scaled by multiplier, routing `sample_weight` through sklearn Pipelines, XGBoost, LightGBM, CatBoost) and `GroupBalanceRepair` (oversample/undersample writing a new row-IDs Parquet without modifying original adapter/data files or manifest hash). Evaluated across 8 materialized subgroup-drop scenarios (gap > `0.05`: reweight improved `3/8 = 37.5%`, mean target `-0.0056`; oversample `2/8 = 25.0%`, `-0.0026`; undersample `1/8 = 12.5%`, `-0.0038`) and 4 clean scenarios (honest measured target deltas `0.0000` to `+0.0294`, mean `+0.0074`). Static vault guard and runtime isolation verified in `tests/test_repairs.py`.
 
 - **2026-12-04 — Alembic URL percent-escaping & DB error redaction:** Fixed `ValueError: invalid interpolation syntax` when passing URL-encoded passwords (e.g. `%40`) to Alembic `Config.set_main_option` by adding shared helpers `alembic_safe_url`, `build_alembic_config`, `redact_db_url`, and `redact_db_error` in `src/modelmedic/db/engine.py` and switching both test callers (`tests/test_db.py`, `tests/test_api_sse.py`) to them. Wrapped `get_engine`, `alembic/env.py` migration runners, and `test_mysql_live_migration_optional` failure paths to mask credentials. Added unit tests for special-character URL-encoded password round-trips and password masking on failed connections/migrations, and set `asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml`.
 
