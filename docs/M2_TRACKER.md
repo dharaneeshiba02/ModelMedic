@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-03 23:27 IST
-Current status: Added interactive MySQL setup helper (`scripts/setup_mysql.ps1`) & README section. Waiting for user to run setup / review before Group C.
+Last updated: 2026-12-04 10:32 IST
+Current status: Fixed Alembic URL percent-escaping and DB password masking in errors/tests; ready for user to run live MySQL test before Group C.
 Branch: Shiba-m2
-Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.md
+Last commit: b06f2e4 Add interactive MySQL setup helper and unit tests
 
 ---
 
@@ -50,6 +50,8 @@ Last commit: a9f21a0 Record passing Milestone 1 pre-merge checks in M1_TRACKER.m
 ---
 
 ## Task log (newest first)
+
+- **2026-12-04 — Alembic URL percent-escaping & DB error redaction:** Fixed `ValueError: invalid interpolation syntax` when passing URL-encoded passwords (e.g. `%40`) to Alembic `Config.set_main_option` by adding shared helpers `alembic_safe_url`, `build_alembic_config`, `redact_db_url`, and `redact_db_error` in `src/modelmedic/db/engine.py` and switching both test callers (`tests/test_db.py`, `tests/test_api_sse.py`) to them. Wrapped `get_engine`, `alembic/env.py` migration runners, and `test_mysql_live_migration_optional` failure paths to mask credentials. Added unit tests for special-character URL-encoded password round-trips and password masking on failed connections/migrations, and set `asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml`.
 
 - **2026-12-03 — MySQL setup helper (`scripts/setup_mysql.ps1`):** Created interactive PowerShell setup helper using `Read-Host -AsSecureString`, temp restricted-ACL MySQL option file cleaned up in `finally`, idempotent `modelmedic`/`modelmedic_test` database and `modelmedic_user@localhost` provisioning, URL-encoded `.env` updates (never modifying tracked files), `alembic upgrade head`, `pytest -q -m mysql`, and `git check-ignore`/`git status` verification. Added `MySQL setup` section to `README.md` and unit tests (`tests/test_setup_mysql_script.py`) covering URL-encoding, `.env` line replacement, and secret guards without touching live MySQL.
 

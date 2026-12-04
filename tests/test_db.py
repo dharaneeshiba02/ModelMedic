@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from alembic.config import Config
@@ -14,7 +15,15 @@ from sqlalchemy.exc import IntegrityError
 from alembic import command
 from modelmedic.api.main import create_app
 from modelmedic.data.settings_loader import SettingsError, load_app_settings
-from modelmedic.db.engine import get_engine, get_session, resolve_db_url
+from modelmedic.db.engine import (
+    alembic_safe_url,
+    build_alembic_config,
+    get_engine,
+    get_session,
+    redact_db_error,
+    redact_db_url,
+    resolve_db_url,
+)
 from modelmedic.db.repository import Repository
 
 EXPECTED_TABLES = {
@@ -32,11 +41,7 @@ EXPECTED_TABLES = {
 
 
 def _alembic_cfg(db_url: str) -> Config:
-    root = Path(__file__).resolve().parents[1]
-    cfg = Config(str(root / "alembic.ini"))
-    cfg.set_main_option("script_location", str(root / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", db_url)
-    return cfg
+    return build_alembic_config(db_url)
 
 
 def test_alembic_upgrade_downgrade_and_all_tables_exist(tmp_path: Path) -> None:
@@ -179,13 +184,60 @@ def test_runtime_rejects_sqlite_database_url_and_api_startup_requires_mysql(
         pass
 
 
+def test_alembic_config_handles_percent_encoded_password_roundtrip() -> None:
+    raw_password = "f@ke%p:ss#w/1"
+    encoded_password = quote(raw_password, safe="")
+    fake_url = f"mysql+pymysql://fake_user:{encoded_password}@127.0.0.1:3306/fake_db"
+
+    safe_option = alembic_safe_url(fake_url)
+    assert "%%" in safe_option
+
+    cfg = _alembic_cfg(fake_url)
+    assert cfg.get_main_option("sqlalchemy.url") == fake_url
+
+    eng = get_engine(db_url=fake_url)
+    try:
+        assert eng.url.password == raw_password
+        assert eng.url.render_as_string(hide_password=False) == fake_url
+        assert "***" in redact_db_url(fake_url)
+        assert encoded_password not in redact_db_url(fake_url)
+        assert raw_password not in redact_db_url(fake_url)
+    finally:
+        eng.dispose()
+
+
+def test_db_connection_and_alembic_failures_mask_passwords() -> None:
+    raw_password = "s3cr3t@%:#/pw"
+    encoded_password = quote(raw_password, safe="")
+    bad_url = f"mysql+pymysql://fake_user:{encoded_password}@127.0.0.1:1/fake_db?connect_timeout=1"
+
+    leaked_exc = RuntimeError(f"failed for {bad_url} with pw={raw_password}")
+    masked_msg = redact_db_error(leaked_exc, bad_url)
+    assert "***" in masked_msg
+    assert raw_password not in masked_msg
+    assert encoded_password not in masked_msg
+
+    cfg = _alembic_cfg(bad_url)
+    with pytest.raises(RuntimeError) as exc_info:
+        command.upgrade(cfg, "head")
+    err_text = str(exc_info.value)
+    assert "***" in err_text
+    assert raw_password not in err_text
+    assert encoded_password not in err_text
+
+
 @pytest.mark.mysql
 def test_mysql_live_migration_optional() -> None:
     mysql_url = os.getenv("MYSQL_TEST_URL")
     if not mysql_url:
         pytest.skip("MYSQL_TEST_URL is not set")
-    cfg = _alembic_cfg(mysql_url)
-    command.upgrade(cfg, "head")
-    eng = get_engine(db_url=mysql_url)
-    assert EXPECTED_TABLES.issubset(set(inspect(eng).get_table_names()))
-    eng.dispose()
+    try:
+        cfg = _alembic_cfg(mysql_url)
+        command.upgrade(cfg, "head")
+        eng = get_engine(db_url=mysql_url)
+        try:
+            assert EXPECTED_TABLES.issubset(set(inspect(eng).get_table_names()))
+        finally:
+            eng.dispose()
+    except Exception as exc:
+        pytest.fail(f"MySQL live migration failed: {redact_db_error(exc, mysql_url)}", pytrace=False)

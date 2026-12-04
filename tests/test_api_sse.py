@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pytest
-from alembic.config import Config
 from fastapi.testclient import TestClient
 
 from alembic import command
@@ -18,17 +17,14 @@ from modelmedic.api.main import create_app
 from modelmedic.baseline.trainer import train_baseline
 from modelmedic.data.io import ingest_to_parquet
 from modelmedic.data.splits import create_four_way_split
-from modelmedic.db.engine import get_engine, get_session
+from modelmedic.db.engine import build_alembic_config, get_engine, get_session
 from modelmedic.db.repository import Repository
 from modelmedic.types import DatasetSettings, RunEventType, TaskType
 
 
 def _migrated_engine(tmp_path: Path):
     db_url = f"sqlite:///{(tmp_path / 'api_test.db').as_posix()}"
-    root = Path(__file__).resolve().parents[1]
-    cfg = Config(str(root / "alembic.ini"))
-    cfg.set_main_option("script_location", str(root / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    cfg = build_alembic_config(db_url)
     command.upgrade(cfg, "head")
     return get_engine(db_url=db_url)
 
