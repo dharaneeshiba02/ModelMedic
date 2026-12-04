@@ -319,7 +319,7 @@ class DropSuspectLabelsRepair(BaseRepair):
                 "description": "Fraction of OOF-estimated noisy rows to remove (e.g. 0.5x, 1.0x).",
             },
             "max_drop_fraction": {
-                "default": 0.10,
+                "default": 0.30,
                 "type": float,
                 "min": 0.01,
                 "max": 0.90,

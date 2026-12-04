@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 11:22 IST
-Current status: Completed Group C3 (noise & label repairs in src/modelmedic/repairs/noise_repairs.py + empirical measurements). Ready for review before C4.
+Last updated: 2026-12-04 12:29 IST
+Current status: Completed C3b fair noise repair evaluation (0.30 drop cap, 0.20/0.35/0.60 subgroup label flips, noisy_labels_asymmetric). Ready for review before C4.
 Branch: Shiba-m2
-Last commit: a46957b Add C2b subgroup_underrepresented injector and fair repair benchmark
+Last commit: ecfac8a Add Group C3 noise and label-cleaning repairs
 
 ---
 
@@ -66,9 +66,22 @@ Last commit: a46957b Add C2b subgroup_underrepresented injector and fair repair 
     - At `30%` noise: `downweight_0.20` performs best (`24/30 = 80.0%` [`63.3%`, `93.3%`], mean `+0.0223` [`+0.0121`, `+0.0338`], median `+0.0192`) because it downweights all `33.1%` uncapped OOF suspects without losing data, whereas `drop_0.5x`/`drop_1.0x` are safety-capped at `10.0%` (`20/30 = 66.7%` [`50.0%`, `83.3%`], mean `+0.0137`, median `+0.0148`, `82.7%` flip precision). `relabel_0.90` is too conservative under heavy noise (`0.1%` relabelled, `16.7%` win rate).
   - **Severe (`60%`) subgroup-localized label corruption (`subgroup_drop` `label_flip`, `n=45` materialized):** When >50% of a minority subgroup's TRAIN labels are flipped, OOF k-fold probabilities inside that subgroup are themselves inverted, limiting OOF noise cleaning (`resample_subgroup_drop` `18/45 = 40.0%`, target `-0.0090`; `drop_suspect_labels` `40.0%`, `-0.0065`; `downweight_noise` `37.8%`, `-0.0067`; `relabel_high_conf` `6.7%`, `-0.0018`, with overall/other deltas near zero). Chooser/Verifier should rely on VALIDATION gating and keep baseline when candidate cleaning degrades validation.
 
+- **C3b — Which Noise Repair Works for Which Cause (with `repair_max_drop_fraction=0.30`, asymmetric noise & subgroup flip rates `0.20`/`0.35`/`0.60`, `n >= 30` each across 5 models & 3 datasets):**
+  - **Clean data (`n=30`) & low global noise (`5%`/`10%`, `n=30` each):** "Do nothing was best" (`< +0.01` `verifier_min_gain_margin`) in `22/30` (`73.3%`) clean, `16/30` (`53.3%`) at `5%`, and `15/30` (`50.0%`) at `10%`. Baseline classifiers absorb low uniform noise; dropping or downweighting hurts mean VALIDATION accuracy slightly.
+  - **High global uniform noise (`20%`, `30%` with `0.30` cap, `n=30` each):**
+    - `20%` noise: `drop_0.5x` removes `10.3%` (`80.5%` flip precision, `46.7%` win rate), `drop_1.0x` removes `20.7%` (`65.9%` precision, `40.0%` win rate), `relabel_0.90` gains `+0.0051` [`+0.0002`, `+0.0108`]; `do_nothing_best = 15/30 (50.0%)`.
+    - `30%` noise: repairs shine (`do_nothing_best = 3/30 = 10.0%`). `downweight_0.20` wins `24/30 (80.0%)` mean `+0.0223` [`+0.0121`, `+0.0338`]; `drop_1.0x` removes `29.8%` (tracking `30%`), wins `21/30 (70.0%)` mean `+0.0188` [`+0.0085`, `+0.0300`]; `drop_0.5x` removes `16.5%` (`77.4%` precision, `70.0%` win rate, `+0.0141`).
+  - **Class-dependent asymmetric noise (`noisy_labels_asymmetric`, `p=0.10, 0.20, 0.30`, `n=30` each):** `noise_detector` still reliably flags (`24/30 = 80.0%` at `p=0.10`, `30/30 = 100.0%` at `p=0.20`/`0.30`, MAE `0.0454–0.0456` vs true overall rate). At `p=0.10` (`4.0%` overall noise), `do_nothing_best = 17/30 (56.7%)`. At `p=0.20` (`8.9%` overall), `downweight_0.20` wins `22/30 (73.3%)` mean `+0.0155` and `do_nothing_best = 8/30 (26.7%)`. At `p=0.30` (`13.0%` overall), `drop_1.0x` removes `13.9%` (`80.0%` win rate, mean `+0.0320` [`+0.0197`, `+0.0448`]), `downweight_0.20` wins `26/30 (86.7%)` mean `+0.0277`, and `do_nothing_best = 2/30 (6.7%)`.
+  - **Subgroup label flip (`0.20`, `0.35`, `0.60`, gap `> 0.05`):**
+    - `0.20` (`47/90` materialized): `subgroup_reweight_ref` boosts target (`76.6%`, `+0.0542`) but harms other groups (`-0.0774`) and overall (`-0.0291`); `resample_subgroup` gains target (`57.4%`, `+0.0147`) with mild other-group cost (`-0.0191`). `do_nothing_best` overall: `21/47 (44.7%)`, target: `3/47 (6.4%)`.
+    - `0.35` (`33/45` materialized): **`resample_subgroup` is best overall** (`60.6%` target win rate, target `+0.0182`, other `+0.0030`, overall `+0.0096`), outperforming `drop_suspect_labels` (`+0.0141` target, `+0.0075` overall), `downweight_noise` (`+0.0131` target, `+0.0049` overall), and `subgroup_reweight_ref` (`-0.0400` other-group harm). `do_nothing_best` overall: `11/33 (33.3%)`, target: `8/33 (24.2%)`.
+    - `0.60` (`45/45` materialized, *above 0.5: labels in the group are majority-wrong, not recoverable from the data*): no repair reliably recovers (`drop` `44.4%` `+0.0035`, `downweight` `44.4%` `+0.0025`, `resample` `46.7%` `-0.0044`, `relabel` `6.7%` `-0.0078`, `subgroup_reweight` `26.7%` `-0.0172` and overall `-0.0147`). `do_nothing_best` overall: `20/45 (44.4%)`, target: `16/45 (35.6%)`.
+
 ---
 
 ## Task log (newest first)
+
+- **2026-12-04 — C3b (0.30 drop cap, subgroup flip rates 0.20/0.35/0.60, `noisy_labels_asymmetric`):** Restored `repair_max_drop_fraction=0.30` in `settings_loader.py`, `.env.example`, and `DropSuspectLabelsRepair`; documented the `>0.5` label-flip unrecoverability threshold in `injectors/subgroup_drop.py`; added `inject_noisy_labels_asymmetric` (`mode="noisy_labels_asymmetric"`) in `src/modelmedic/injectors/noisy_labels.py` with vault/hash/determinism tests in `tests/test_injectors.py`; and ran 30+/47+ scenario C3b benchmarks across 5 model families & 3 datasets in `tests/test_noise_repairs.py`.
 
 - **2026-12-04 — C3 (`repairs/noise_repairs.py`):** Extracted shared uncapped `compute_oof_noise_ranking` helper in `detectors/noise_detector.py` (never using `Finding.suspect_row_ids` capped suspects), updated `repair_max_drop_fraction` default to `0.10` in `settings_loader.py` & `.env.example`, moved `supports_sample_weight` to `repairs/base.py`, and implemented/registered `DropSuspectLabelsRepair`, `RelabelHighConfRepair`, `DownweightNoiseRepair`, and `ResampleSubgroupRepair` in `src/modelmedic/repairs/noise_repairs.py`. Added comprehensive unit, weight-routing (sklearn/XGB/LGBM/CatBoost), determinism, cap/threshold, black-box/vault isolation, and 30+/45-scenario empirical tests in `tests/test_noise_repairs.py`.
 

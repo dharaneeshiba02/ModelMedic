@@ -1,7 +1,10 @@
 """Controlled failure injectors for ModelMedic benchmark evaluation."""
 
 from modelmedic.injectors.data_shift import inject_data_shift
-from modelmedic.injectors.noisy_labels import inject_noisy_labels
+from modelmedic.injectors.noisy_labels import (
+    inject_noisy_labels,
+    inject_noisy_labels_asymmetric,
+)
 from modelmedic.injectors.subgroup_drop import (
     inject_subgroup_drop,
     inject_subgroup_underrepresented,
@@ -10,6 +13,7 @@ from modelmedic.injectors.subgroup_drop import (
 __all__ = [
     "inject_data_shift",
     "inject_noisy_labels",
+    "inject_noisy_labels_asymmetric",
     "inject_subgroup_drop",
     "inject_subgroup_underrepresented",
 ]

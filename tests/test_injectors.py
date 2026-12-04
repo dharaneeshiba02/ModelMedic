@@ -17,7 +17,10 @@ from modelmedic.data.splits import (
     load_split_manifest,
 )
 from modelmedic.injectors.data_shift import inject_data_shift
-from modelmedic.injectors.noisy_labels import inject_noisy_labels
+from modelmedic.injectors.noisy_labels import (
+    inject_noisy_labels,
+    inject_noisy_labels_asymmetric,
+)
 from modelmedic.injectors.subgroup_drop import (
     inject_subgroup_drop,
     inject_subgroup_underrepresented,
@@ -171,6 +174,7 @@ def test_injectors_do_not_modify_original_manifest_or_parquet(tmp_path: Path) ->
     inject_subgroup_drop(manifest, settings, severity=0.3, seed=1, out_dir=tmp_path / "o1")
     inject_subgroup_underrepresented(manifest, settings, severity=0.6, seed=4, out_dir=tmp_path / "o1b")
     inject_noisy_labels(manifest, settings, severity=0.2, seed=2, out_dir=tmp_path / "o2")
+    inject_noisy_labels_asymmetric(manifest, settings, severity=0.2, seed=5, out_dir=tmp_path / "o2b")
     inject_data_shift(manifest, settings, severity=0.4, seed=3, out_dir=tmp_path / "o3", scenario_id="o3")
 
     # Original manifest hash & all 4 index files still verify cleanly
@@ -301,6 +305,65 @@ def test_subgroup_underrepresented_train_only_labels_intact_and_vault_independen
     manifest2 = create_four_way_split(mod_pq, settings, tmp_path / "mod" / "splits", seed=42)
     r3 = inject_subgroup_underrepresented(
         manifest2, settings, severity=0.75, seed=15, out_dir=tmp_path / "u3"
+    )
+    assert r1.ground_truth.details == r3.ground_truth.details
+    assert VaultAccess().audit_log == []
+
+
+def test_noisy_labels_asymmetric_train_only_class_pair_and_vault_independent(
+    tmp_path: Path,
+) -> None:
+    manifest, settings = _make_split_dataset(tmp_path / "base", n_rows=500)
+
+    r1 = inject_noisy_labels(
+        manifest,
+        settings,
+        severity=0.25,
+        seed=21,
+        out_dir=tmp_path / "a1",
+        mode="noisy_labels_asymmetric",
+    )
+    r2 = inject_noisy_labels_asymmetric(
+        manifest, settings, severity=0.25, seed=21, out_dir=tmp_path / "a2"
+    )
+    assert r1.ground_truth.failure_type == FailureType.NOISY_LABELS
+    assert r1.ground_truth.affected_splits == [SplitName.TRAIN]
+    assert r1.ground_truth.details == r2.ground_truth.details
+    assert r1.ground_truth.details["mode"] == "noisy_labels_asymmetric"
+    assert r1.ground_truth.details["p"] == 0.25
+    src_cls, tgt_cls = r1.ground_truth.details["class_pair"]
+    assert src_cls != tgt_cls
+    assert set(r1.split_parquet_overrides.keys()) == {SplitName.TRAIN}
+
+    orig_train = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect()
+    corr_train = pl.read_parquet(r1.split_parquet_overrides[SplitName.TRAIN]).sort(ROW_ID_COL)
+    changed_mask = orig_train["target"] != corr_train["target"]
+    changed_ids = corr_train.filter(changed_mask)[ROW_ID_COL].to_list()
+    assert changed_ids == sorted(r1.ground_truth.details["affected_row_ids"])
+    assert orig_train.filter(changed_mask)["target"].unique().to_list() == [src_cls]
+    assert corr_train.filter(changed_mask)["target"].unique().to_list() == [tgt_cls]
+
+    # Manifest content hash remains intact
+    assert (
+        load_split_manifest(tmp_path / "base" / "splits" / "manifest.json").content_hash
+        == manifest.content_hash
+    )
+
+    # VAULT independence: perturbing VAULT rows changes nothing in class_pair or affected_row_ids
+    vault_ids = set(pl.read_parquet(manifest.vault_idx_path)[ROW_ID_COL].to_list())
+    df_base = pl.read_parquet(manifest.parquet_path)
+    df_mod = df_base.with_columns(
+        pl.when(pl.col(ROW_ID_COL).is_in(list(vault_ids)))
+        .then(pl.col("x0") * 50.0)
+        .otherwise(pl.col("x0"))
+        .alias("x0")
+    )
+    mod_pq = tmp_path / "mod" / "mod.parquet"
+    mod_pq.parent.mkdir(parents=True, exist_ok=True)
+    df_mod.write_parquet(mod_pq)
+    manifest2 = create_four_way_split(mod_pq, settings, tmp_path / "mod" / "splits", seed=42)
+    r3 = inject_noisy_labels_asymmetric(
+        manifest2, settings, severity=0.25, seed=21, out_dir=tmp_path / "a3"
     )
     assert r1.ground_truth.details == r3.ground_truth.details
     assert VaultAccess().audit_log == []

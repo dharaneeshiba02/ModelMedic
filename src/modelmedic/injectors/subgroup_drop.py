@@ -126,6 +126,11 @@ def inject_subgroup_drop(
 ) -> InjectionResult:
     """Inject a subgroup failure into TRAIN only (`label_flip` or `subgroup_underrepresented`).
 
+    Note on `label_flip` rates above 0.5:
+        Flipping more than 50% of labels inside a subgroup makes the labels in that group
+        majority-wrong (`above 0.5: labels in the group are majority-wrong, not recoverable
+        from the data`).
+
     VALIDATION, VAULT, and TEST remain completely untouched.
     """
     if mode == "subgroup_underrepresented":

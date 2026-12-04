@@ -108,7 +108,7 @@ class AppSettings(BaseSettings):
     detector_scoring_time_budget_sec: float = Field(default=300.0, gt=0.0)
     detector_scoring_full_grid: bool = Field(default=False)
 
-    repair_max_drop_fraction: float = Field(default=0.10, gt=0.0, le=0.9)
+    repair_max_drop_fraction: float = Field(default=0.30, gt=0.0, le=0.9)
     repair_relabel_conf_threshold: float = Field(default=0.90, gt=0.5, lt=1.0)
     repair_sample_rows: int = Field(default=50_000, ge=100)
 
