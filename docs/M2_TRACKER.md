@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 10:50 IST
-Current status: Completed Group C1 + C2 (BaseRepair, RepairRegistry, SubgroupReweightRepair, GroupBalanceRepair). Ready for review before C3.
+Last updated: 2026-12-04 11:05 IST
+Current status: Completed C2b fair evaluation (`subgroup_underrepresented` vs `label_flip` across 5 models & 3 datasets). Ready for review before C3.
 Branch: Shiba-m2
-Last commit: 217610a Fix Alembic URL percent escaping and DB error redaction
+Last commit: 31df235 Add Group C1 repair registry/base and C2 subgroup repairs
 
 ---
 
@@ -49,7 +49,21 @@ Last commit: 217610a Fix Alembic URL percent escaping and DB error redaction
 
 ---
 
+## Known Findings (Feeds Smart Chooser & Pipeline)
+
+- **C2b — Subgroup Repairs by Root Cause (measured without modifying repair logic):**
+  - **Underrepresented subgroup (`subgroup_underrepresented`, `n=56/60` materialized scenarios with realized VALIDATION gap `> 0.05` across `logreg`, `random_forest`, `hist_gbm`, `xgboost`, `lightgbm` and 3 datasets):** Subgroup repairs work strongly on clean underrepresented groups.
+    - `subgroup_reweight` (`multiplier=2.0`): improved `49/56` (`87.5%` [`78.6%`, `94.6%`]), mean target `+0.1200` [`+0.0898`, `+0.1534`], median `+0.1067` [`+0.0685`, `+0.1346`], mean overall `-0.0037` [`-0.0230`, `+0.0154`], mean other-groups `-0.1173` [`-0.1525`, `-0.0856`]. Highest target recovery, but aggressive upweighting harms majority groups.
+    - `group_balance(oversample)`: improved `44/56` (`78.6%` [`67.9%`, `89.3%`]), mean target `+0.0957` [`+0.0648`, `+0.1270`], median `+0.0838` [`+0.0565`, `+0.1208`], mean overall `+0.0126` [`-0.0047`, `+0.0289`], mean other-groups `-0.0602` [`-0.0860`, `-0.0393`]. Best overall accuracy trade-off (`+0.0126` overall, lowest non-target harm).
+    - `group_balance(undersample)`: improved `45/56` (`80.4%` [`69.6%`, `89.3%`]), mean target `+0.0763` [`+0.0493`, `+0.1056`], median `+0.0707` [`+0.0484`, `+0.0864`], mean overall `-0.0747` [`-0.0957`, `-0.0538`], mean other-groups `-0.2051` [`-0.2314`, `-0.1802`]. Unacceptably degrades other groups by discarding training rows.
+  - **Label-corrupted subgroup (`subgroup_drop` / `label_flip`, `n=60/60` materialized scenarios with gap `> 0.05`):** Subgroup reweighting and balancing do **not** fix label corruption (`95%` bootstrap CIs on target accuracy gain all cross `0`): `subgroup_reweight` (`32/60 = 53.3%`, mean `+0.0063`, median `+0.0081`, overall `-0.0096`, other `-0.0209`); `group_balance(oversample)` (`16/60 = 26.7%`, mean `+0.0021`, median `+0.0000`, overall `-0.0026`, other `-0.0054`); `group_balance(undersample)` (`13/60 = 21.7%`, mean `+0.0028`, median `+0.0000`, overall `-0.0039`, other `-0.0077`).
+  - **Chooser implication:** Route clean underrepresentation (`noise_detector` low/unconcentrated) to `group_balance(oversample)` / `subgroup_reweight`; route label-corrupted subgroups (`noise_detector` high suspect concentration inside the dropped group, per B5b) to **C3 label-cleaning repairs**, not reweighting or oversampling.
+
+---
+
 ## Task log (newest first)
+
+- **2026-12-04 — C2b (`subgroup_underrepresented` injector & fair subgroup repair benchmark):** Added `inject_subgroup_underrepresented` and `mode="subgroup_underrepresented"` on `inject_subgroup_drop` in `src/modelmedic/injectors/subgroup_drop.py` (removes seeded fraction of target group from TRAIN only, leaving labels untouched and VAL/VAULT/TEST clean, vault-independent parameter choice), plus unit/hash/vault tests in `tests/test_injectors.py`. Re-measured `subgroup_reweight`, `group_balance(oversample)`, and `group_balance(undersample)` across 5 model families and 3 datasets without modifying repair logic (`56` materialized `subgroup_underrepresented` scenarios vs `60` materialized `label_flip` scenarios); recorded repair-cause guidance above.
 
 - **2026-12-04 — C1 + C2 (`repairs/base.py`, `repairs/registry.py`, `repairs/subgroup_repairs.py`):** Implemented `BaseRepair` ABC with typed parameter defaults/ranges, deterministic seed + `n_jobs` + `memory_limit_mb`/`sampler` support, safe `RepairStatus.FAILED` handling (capability, invalid params, timeouts, OOM), and `RepairRegistry.for_failure_and_model()` hiding refittable repairs from `BLACK_BOX` adapters. Implemented `SubgroupReweightRepair` (inverse group frequency weights scaled by multiplier, routing `sample_weight` through sklearn Pipelines, XGBoost, LightGBM, CatBoost) and `GroupBalanceRepair` (oversample/undersample writing a new row-IDs Parquet without modifying original adapter/data files or manifest hash). Evaluated across 8 materialized subgroup-drop scenarios (gap > `0.05`: reweight improved `3/8 = 37.5%`, mean target `-0.0056`; oversample `2/8 = 25.0%`, `-0.0026`; undersample `1/8 = 12.5%`, `-0.0038`) and 4 clean scenarios (honest measured target deltas `0.0000` to `+0.0294`, mean `+0.0074`). Static vault guard and runtime isolation verified in `tests/test_repairs.py`.
 

@@ -15,6 +15,7 @@ import pytest
 import xgboost as xgb
 from catboost import CatBoostClassifier
 from sklearn.compose import ColumnTransformer
+from sklearn.datasets import load_digits
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
@@ -34,7 +35,10 @@ from modelmedic.data.splits import (
     to_public_manifest,
 )
 from modelmedic.detectors.subgroup_detector import inspect_subgroups
-from modelmedic.injectors.subgroup_drop import inject_subgroup_drop
+from modelmedic.injectors.subgroup_drop import (
+    inject_subgroup_drop,
+    inject_subgroup_underrepresented,
+)
 from modelmedic.repairs import (
     DEFAULT_REGISTRY,
     BaseRepair,
@@ -631,3 +635,255 @@ def test_c2_injected_subgroup_drops_and_clean_data_measurements(tmp_path: Path) 
             f"min_delta_target={grp['delta_target'].min():+.4f}, max_delta_target={grp['delta_target'].max():+.4f}"
         )
     print("\n".join(report_lines))
+
+
+# ---------------------------------------------------------------------------
+# C2b Fair subgroup repair evaluation: underrepresented vs label-flip (>=30 each)
+# ---------------------------------------------------------------------------
+
+
+def _build_c2b_dataset(dataset_name: str, seed: int, root_dir: Path) -> tuple[SplitManifest, DatasetSettings]:
+    ds_dir = root_dir / f"{dataset_name}_s{seed}"
+    ds_dir.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+
+    if dataset_name == "synth_binary_subpop":
+        n_rows = 1400
+        x0 = rng.normal(size=n_rows)
+        x1 = rng.normal(size=n_rows)
+        x2 = rng.normal(size=n_rows)
+        group = rng.choice(["A", "B"], size=n_rows, p=[0.65, 0.35])
+        logit = np.where(group == "A", x0 + 0.8 * x1 + 0.2 * x2, -1.2 * x0 + 0.9 * x1 + 0.2 * x2)
+        y = (logit > 0.0).astype(int)
+        df = pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y})
+    elif dataset_name == "synth_multiclass_subpop":
+        n_rows = 1500
+        x0 = rng.normal(size=n_rows)
+        x1 = rng.normal(size=n_rows)
+        x2 = rng.normal(size=n_rows)
+        group = rng.choice(["A", "B"], size=n_rows, p=[0.65, 0.35])
+        score = np.where(group == "A", x0 + 0.8 * x1 + 0.2 * x2, -1.2 * x0 + 0.8 * x1 + 0.2 * x2)
+        y = np.where(score < -0.45, 0, np.where(score < 0.45, 1, 2))
+        df = pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y})
+    elif dataset_name == "sklearn_digits_parity":
+        bunch: Any = load_digits()
+        # 2x2 average pooling reduces 8x8 digits to 16 leak-free structural features
+        pooled = bunch.images.reshape(len(bunch.target), 4, 2, 4, 2).mean(axis=(2, 4)).reshape(-1, 16)
+        # Re-order slightly by seed only via stratified split below; keep original features deterministic
+        cols: dict[str, Any] = {f"p{i}": pooled[:, i].astype(np.float64) for i in range(16)}
+        cols["group"] = np.where(bunch.target % 2 == 0, "A", "B").tolist()
+        cols["target"] = (bunch.target >= 5).astype(int).tolist()
+        df = pl.DataFrame(cols)
+    else:
+        raise ValueError(f"Unknown dataset: {dataset_name}")
+
+    raw_pq = ds_dir / "raw.parquet"
+    df.write_parquet(raw_pq)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["group"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, ds_dir / "ingested", settings=settings)
+    manifest = create_four_way_split(
+        pq_path, settings, ds_dir / "splits", seed=seed, dataset_id=f"{dataset_name}_s{seed}"
+    )
+    return manifest, settings
+
+
+def _fit_c2b_model(
+    train_df: pd.DataFrame, settings: DatasetSettings, model_family: str, seed: int
+) -> SklearnAdapter:
+    if model_family == "logreg":
+        est: Any = LogisticRegression(max_iter=500, random_state=seed)
+    elif model_family == "random_forest":
+        est = RandomForestClassifier(n_estimators=40, max_depth=8, random_state=seed, n_jobs=1)
+    elif model_family == "hist_gbm":
+        est = HistGradientBoostingClassifier(max_depth=4, max_iter=40, random_state=seed)
+    elif model_family == "xgboost":
+        est = xgb.XGBClassifier(
+            n_estimators=40,
+            max_depth=4,
+            learning_rate=0.1,
+            n_jobs=1,
+            random_state=seed,
+            eval_metric="logloss",
+        )
+    elif model_family == "lightgbm":
+        est = lgb.LGBMClassifier(
+            n_estimators=40,
+            max_depth=4,
+            learning_rate=0.1,
+            n_jobs=1,
+            random_state=seed,
+            verbose=-1,
+        )
+    else:
+        raise ValueError(f"Unknown model family: {model_family}")
+    return _fit_sklearn_pipeline(train_df, settings, estimator=est)
+
+
+def _boot_ci_mean(vals: np.ndarray, n_boot: int = 1000, seed: int = 42) -> tuple[float, float]:
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(vals), size=(n_boot, len(vals)))
+    means = vals[idx].mean(axis=1)
+    lo, hi = np.quantile(means, [0.025, 0.975])
+    return float(lo), float(hi)
+
+
+def _boot_ci_median(vals: np.ndarray, n_boot: int = 1000, seed: int = 42) -> tuple[float, float]:
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(vals), size=(n_boot, len(vals)))
+    meds = np.median(vals[idx], axis=1)
+    lo, hi = np.quantile(meds, [0.025, 0.975])
+    return float(lo), float(hi)
+
+
+def test_c2b_fair_evaluation_underrepresented_vs_label_flip(tmp_path: Path) -> None:
+    rw = SubgroupReweightRepair()
+    gb = GroupBalanceRepair()
+    gap_threshold = 0.05
+
+    datasets = ("synth_binary_subpop", "synth_multiclass_subpop", "sklearn_digits_parity")
+    model_families = ("logreg", "random_forest", "hist_gbm", "xgboost", "lightgbm")
+    seeds = (301, 302, 303, 304)
+
+    strategies = (
+        ("subgroup_reweight", rw, {"multiplier": 2.0}),
+        ("group_balance_oversample", gb, {"mode": "oversample"}),
+        ("group_balance_undersample", gb, {"mode": "undersample"}),
+    )
+
+    records: list[dict[str, Any]] = []
+    materialized_counts = {"subgroup_underrepresented": 0, "label_flip": 0}
+    total_counts = {"subgroup_underrepresented": 0, "label_flip": 0}
+
+    # Build split caches once per (dataset, seed) so all 5 model families reuse identical splits/injections
+    for ds_name in datasets:
+        for seed in seeds:
+            manifest, settings = _build_c2b_dataset(ds_name, seed, tmp_path / "datasets")
+
+            inj_under = inject_subgroup_underrepresented(
+                manifest,
+                settings,
+                severity=0.90,
+                seed=seed,
+                out_dir=tmp_path / "inj" / f"under_{ds_name}_{seed}",
+                min_remaining=5,
+            )
+            inj_flip = inject_subgroup_drop(
+                manifest,
+                settings,
+                severity=0.60,
+                seed=seed,
+                out_dir=tmp_path / "inj" / f"flip_{ds_name}_{seed}",
+                mode="label_flip",
+            )
+
+            for cause_label, inj_res in (
+                ("subgroup_underrepresented", inj_under),
+                ("label_flip", inj_flip),
+            ):
+                tr_df, va_df = _load_train_val_pandas(manifest, inj_res.split_parquet_overrides)
+                target_grp_val = inj_res.ground_truth.details["affected_subgroup"]
+                sens_col = inj_res.ground_truth.details["sensitive_column"]
+                target_key = f"{sens_col}={target_grp_val}"
+                grp_mask_va = (va_df[sens_col] == target_grp_val).to_numpy()
+                y_va = va_df[settings.target_column].to_numpy()
+
+                for mf in model_families:
+                    total_counts[cause_label] += 1
+                    adapter = _fit_c2b_model(tr_df, settings, mf, seed)
+                    feat_cols = adapter.feature_names or []
+                    proba = adapter.predict_proba(va_df[feat_cols])
+                    preds = adapter.classes_[np.argmax(proba, axis=1)]
+                    overall_acc = float(np.mean(y_va == preds))
+                    grp_acc = float(np.mean(y_va[grp_mask_va] == preds[grp_mask_va]))
+                    realized_gap = overall_acc - grp_acc
+                    if realized_gap <= gap_threshold:
+                        continue
+
+                    materialized_counts[cause_label] += 1
+                    for strat_label, repair_obj, params in strategies:
+                        res = repair_obj.apply(
+                            adapter,
+                            manifest,
+                            settings,
+                            target_group=target_key,
+                            parameters=params,
+                            split_parquet_overrides=inj_res.split_parquet_overrides,
+                            work_dir=tmp_path / "rep_work" / f"{cause_label}_{ds_name}_{mf}_{seed}",
+                            seed=seed,
+                            n_jobs=1,
+                        )
+                        assert res.status == RepairStatus.OK, res.reason
+                        records.append(
+                            {
+                                "cause": cause_label,
+                                "dataset": ds_name,
+                                "model_family": mf,
+                                "seed": seed,
+                                "strategy": strat_label,
+                                "realized_gap": realized_gap,
+                                "delta_target": res.target_val_metrics["delta_accuracy"],
+                                "delta_overall": res.overall_val_metrics["delta_accuracy"],
+                                "delta_other": res.overall_val_metrics["delta_other_groups_accuracy"],
+                            }
+                        )
+
+    assert materialized_counts["subgroup_underrepresented"] >= 30, materialized_counts
+    assert materialized_counts["label_flip"] >= 30, materialized_counts
+
+    df = pd.DataFrame(records)
+    lines = ["\n=== C2b Subgroup Repair Benchmark Report (realized gap > 0.05) ==="]
+    summary_stats: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for cause_label in ("subgroup_underrepresented", "label_flip"):
+        sub_cause = df[df["cause"] == cause_label]
+        lines.append(
+            f"\nCause ({'a' if cause_label == 'subgroup_underrepresented' else 'b'}): "
+            f"{cause_label} — materialized {materialized_counts[cause_label]}/{total_counts[cause_label]} scenarios "
+            f"across {len(datasets)} datasets & {len(model_families)} model families"
+        )
+        for strat_label, _, _ in strategies:
+            grp = sub_cause[sub_cause["strategy"] == strat_label]
+            dt = grp["delta_target"].to_numpy(dtype=np.float64)
+            do = grp["delta_overall"].to_numpy(dtype=np.float64)
+            doth = grp["delta_other"].to_numpy(dtype=np.float64)
+            imp = (dt > 0.0).astype(np.float64)
+
+            imp_rate = float(np.mean(imp))
+            imp_ci = _boot_ci_mean(imp, seed=42)
+            mean_dt = float(np.mean(dt))
+            mean_dt_ci = _boot_ci_mean(dt, seed=43)
+            med_dt = float(np.median(dt))
+            med_dt_ci = _boot_ci_median(dt, seed=44)
+            mean_do = float(np.mean(do))
+            mean_do_ci = _boot_ci_mean(do, seed=45)
+            mean_doth = float(np.mean(doth))
+            mean_doth_ci = _boot_ci_mean(doth, seed=46)
+
+            summary_stats[(cause_label, strat_label)] = {
+                "n": len(grp),
+                "improve_rate": imp_rate,
+                "mean_dt": mean_dt,
+                "med_dt": med_dt,
+                "mean_do": mean_do,
+                "mean_doth": mean_doth,
+            }
+            lines.append(
+                f"  {strat_label} (n={len(grp)}): "
+                f"improved={int(imp.sum())}/{len(grp)} ({imp_rate:.1%} [{imp_ci[0]:.1%}, {imp_ci[1]:.1%}]) | "
+                f"mean_delta_target={mean_dt:+.4f} [{mean_dt_ci[0]:+.4f}, {mean_dt_ci[1]:+.4f}] | "
+                f"median_delta_target={med_dt:+.4f} [{med_dt_ci[0]:+.4f}, {med_dt_ci[1]:+.4f}] | "
+                f"mean_delta_overall={mean_do:+.4f} [{mean_do_ci[0]:+.4f}, {mean_do_ci[1]:+.4f}] | "
+                f"mean_delta_other={mean_doth:+.4f} [{mean_doth_ci[0]:+.4f}, {mean_doth_ci[1]:+.4f}]"
+            )
+
+    print("\n".join(lines))
+
+    # Sanity verification of the scientific separation without distorting numbers
+    assert (
+        summary_stats[("subgroup_underrepresented", "subgroup_reweight")]["improve_rate"]
+        > summary_stats[("label_flip", "subgroup_reweight")]["improve_rate"]
+    )

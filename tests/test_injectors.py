@@ -18,7 +18,10 @@ from modelmedic.data.splits import (
 )
 from modelmedic.injectors.data_shift import inject_data_shift
 from modelmedic.injectors.noisy_labels import inject_noisy_labels
-from modelmedic.injectors.subgroup_drop import inject_subgroup_drop
+from modelmedic.injectors.subgroup_drop import (
+    inject_subgroup_drop,
+    inject_subgroup_underrepresented,
+)
 from modelmedic.types import DatasetSettings, FailureType, SplitName, TaskType
 
 
@@ -166,6 +169,7 @@ def test_data_shift_train_clean_same_spec_across_val_vault_test(tmp_path: Path) 
 def test_injectors_do_not_modify_original_manifest_or_parquet(tmp_path: Path) -> None:
     manifest, settings = _make_split_dataset(tmp_path)
     inject_subgroup_drop(manifest, settings, severity=0.3, seed=1, out_dir=tmp_path / "o1")
+    inject_subgroup_underrepresented(manifest, settings, severity=0.6, seed=4, out_dir=tmp_path / "o1b")
     inject_noisy_labels(manifest, settings, severity=0.2, seed=2, out_dir=tmp_path / "o2")
     inject_data_shift(manifest, settings, severity=0.4, seed=3, out_dir=tmp_path / "o3", scenario_id="o3")
 
@@ -227,3 +231,76 @@ def test_data_shift_rerunnable_while_verifier_stays_single_use(tmp_path: Path) -
     load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="verify_once").collect()
     with pytest.raises(VaultAlreadyUsedError):
         load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="verify_once").collect()
+
+
+def test_subgroup_underrepresented_train_only_labels_intact_and_vault_independent(
+    tmp_path: Path,
+) -> None:
+    manifest, settings = _make_split_dataset(tmp_path / "base", n_rows=500)
+
+    r1 = inject_subgroup_drop(
+        manifest,
+        settings,
+        severity=0.75,
+        seed=15,
+        out_dir=tmp_path / "u1",
+        mode="subgroup_underrepresented",
+    )
+    r2 = inject_subgroup_underrepresented(
+        manifest, settings, severity=0.75, seed=15, out_dir=tmp_path / "u2"
+    )
+    assert r1.ground_truth.failure_type == FailureType.SUBGROUP_DROP
+    assert r1.ground_truth.affected_splits == [SplitName.TRAIN]
+    assert r1.ground_truth.details == r2.ground_truth.details
+    assert r1.ground_truth.details["mode"] == "subgroup_underrepresented"
+    assert r1.ground_truth.details["labels_modified"] is False
+    assert 0.0 < r1.ground_truth.details["fraction_removed"] <= 1.0
+
+    # Only TRAIN has an override; VAL, VAULT, TEST remain clean
+    assert set(r1.split_parquet_overrides.keys()) == {SplitName.TRAIN}
+
+    orig_train = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect()
+    kept_train = pl.read_parquet(r1.split_parquet_overrides[SplitName.TRAIN]).sort(ROW_ID_COL)
+    removed_ids = set(r1.ground_truth.details["removed_row_ids"])
+    assert len(removed_ids) == r1.ground_truth.details["n_removed"]
+
+    orig_ids = set(orig_train[ROW_ID_COL].to_list())
+    kept_ids = set(kept_train[ROW_ID_COL].to_list())
+    assert orig_ids - kept_ids == removed_ids
+
+    # Every kept row has identical labels and features to original TRAIN
+    expected_kept = orig_train.filter(~pl.col(ROW_ID_COL).is_in(list(removed_ids))).sort(ROW_ID_COL)
+    assert kept_train["target"].to_list() == expected_kept["target"].to_list()
+    assert kept_train["group"].to_list() == expected_kept["group"].to_list()
+
+    # Removed rows belong strictly to the chosen affected_subgroup
+    removed_rows = orig_train.filter(pl.col(ROW_ID_COL).is_in(list(removed_ids)))
+    assert removed_rows["group"].unique().to_list() == [
+        r1.ground_truth.details["affected_subgroup"]
+    ]
+
+    # Manifest content hash still verifies cleanly
+    assert load_split_manifest(tmp_path / "base" / "splits" / "manifest.json").content_hash == manifest.content_hash
+
+    # Modifying VAULT rows has zero effect on chosen group or removed row IDs (no vault read)
+    vault_ids = set(pl.read_parquet(manifest.vault_idx_path)[ROW_ID_COL].to_list())
+    df_base = pl.read_parquet(manifest.parquet_path)
+    df_mod = df_base.with_columns(
+        pl.when(pl.col(ROW_ID_COL).is_in(list(vault_ids)))
+        .then(pl.col("x0") * 100.0)
+        .otherwise(pl.col("x0"))
+        .alias("x0"),
+        pl.when(pl.col(ROW_ID_COL).is_in(list(vault_ids)))
+        .then(pl.lit("VAULT_ONLY"))
+        .otherwise(pl.col("group"))
+        .alias("group"),
+    )
+    mod_pq = tmp_path / "mod" / "mod.parquet"
+    mod_pq.parent.mkdir(parents=True, exist_ok=True)
+    df_mod.write_parquet(mod_pq)
+    manifest2 = create_four_way_split(mod_pq, settings, tmp_path / "mod" / "splits", seed=42)
+    r3 = inject_subgroup_underrepresented(
+        manifest2, settings, severity=0.75, seed=15, out_dir=tmp_path / "u3"
+    )
+    assert r1.ground_truth.details == r3.ground_truth.details
+    assert VaultAccess().audit_log == []
