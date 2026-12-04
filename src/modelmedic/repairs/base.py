@@ -9,6 +9,7 @@ Why isolation rules apply here:
 
 from __future__ import annotations
 
+import inspect
 import os
 import time
 from abc import ABC, abstractmethod
@@ -448,6 +449,29 @@ def _apply_estimator_runtime_params(
             updates[f"{prefix}n_jobs"] = n_jobs
         if updates:
             container.set_params(**updates)
+
+
+def supports_sample_weight(adapter: ModelAdapter) -> tuple[bool, str]:
+    """Verify whether the underlying model accepts `sample_weight` in `.fit()`."""
+    raw_model = getattr(adapter, "_model", None)
+    if raw_model is None:
+        return True, ""
+
+    target_est = raw_model.steps[-1][1] if isinstance(raw_model, Pipeline) else raw_model
+    try:
+        sig_params = inspect.signature(target_est.fit).parameters
+    except (TypeError, ValueError):
+        return True, ""
+
+    accepts = "sample_weight" in sig_params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
+    )
+    if not accepts:
+        return (
+            False,
+            f"Final estimator '{type(target_est).__name__}' does not accept `sample_weight` in fit().",
+        )
+    return True, ""
 
 
 def compute_classification_metrics(

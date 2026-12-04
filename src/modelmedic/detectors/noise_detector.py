@@ -8,6 +8,7 @@ Why VAULT and TEST isolation rules exist:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -74,6 +75,28 @@ def _map_labels_to_class_indices(y: np.ndarray, classes: np.ndarray) -> np.ndarr
     return indices
 
 
+def _seed_fold_clone(fold_adapter: ModelAdapter, seed: int) -> None:
+    """Seed unfitted fold estimator clones deterministically without mutating original adapter."""
+    raw = getattr(fold_adapter, "_model", None)
+    if raw is None or not hasattr(raw, "set_params"):
+        return
+    if type(raw).__name__ == "CatBoostClassifier":
+        raw.set_params(random_seed=seed)
+        return
+    if hasattr(raw, "get_params"):
+        try:
+            params = raw.get_params(deep=True)
+        except Exception:
+            return
+        updates = {
+            k: seed
+            for k in params
+            if k == "random_state" or k.endswith("__random_state") or k == "random_seed" or k.endswith("__random_seed")
+        }
+        if updates:
+            raw.set_params(**updates)
+
+
 def _compute_oof_probabilities(
     adapter: ModelAdapter,
     X_pd: pd.DataFrame,
@@ -104,13 +127,107 @@ def _compute_oof_probabilities(
 
     splitter = StratifiedKFold(n_splits=effective_k, shuffle=True, random_state=seed)
     oof_proba = np.empty((n_rows, n_classes), dtype=np.float64)
-    for tr_idx, oof_idx in splitter.split(X_pd, y_idx):
-        fold_adapter = adapter.clone_unfitted().fit(X_pd.iloc[tr_idx], y_raw[tr_idx])
+    for fold_idx, (tr_idx, oof_idx) in enumerate(splitter.split(X_pd, y_idx)):
+        clone_adapter = adapter.clone_unfitted()
+        _seed_fold_clone(clone_adapter, seed + fold_idx)
+        fold_adapter = clone_adapter.fit(X_pd.iloc[tr_idx], y_raw[tr_idx])
         for start in range(0, len(oof_idx), chunk_size):
             batch_idx = oof_idx[start : start + chunk_size]
             oof_proba[batch_idx] = fold_adapter.predict_proba(X_pd.iloc[batch_idx])
 
     return oof_proba, effective_k, False, ""
+
+
+@dataclass(frozen=True)
+class OOFNoiseRanking:
+    """Uncapped out-of-fold confident-learning ranking over TRAIN rows."""
+
+    oof_proba: np.ndarray
+    y_idx: np.ndarray
+    pred_idx: np.ndarray
+    pred_labels: np.ndarray
+    p_pred: np.ndarray
+    p_given: np.ndarray
+    margin: np.ndarray
+    thresholds: np.ndarray
+    is_suspect: np.ndarray
+    ranked_positions: np.ndarray
+    k_folds_used: int
+    lower_confidence: bool
+    confidence_note: str
+
+
+def compute_oof_noise_ranking(
+    adapter: ModelAdapter,
+    X_pd: pd.DataFrame,
+    y_raw: np.ndarray,
+    row_ids: np.ndarray,
+    *,
+    k_folds: int = 5,
+    chunk_size: int = 10_000,
+    seed: int = 42,
+    allow_black_box: bool = False,
+) -> OOFNoiseRanking:
+    """Compute OOF probabilities and uncapped confident-learning suspect ranking on TRAIN."""
+    if not allow_black_box and adapter.capability_level != AdapterLevel.REFITTABLE:
+        raise ValueError(
+            f"OOF k-fold suspect ranking requires a REFITTABLE adapter, got {adapter.capability_level.value}."
+        )
+
+    classes = adapter.classes_
+    n_classes = len(classes)
+    y_idx = _map_labels_to_class_indices(y_raw, classes)
+
+    oof_proba, k_used, lower_conf, conf_note = _compute_oof_probabilities(
+        adapter=adapter,
+        X_pd=X_pd,
+        y_raw=y_raw,
+        y_idx=y_idx,
+        k_folds=k_folds,
+        chunk_size=chunk_size,
+        seed=seed,
+    )
+
+    # Confident Learning per-class self-confidence thresholds t_j = E[p(y*=j) | given y=j].
+    thresholds = np.full(n_classes, 1.0 / n_classes, dtype=np.float64)
+    for j in range(n_classes):
+        cls_mask = y_idx == j
+        if np.any(cls_mask):
+            thresholds[j] = float(np.clip(np.mean(oof_proba[cls_mask, j]), 1.0 / n_classes, 0.999))
+
+    n_rows = len(y_idx)
+    pred_idx = np.argmax(oof_proba, axis=1)
+    pred_labels = classes[pred_idx]
+    row_arange = np.arange(n_rows)
+    p_pred = oof_proba[row_arange, pred_idx]
+    p_given = oof_proba[row_arange, y_idx]
+
+    is_suspect = (pred_idx != y_idx) & (p_pred >= thresholds[pred_idx])
+    margin = p_pred - p_given
+
+    suspect_positions = np.flatnonzero(is_suspect)
+    # Rank by disagreement margin descending, then row_id ascending for determinism.
+    if len(suspect_positions) > 0:
+        order = np.lexsort((row_ids[suspect_positions], -margin[suspect_positions]))
+        ranked_positions = suspect_positions[order]
+    else:
+        ranked_positions = np.empty(0, dtype=np.int64)
+
+    return OOFNoiseRanking(
+        oof_proba=oof_proba,
+        y_idx=y_idx,
+        pred_idx=pred_idx,
+        pred_labels=pred_labels,
+        p_pred=p_pred,
+        p_given=p_given,
+        margin=margin,
+        thresholds=thresholds,
+        is_suspect=is_suspect,
+        ranked_positions=ranked_positions,
+        k_folds_used=k_used,
+        lower_confidence=lower_conf,
+        confidence_note=conf_note,
+    )
 
 
 def _bootstrap_noise_rate_ci(
@@ -277,39 +394,26 @@ def inspect_noisy_labels(
     row_ids = train_pd[ROW_ID_COL].astype(int).to_numpy()
 
     classes = adapter.classes_
-    n_classes = len(classes)
-    y_idx = _map_labels_to_class_indices(y_raw, classes)
-
-    oof_proba, k_used, lower_conf, conf_note = _compute_oof_probabilities(
+    ranking = compute_oof_noise_ranking(
         adapter=adapter,
         X_pd=X_pd,
         y_raw=y_raw,
-        y_idx=y_idx,
+        row_ids=row_ids,
         k_folds=resolved_k,
         chunk_size=chunk_size,
         seed=resolved_seed,
+        allow_black_box=True,
     )
-
-    # Confident Learning per-class self-confidence thresholds t_j = E[p(y*=j) | given y=j].
-    thresholds = np.full(n_classes, 1.0 / n_classes, dtype=np.float64)
-    for j in range(n_classes):
-        cls_mask = y_idx == j
-        if np.any(cls_mask):
-            thresholds[j] = float(np.clip(np.mean(oof_proba[cls_mask, j]), 1.0 / n_classes, 0.999))
-
+    y_idx = ranking.y_idx
+    thresholds = ranking.thresholds
+    is_suspect = ranking.is_suspect
+    ranked_positions = ranking.ranked_positions
+    k_used = ranking.k_folds_used
+    lower_conf = ranking.lower_confidence
+    conf_note = ranking.confidence_note
     n_rows = len(y_idx)
-    pred_idx = np.argmax(oof_proba, axis=1)
-    row_arange = np.arange(n_rows)
-    p_pred = oof_proba[row_arange, pred_idx]
-    p_given = oof_proba[row_arange, y_idx]
-
-    is_suspect = (pred_idx != y_idx) & (p_pred >= thresholds[pred_idx])
-    margin = p_pred - p_given
 
     suspect_positions = np.flatnonzero(is_suspect)
-    # Rank by disagreement margin descending, then row_id ascending for determinism.
-    order = np.lexsort((row_ids[suspect_positions], -margin[suspect_positions]))
-    ranked_positions = suspect_positions[order]
     returned_positions = ranked_positions[:resolved_max_suspects]
     capped_ids = tuple(int(row_ids[pos]) for pos in returned_positions)
 

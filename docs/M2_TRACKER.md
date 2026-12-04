@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 11:05 IST
-Current status: Completed C2b fair evaluation (`subgroup_underrepresented` vs `label_flip` across 5 models & 3 datasets). Ready for review before C3.
+Last updated: 2026-12-04 11:22 IST
+Current status: Completed Group C3 (noise & label repairs in src/modelmedic/repairs/noise_repairs.py + empirical measurements). Ready for review before C4.
 Branch: Shiba-m2
-Last commit: 31df235 Add Group C1 repair registry/base and C2 subgroup repairs
+Last commit: a46957b Add C2b subgroup_underrepresented injector and fair repair benchmark
 
 ---
 
@@ -23,7 +23,7 @@ Last commit: 31df235 Add Group C1 repair registry/base and C2 subgroup repairs
 ### Group C — Repairs (src/modelmedic/repairs/)
 - [x] C1. `repairs/base.py` & `repairs/registry.py` — repair interface (name, target failures, required `AdapterLevel`, params, `apply() -> RepairResult`) and capability-filtering registry
 - [x] C2. `repairs/subgroup_repairs.py` — reweighting (inverse group frequency / multiplier levels) and group balancing for sklearn Pipelines, XGBoost, LightGBM, CatBoost
-- [ ] C3. `repairs/noise_repairs.py` — label cleaning & resampling using B2 suspect IDs (drop capped by setting, high-confidence relabel, down-weight, oversample/undersample) on TRAIN only
+- [x] C3. `repairs/noise_repairs.py` — label cleaning & resampling using B2 suspect IDs (drop capped by setting, high-confidence relabel, down-weight, oversample/undersample) on TRAIN only
 - [ ] C4. `repairs/shift_repairs.py` & `repairs/blackbox_repairs.py` — importance-weighted retrain (TRAIN vs VALIDATION features only, never labels/vault) and black-box post-processing threshold wrapper
 - [ ] C5. `repairs/runner.py` (scoring, wall-clock cost, safe failure catching + `steps` logging) & `tests/test_repairs.py`
 
@@ -57,11 +57,20 @@ Last commit: 31df235 Add Group C1 repair registry/base and C2 subgroup repairs
     - `group_balance(oversample)`: improved `44/56` (`78.6%` [`67.9%`, `89.3%`]), mean target `+0.0957` [`+0.0648`, `+0.1270`], median `+0.0838` [`+0.0565`, `+0.1208`], mean overall `+0.0126` [`-0.0047`, `+0.0289`], mean other-groups `-0.0602` [`-0.0860`, `-0.0393`]. Best overall accuracy trade-off (`+0.0126` overall, lowest non-target harm).
     - `group_balance(undersample)`: improved `45/56` (`80.4%` [`69.6%`, `89.3%`]), mean target `+0.0763` [`+0.0493`, `+0.1056`], median `+0.0707` [`+0.0484`, `+0.0864`], mean overall `-0.0747` [`-0.0957`, `-0.0538`], mean other-groups `-0.2051` [`-0.2314`, `-0.1802`]. Unacceptably degrades other groups by discarding training rows.
   - **Label-corrupted subgroup (`subgroup_drop` / `label_flip`, `n=60/60` materialized scenarios with gap `> 0.05`):** Subgroup reweighting and balancing do **not** fix label corruption (`95%` bootstrap CIs on target accuracy gain all cross `0`): `subgroup_reweight` (`32/60 = 53.3%`, mean `+0.0063`, median `+0.0081`, overall `-0.0096`, other `-0.0209`); `group_balance(oversample)` (`16/60 = 26.7%`, mean `+0.0021`, median `+0.0000`, overall `-0.0026`, other `-0.0054`); `group_balance(undersample)` (`13/60 = 21.7%`, mean `+0.0028`, median `+0.0000`, overall `-0.0039`, other `-0.0077`).
-  - **Chooser implication:** Route clean underrepresentation (`noise_detector` low/unconcentrated) to `group_balance(oversample)` / `subgroup_reweight`; route label-corrupted subgroups (`noise_detector` high suspect concentration inside the dropped group, per B5b) to **C3 label-cleaning repairs**, not reweighting or oversampling.
+  - **Chooser implication:** Route clean underrepresentation (`noise_detector` low/unconcentrated) to `group_balance(oversample)` / `subgroup_reweight`; route label-corrupted subgroups (`noise_detector` high suspect concentration inside the dropped group, per B5b) to label cleaning only when noise is moderate (see C3 finding below).
+
+- **C3 — Which Noise Repair Works for Which Cause (measured across 5 model families & 3 datasets with 95% bootstrap CIs):**
+  - **Low global label noise (`5%`, `10%`, `n=30` each) or clean data (`n=30`):** Regularized baseline classifiers resist low label noise; dropping (`10%` cap) or aggressive downweighting slightly hurts mean VALIDATION accuracy (`-0.0037` to `-0.0109` on clean/low-noise; `relabel_0.90` stays near `0` at `-0.0001` to `-0.0020`). Prefer keeping baseline or conservative relabelling when noise is low.
+  - **Moderate/high global label noise (`20%`, `30%`, `n=30` each):** Cleaning wins clearly.
+    - At `20%` noise: `drop_0.5x` removes `9.4%` (`81.8%` flip precision, `53.3%` win rate), `drop_1.0x` hits `10.0%` cap (`81.2%` precision, `50.0%` win rate, `+0.0016`), `relabel_0.90` gains `+0.0051` [`+0.0002`, `+0.0108`], and `downweight_0.20` hits `46.7%` (`+0.0010`).
+    - At `30%` noise: `downweight_0.20` performs best (`24/30 = 80.0%` [`63.3%`, `93.3%`], mean `+0.0223` [`+0.0121`, `+0.0338`], median `+0.0192`) because it downweights all `33.1%` uncapped OOF suspects without losing data, whereas `drop_0.5x`/`drop_1.0x` are safety-capped at `10.0%` (`20/30 = 66.7%` [`50.0%`, `83.3%`], mean `+0.0137`, median `+0.0148`, `82.7%` flip precision). `relabel_0.90` is too conservative under heavy noise (`0.1%` relabelled, `16.7%` win rate).
+  - **Severe (`60%`) subgroup-localized label corruption (`subgroup_drop` `label_flip`, `n=45` materialized):** When >50% of a minority subgroup's TRAIN labels are flipped, OOF k-fold probabilities inside that subgroup are themselves inverted, limiting OOF noise cleaning (`resample_subgroup_drop` `18/45 = 40.0%`, target `-0.0090`; `drop_suspect_labels` `40.0%`, `-0.0065`; `downweight_noise` `37.8%`, `-0.0067`; `relabel_high_conf` `6.7%`, `-0.0018`, with overall/other deltas near zero). Chooser/Verifier should rely on VALIDATION gating and keep baseline when candidate cleaning degrades validation.
 
 ---
 
 ## Task log (newest first)
+
+- **2026-12-04 — C3 (`repairs/noise_repairs.py`):** Extracted shared uncapped `compute_oof_noise_ranking` helper in `detectors/noise_detector.py` (never using `Finding.suspect_row_ids` capped suspects), updated `repair_max_drop_fraction` default to `0.10` in `settings_loader.py` & `.env.example`, moved `supports_sample_weight` to `repairs/base.py`, and implemented/registered `DropSuspectLabelsRepair`, `RelabelHighConfRepair`, `DownweightNoiseRepair`, and `ResampleSubgroupRepair` in `src/modelmedic/repairs/noise_repairs.py`. Added comprehensive unit, weight-routing (sklearn/XGB/LGBM/CatBoost), determinism, cap/threshold, black-box/vault isolation, and 30+/45-scenario empirical tests in `tests/test_noise_repairs.py`.
 
 - **2026-12-04 — C2b (`subgroup_underrepresented` injector & fair subgroup repair benchmark):** Added `inject_subgroup_underrepresented` and `mode="subgroup_underrepresented"` on `inject_subgroup_drop` in `src/modelmedic/injectors/subgroup_drop.py` (removes seeded fraction of target group from TRAIN only, leaving labels untouched and VAL/VAULT/TEST clean, vault-independent parameter choice), plus unit/hash/vault tests in `tests/test_injectors.py`. Re-measured `subgroup_reweight`, `group_balance(oversample)`, and `group_balance(undersample)` across 5 model families and 3 datasets without modifying repair logic (`56` materialized `subgroup_underrepresented` scenarios vs `60` materialized `label_flip` scenarios); recorded repair-cause guidance above.
 
