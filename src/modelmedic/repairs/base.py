@@ -236,7 +236,7 @@ class BaseRepair(ABC):
                 what_changed="",
                 parameters=resolved_params,
                 status=RepairStatus.FAILED,
-                reason=f"Out of memory during '{self.name}': {exc or 'MemoryError'}",
+                reason=f"Out of memory (MemoryError) during '{self.name}': {exc or 'MemoryError'}",
             )
         except Exception as exc:
             return RepairResult(
@@ -246,7 +246,7 @@ class BaseRepair(ABC):
                 what_changed="",
                 parameters=resolved_params,
                 status=RepairStatus.FAILED,
-                reason=f"Repair '{self.name}' failed safely: {exc}",
+                reason=f"Repair '{self.name}' failed safely ({type(exc).__name__}): {exc}",
             )
 
     @abstractmethod

@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 15:35 IST
-Current status: Completed Group C4b (`measure_shift_accuracy_drop`, `data_shift_tilt` injector, materialized shift benchmarks across `mean_scale` and `data_shift_tilt`). Ready for review before C5.
+Last updated: 2026-12-04 15:48 IST
+Current status: Completed Group C5 (`src/modelmedic/repairs/runner.py`, `tests/test_repair_runner.py`). Group C (Repairs) complete; ready for review before Group D.
 Branch: Shiba-m2
-Last commit: e8677e9 Add slow-marker default filter and Group C4 shift and black-box repairs
+Last commit: 9d17b91 Add C4b data_shift_tilt injector, materialized shift helper, and fair shift benchmarks
 
 ---
 
@@ -25,7 +25,7 @@ Last commit: e8677e9 Add slow-marker default filter and Group C4 shift and black
 - [x] C2. `repairs/subgroup_repairs.py` — reweighting (inverse group frequency / multiplier levels) and group balancing for sklearn Pipelines, XGBoost, LightGBM, CatBoost
 - [x] C3. `repairs/noise_repairs.py` — label cleaning & resampling using B2 suspect IDs (drop capped by setting, high-confidence relabel, down-weight, oversample/undersample) on TRAIN only
 - [x] C4. `repairs/shift_repairs.py` & `repairs/blackbox_repairs.py` — importance-weighted retrain (TRAIN vs VALIDATION features only, never labels/vault) and black-box post-processing threshold wrapper
-- [ ] C5. `repairs/runner.py` (scoring, wall-clock cost, safe failure catching + `steps` logging) & `tests/test_repairs.py`
+- [x] C5. `repairs/runner.py` (scoring, wall-clock cost, hard subprocess timeout / cooperative fallback, attempt budget, safe failure catching + `steps`/MLflow logging) & `tests/test_repair_runner.py`
 
 ### Group D — Verifier & Stop Rules (src/modelmedic/verifier/)
 - [ ] A2. `verifier/evaluator.py` — plain-code VAULT evaluator (`VaultAccess` single read per `run_id`, targeted gain >= margin, harm elsewhere <= tolerance, bootstrap CI > 0, all thresholds recorded)
@@ -95,10 +95,15 @@ Last commit: e8677e9 Add slow-marker default filter and Group C4 shift and black
   - **Out-of-support feature shift (`mean_scale`):** `ImportanceReweightRepair` cannot compensate when TRAIN lacks coverage in the shifted region (`mean` `-0.0224` small, `-0.0138` to `-0.0176` medium, `-0.0005` to `-0.0027` large with `6.7%` skipped at ESS `< 10%`; `do_nothing_best` for `imp_reweight` alone: `81.6%` small, `72.2%` medium, `58.7%` large). `ThresholdPostProcessRepair` provides the main usable lever (`small`: `49.0%`, mean `+0.0104`; `medium`: `58.3%`, mean **`+0.0211`** [`+0.0097`, `+0.0313`]; `large`: `65.3%`, mean **`+0.0405`** [`+0.0279`, `+0.0547`]; overall `do_nothing_best`: `51.0%`, `36.1%`, `30.7%`).
   - **`shift_detector` on `data_shift_tilt` vs same-size clean VALIDATION (`n=40` each, median val size `128`):** Detection rate `40/40` (`100.0%`, Wilson [`91.2%`, `100.0%`], mean `domain_auc=0.667`), feature localization precision `92.5%` / recall `100.0%`, clean false-positive rate `0/40` (`0.0%`, Wilson [`0.0%`, `8.8%`]).
   - **Known M2 limitation:** When new data lies outside training support, importance reweighting and threshold tuning cannot synthesize missing training support — **when new data lies outside training support, only labeled recent data can repair it, which M2 does not use.**
+- **C5 — Repair Runner Execution Modes & Overhead (`repairs/runner.py`, `tests/test_repair_runner.py`):**
+  - `execute_repair(action, adapter, manifest, settings, run_id=None, repo=None, ...)` resolves repairs via `RepairRegistry`, returns `SKIPPED` for unknown/incompatible repairs (`BLACK_BOX` vs `REFITTABLE`) or when `repair_max_attempts` (`10` default) is exceeded (`"attempt budget exhausted"`), caches baseline `VALIDATION` snapshot once per `(adapter, manifest_hash)` per run, and scores every candidate through shared `score_candidate_on_validation`.
+  - Uses spawned worker process (`mode=subprocess`) with `repair_time_limit_sec` (`120.0s` default) hard kill (verified zero orphan process after `0.6s` timeout on 30s sleep), falling back cleanly to `mode=cooperative_in_process` when pickling is unavailable. Measured overhead on tiny synthetic `subgroup_reweight`: `in_process=0.101s` vs `subprocess=4.880s` (`+4.779s` Windows `spawn` import/init overhead).
 
 ---
 
 ## Task log (newest first)
+
+- **2026-12-04 — C5 (`repairs/runner.py`, `tests/test_repair_runner.py`):** Implemented single entry point `execute_repair`, shared `score_candidate_on_validation`, per-run `(adapter, manifest_hash)` baseline caching (`RepairRunState`), `repair_time_limit_sec` (`120.0s` default) and `repair_max_attempts` (`10` default) in `settings_loader.py` & `.env.example`, spawned worker-process hard-timeout isolation with zero-orphan kill cleanup and automatic cooperative in-process fallback, exception-type + secret/URL redaction (`redact_sensitive_text`), SQLite/MySQL `Repository.append_step` logging (all attempts including failures and skips), and best-effort active MLflow step logging. Added fast + 1 slow smoke tests in `tests/test_repair_runner.py` (`7 passed` fast + `1 passed` slow in `62.27s`), verified `vault` static source guard cleanly passes.
 
 - **2026-12-04 — C4b (`measure_shift_accuracy_drop`, `data_shift_tilt` injector, materialized shift benchmark):** Added `measure_shift_accuracy_drop` (`min_drop=0.03` on clean vs shifted VALIDATION) in `src/modelmedic/detectors/shift_detector.py`, added `inject_data_shift_tilt` (`mode="data_shift_tilt"`) in `src/modelmedic/injectors/data_shift.py` + `injectors/__init__.py` (TRAIN clean, VAULT-independent feature/beta selection, labels preserved, overlap preserved), added injector unit tests in `tests/test_injectors.py`, and ran `test_c4b_fair_evaluation_mean_scale_vs_tilt` comparing `ImportanceReweightRepair` (`clip=5/10/20`) and `ThresholdPostProcessRepair` on `>= 33` materialized scenarios per severity/mode plus `40` tilt vs same-size clean `shift_detector` checks without changing repair code.
 

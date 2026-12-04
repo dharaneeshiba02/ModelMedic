@@ -112,6 +112,8 @@ class AppSettings(BaseSettings):
     repair_relabel_conf_threshold: float = Field(default=0.90, gt=0.5, lt=1.0)
     repair_min_ess_fraction: float = Field(default=0.10, gt=0.0, lt=1.0)
     repair_sample_rows: int = Field(default=50_000, ge=100)
+    repair_time_limit_sec: float = Field(default=120.0, gt=0.0)
+    repair_max_attempts: int = Field(default=10, ge=1)
 
     verifier_min_gain_margin: float = Field(default=0.01, ge=0.0)
     verifier_max_harm_tolerance: float = Field(default=0.02, ge=0.0, le=1.0)
