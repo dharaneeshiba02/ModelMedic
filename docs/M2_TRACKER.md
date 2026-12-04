@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 13:29 IST
-Current status: Completed Step 1 (`-m "not slow"` test split) and Group C4 (`shift_repairs.py`, `blackbox_repairs.py`, empirical benchmarks). Ready for review before C5.
+Last updated: 2026-12-04 15:35 IST
+Current status: Completed Group C4b (`measure_shift_accuracy_drop`, `data_shift_tilt` injector, materialized shift benchmarks across `mean_scale` and `data_shift_tilt`). Ready for review before C5.
 Branch: Shiba-m2
-Last commit: f4c0ba7 Add C3b asymmetric noise injector, 0.30 cap, and fair noise benchmarks
+Last commit: e8677e9 Add slow-marker default filter and Group C4 shift and black-box repairs
 
 ---
 
@@ -84,9 +84,23 @@ Last commit: f4c0ba7 Add C3b asymmetric noise injector, 0.30 cap, and fair noise
     - On `subgroup_drop` (realized gap `> 0.05`): `black_box` (`n=30`) won target `13/30` (`43.3%`), mean held-out target **`+0.0271`** [`+0.0065`, `+0.0503`], overall `-0.0051`; `refittable` (`n=38`) won target `17/38` (`44.7%`), mean target `+0.0168` [`-0.0087`, `+0.0438`], overall `+0.0001`. Provides a meaningful recovery lever for `BLACK_BOX` models when refitting is impossible.
     - On `clean data`: held-out scoring avoids false claims (`black_box` `9/30 = 30.0%`, mean `-0.0139`; `refittable` `8/30 = 26.7%`, mean `-0.0042`).
 
+- **C4b — Which Repair Works for Which Shift Cause (materialized scenarios with baseline drop `>= 0.03`, `n >= 33` per mode/severity across 5 model families & 3 datasets, 95% bootstrap CIs):**
+  - **Materialization rates (baseline accuracy drop `>= 0.03` on shifted vs clean VALIDATION):**
+    - `mean_scale`: `small` (`0.25`) `49/75` (`65.3%`), `medium` (`0.45`) `72/75` (`96.0%`), `large` (`0.75`) `75/75` (`100.0%`).
+    - `data_shift_tilt` (covariate subsampling inside TRAIN support): `small` (`0.30`) `35/450` (`7.8%`), `medium` (`0.50`) `34/120` (`28.3%`), `large` (`0.80`) `33/90` (`36.7%`).
+  - **Within-support covariate tilt (`data_shift_tilt`):** When shifted data stays inside training support and ESS remains healthy (`~65%–69%`), `ImportanceReweightRepair` works and beats post-processing on medium shift:
+    - `small` (`n=35`): `imp_reweight` (`clip=10`/`20`, ESS `68.8%`, `0.0%` skip) wins `18/35` (`51.4%` [`34.3%`, `65.8%`]), mean **`+0.0156`** [`+0.0014`, `+0.0314`]; `threshold_postprocess` wins `20/35` (`57.1%`), mean `+0.0168` [`+0.0038`, `+0.0297`]; `do_nothing_best` (`< +0.01`): `9/35` (`25.7%`) all repairs, `18/35` (`51.4%`) `imp_reweight` only.
+    - `medium` (`n=34`): `imp_reweight` (`clip=10`/`20`, ESS `64.6%`, `0.0%` skip) wins `19/34` (`55.9%` [`38.2%`, `73.5%`]), mean **`+0.0210`** [`+0.0036`, `+0.0409`], median `+0.0122`; `threshold_postprocess` wins `14/34` (`41.2%`), mean `-0.0024`; `do_nothing_best`: `14/34` (`41.2%`) all, `17/34` (`50.0%`) `imp_reweight` only.
+    - `large` (`n=33`): as ESS drops to `43.3%–45.3%`, `imp_reweight` gains fade (`clip=20` `18/33 = 54.5%`, mean `+0.0047` [`-0.0088`, `+0.0173`]), whereas `threshold_postprocess` still helps (`17/33 = 51.5%`, mean **`+0.0271`** [`+0.0124`, `+0.0423`]); `do_nothing_best`: `10/33` (`30.3%`) all, `15/33` (`45.5%`) `imp_reweight` only.
+  - **Out-of-support feature shift (`mean_scale`):** `ImportanceReweightRepair` cannot compensate when TRAIN lacks coverage in the shifted region (`mean` `-0.0224` small, `-0.0138` to `-0.0176` medium, `-0.0005` to `-0.0027` large with `6.7%` skipped at ESS `< 10%`; `do_nothing_best` for `imp_reweight` alone: `81.6%` small, `72.2%` medium, `58.7%` large). `ThresholdPostProcessRepair` provides the main usable lever (`small`: `49.0%`, mean `+0.0104`; `medium`: `58.3%`, mean **`+0.0211`** [`+0.0097`, `+0.0313`]; `large`: `65.3%`, mean **`+0.0405`** [`+0.0279`, `+0.0547`]; overall `do_nothing_best`: `51.0%`, `36.1%`, `30.7%`).
+  - **`shift_detector` on `data_shift_tilt` vs same-size clean VALIDATION (`n=40` each, median val size `128`):** Detection rate `40/40` (`100.0%`, Wilson [`91.2%`, `100.0%`], mean `domain_auc=0.667`), feature localization precision `92.5%` / recall `100.0%`, clean false-positive rate `0/40` (`0.0%`, Wilson [`0.0%`, `8.8%`]).
+  - **Known M2 limitation:** When new data lies outside training support, importance reweighting and threshold tuning cannot synthesize missing training support — **when new data lies outside training support, only labeled recent data can repair it, which M2 does not use.**
+
 ---
 
 ## Task log (newest first)
+
+- **2026-12-04 — C4b (`measure_shift_accuracy_drop`, `data_shift_tilt` injector, materialized shift benchmark):** Added `measure_shift_accuracy_drop` (`min_drop=0.03` on clean vs shifted VALIDATION) in `src/modelmedic/detectors/shift_detector.py`, added `inject_data_shift_tilt` (`mode="data_shift_tilt"`) in `src/modelmedic/injectors/data_shift.py` + `injectors/__init__.py` (TRAIN clean, VAULT-independent feature/beta selection, labels preserved, overlap preserved), added injector unit tests in `tests/test_injectors.py`, and ran `test_c4b_fair_evaluation_mean_scale_vs_tilt` comparing `ImportanceReweightRepair` (`clip=5/10/20`) and `ThresholdPostProcessRepair` on `>= 33` materialized scenarios per severity/mode plus `40` tilt vs same-size clean `shift_detector` checks without changing repair code.
 
 - **2026-12-04 — Step 1 (`slow` marker separation) + C4 (`repairs/shift_repairs.py`, `repairs/blackbox_repairs.py`):** Configured `addopts = '-v --tb=short -m "not slow"'` in `pyproject.toml`, marked long empirical/grid benchmarks `@pytest.mark.slow`, and kept fast smoke coverage in default `pytest -q`. Implemented feature-only `ImportanceReweightRepair` (labels strictly excluded from `compute_importance_weights`, normalized clipped weights, ESS/`SKIPPED` overlap check via `repair_min_ess_fraction=0.10`, multi-family sample-weight routing) and `ThresholdPostProcessRepair` + `ThresholdAdjustedAdapter` (`BLACK_BOX` wrapper, exact identity mode, stratified half-VALIDATION tuning/eval reporting), adding unit, label-permutation, and 30+/38-scenario empirical tests in `tests/test_shift_blackbox_repairs.py`.
 

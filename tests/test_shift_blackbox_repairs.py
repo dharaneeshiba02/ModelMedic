@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import lightgbm as lgb
 import numpy as np
@@ -33,7 +33,11 @@ from modelmedic.data.splits import (
     load_split_manifest,
     to_public_manifest,
 )
-from modelmedic.injectors.data_shift import inject_data_shift
+from modelmedic.detectors.shift_detector import (
+    inspect_data_shift,
+    measure_shift_accuracy_drop,
+)
+from modelmedic.injectors.data_shift import inject_data_shift, inject_data_shift_tilt
 from modelmedic.injectors.subgroup_drop import inject_subgroup_underrepresented
 from modelmedic.repairs import (
     DEFAULT_REGISTRY,
@@ -768,4 +772,431 @@ def test_c4_empirical_shift_importance_and_threshold_postprocess(tmp_path: Path)
         )
 
     assert len(thr_sg_df[thr_sg_df["adapter_kind"] == "refittable"]) >= 30
+    print("\n".join(lines))
+
+
+# ---------------------------------------------------------------------------
+# C4b: Materialized shift helper, data_shift_tilt, & detector evaluation
+# ---------------------------------------------------------------------------
+
+
+def _build_c4b_dataset(
+    dataset_name: str,
+    seed: int,
+    root_dir: Path,
+) -> tuple[SplitManifest, DatasetSettings]:
+    ds_dir = root_dir / f"{dataset_name}_s{seed}"
+    ds_dir.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+
+    if dataset_name == "synth_binary_c4b":
+        n_rows = 1600
+        x0 = rng.normal(size=n_rows)
+        x1 = rng.normal(size=n_rows)
+        x2 = rng.normal(size=n_rows)
+        group = rng.choice(["A", "B"], size=n_rows, p=[0.65, 0.35])
+        score = x0 + 0.8 * x1 + 0.4 * x2
+        y = (score > 0.0).astype(int)
+        flip_tail = (np.abs(x0) > 1.0) | (np.abs(x1) > 1.0) | (np.abs(x2) > 1.0)
+        tail_noise = rng.random(n_rows) < np.where(flip_tail, 0.35, 0.02)
+        y = np.where(tail_noise, 1 - y, y)
+        df = pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y})
+    elif dataset_name == "synth_multiclass_c4b":
+        n_rows = 1800
+        x0 = rng.normal(size=n_rows)
+        x1 = rng.normal(size=n_rows)
+        x2 = rng.normal(size=n_rows)
+        group = rng.choice(["A", "B"], size=n_rows, p=[0.65, 0.35])
+        score = x0 + 0.8 * x1 + 0.4 * x2
+        y = np.where(score < -0.5, 0, np.where(score < 0.5, 1, 2))
+        flip_tail = (np.abs(x0) > 1.0) | (np.abs(x1) > 1.0) | (np.abs(x2) > 1.0)
+        tail_noise = rng.random(n_rows) < np.where(flip_tail, 0.38, 0.02)
+        y = np.where(tail_noise, (y + 1) % 3, y)
+        df = pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y})
+    elif dataset_name == "sklearn_digits_c4b":
+        bunch: Any = load_digits()
+        pooled = bunch.images.reshape(len(bunch.target), 4, 2, 4, 2).mean(axis=(2, 4)).reshape(-1, 16)
+        cols: dict[str, Any] = {f"p{i}": pooled[:, i].astype(np.float64) for i in range(16)}
+        cols["group"] = np.where(bunch.target % 2 == 0, "A", "B").tolist()
+        cols["target"] = (bunch.target >= 5).astype(int).tolist()
+        df = pl.DataFrame(cols)
+    else:
+        raise ValueError(f"Unknown dataset: {dataset_name}")
+
+    raw_pq = ds_dir / "raw.parquet"
+    df.write_parquet(raw_pq)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["group"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, ds_dir / "ingested", settings=settings)
+    manifest = create_four_way_split(
+        pq_path, settings, ds_dir / "splits", seed=seed, dataset_id=f"{dataset_name}_s{seed}"
+    )
+    return manifest, settings
+
+
+def _wilson_ci(k: int, n: int, z: float = 1.959963984540054) -> tuple[float, float]:
+    if n <= 0:
+        return 0.0, 0.0
+    p = k / n
+    denom = 1.0 + (z * z) / n
+    center = (p + (z * z) / (2.0 * n)) / denom
+    half = (z * float(np.sqrt((p * (1.0 - p) + (z * z) / (4.0 * n)) / n))) / denom
+    return max(0.0, center - half), min(1.0, center + half)
+
+
+def test_c4b_fast_materialized_shift_and_tilt_smoke(tmp_path: Path) -> None:
+    manifest, settings = _build_c4b_dataset("synth_binary_c4b", seed=801, root_dir=tmp_path)
+    tr_df, _ = _load_tr_va(manifest)
+    adapter = _fit_pipeline_adapter(tr_df, settings, "logreg", seed=801)
+
+    # Clean validation against itself has drop == 0.0 and materialized == False
+    pub = to_public_manifest(manifest)
+    clean_val = pl.scan_parquet(pub.parquet_path).join(
+        pl.scan_parquet(pub.val_idx_path), on=ROW_ID_COL, how="inner"
+    ).collect()
+    clean_val_copy = tmp_path / "clean_val_copy.parquet"
+    clean_val.write_parquet(clean_val_copy)
+    mat_clean, acc_c1, acc_c2, drop_clean = measure_shift_accuracy_drop(
+        adapter, manifest, settings, clean_val_copy, min_drop=0.03
+    )
+    assert mat_clean is False
+    assert abs(drop_clean) <= 1e-6
+    assert abs(acc_c1 - acc_c2) <= 1e-6
+
+    inj_tilt = inject_data_shift_tilt(
+        manifest,
+        settings,
+        severity=0.60,
+        seed=801,
+        out_dir=tmp_path / "inj_tilt",
+        scenario_id="c4b_fast_tilt",
+        feature="x0",
+        beta=2.2,
+    )
+    pub_ov = _public_overrides(inj_tilt.split_parquet_overrides)
+    mat_t, clean_a, shift_a, drop_a = measure_shift_accuracy_drop(
+        adapter, manifest, settings, pub_ov[SplitName.VALIDATION], min_drop=0.03
+    )
+    assert abs((clean_a - shift_a) - drop_a) <= 1e-4
+
+    shift_res = inspect_data_shift(
+        manifest, settings, split_parquet_overrides=pub_ov, seed=801, n_jobs=1
+    )
+    assert shift_res.domain_auc > 0.5
+    assert "x0" in shift_res.feature_reports
+
+    r_imp = ImportanceReweightRepair().apply(
+        adapter, manifest, settings, split_parquet_overrides=pub_ov, seed=801, n_jobs=1
+    )
+    assert r_imp.status in {RepairStatus.OK, RepairStatus.SKIPPED}
+    r_thr = ThresholdPostProcessRepair().apply(
+        adapter, manifest, settings, split_parquet_overrides=pub_ov, seed=801, n_jobs=1
+    )
+    assert r_thr.status == RepairStatus.OK
+
+
+@pytest.mark.slow
+def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
+    datasets = ("synth_binary_c4b", "synth_multiclass_c4b", "sklearn_digits_c4b")
+    model_families = ("logreg", "random_forest", "hist_gbm", "xgboost", "lightgbm")
+
+    imp_rep = ImportanceReweightRepair()
+    thr_rep = ThresholdPostProcessRepair()
+
+    # Use enough seeds per mode/severity so every case reaches >=30 materialized scenarios
+    mode_specs: tuple[
+        tuple[Literal["mean_scale", "data_shift_tilt"], str, float, tuple[int, ...]], ...
+    ] = (
+        ("mean_scale", "small", 0.25, tuple(range(801, 807))),
+        ("mean_scale", "medium", 0.45, tuple(range(801, 807))),
+        ("mean_scale", "large", 0.75, tuple(range(801, 807))),
+        ("data_shift_tilt", "small", 0.30, tuple(range(801, 840))),
+        ("data_shift_tilt", "medium", 0.50, tuple(range(801, 825))),
+        ("data_shift_tilt", "large", 0.80, tuple(range(801, 820))),
+    )
+
+    ds_cache: dict[tuple[str, int], tuple[SplitManifest, DatasetSettings, dict[str, SklearnAdapter]]] = {}
+
+    def _get_cached(ds_name: str, seed: int) -> tuple[SplitManifest, DatasetSettings, dict[str, SklearnAdapter]]:
+        key = (ds_name, seed)
+        if key not in ds_cache:
+            m, s = _build_c4b_dataset(ds_name, seed, tmp_path / "datasets")
+            tr_df, _ = _load_tr_va(m)
+            adapters: dict[str, SklearnAdapter] = {
+                mf: _fit_pipeline_adapter(tr_df, s, mf, seed) for mf in model_families
+            }
+            ds_cache[key] = (m, s, adapters)
+        return ds_cache[key]
+
+    mat_counts: list[dict[str, Any]] = []
+    imp_records: list[dict[str, Any]] = []
+    thr_records: list[dict[str, Any]] = []
+    tilt_detector_cells: list[tuple[SplitManifest, DatasetSettings, Path, str, float, int]] = []
+    seen_tilt_keys: set[tuple[str, str, int]] = set()
+
+    for mode, sev_label, sev, seeds in mode_specs:
+        mat_in_case = 0
+        for seed in seeds:
+            # Stop evaluating extra seeds once we already have >=32 materialized scenarios (min 5 seeds tried)
+            if mat_in_case >= 32 and seed - seeds[0] >= 5:
+                break
+            for ds_name in datasets:
+                manifest, settings, adapters = _get_cached(ds_name, seed)
+                inj = inject_data_shift(
+                    manifest,
+                    settings,
+                    severity=sev,
+                    seed=seed,
+                    out_dir=tmp_path / "inj" / f"{mode}_{sev_label}_{ds_name}_{seed}",
+                    scenario_id=f"c4b_{mode}_{sev_label}_{ds_name}_{seed}",
+                    mode=mode,
+                )
+                pub_ov = _public_overrides(inj.split_parquet_overrides)
+                shifted_val_path = pub_ov[SplitName.VALIDATION]
+
+                for mf in model_families:
+                    ad = adapters[mf]
+                    materialized, _, _, drop = measure_shift_accuracy_drop(
+                        ad, manifest, settings, shifted_val_path, min_drop=0.03
+                    )
+                    mat_counts.append(
+                        {
+                            "mode": mode,
+                            "sev_label": sev_label,
+                            "severity": sev,
+                            "dataset": ds_name,
+                            "model_family": mf,
+                            "seed": seed,
+                            "materialized": materialized,
+                            "drop": drop,
+                        }
+                    )
+                    if not materialized:
+                        continue
+                    mat_in_case += 1
+
+                    if mode == "data_shift_tilt":
+                        tkey = (sev_label, ds_name, seed)
+                        if tkey not in seen_tilt_keys:
+                            seen_tilt_keys.add(tkey)
+                            tilt_detector_cells.append(
+                                (
+                                    manifest,
+                                    settings,
+                                    shifted_val_path,
+                                    str(inj.ground_truth.details["feature"]),
+                                    sev,
+                                    seed,
+                                )
+                            )
+
+                    best_any_delta = -1.0
+                    for clip_max in (5.0, 10.0, 20.0):
+                        res = imp_rep.apply(
+                            ad,
+                            manifest,
+                            settings,
+                            parameters={"clip_max": clip_max},
+                            split_parquet_overrides=pub_ov,
+                            seed=seed,
+                            n_jobs=1,
+                        )
+                        assert res.status in {RepairStatus.OK, RepairStatus.SKIPPED}, res.reason
+                        skipped = res.status == RepairStatus.SKIPPED
+                        delta = 0.0 if skipped else float(res.overall_val_metrics["delta_accuracy"])
+                        best_any_delta = max(best_any_delta, delta)
+                        imp_records.append(
+                            {
+                                "mode": mode,
+                                "sev_label": sev_label,
+                                "severity": sev,
+                                "dataset": ds_name,
+                                "model_family": mf,
+                                "seed": seed,
+                                "clip_max": clip_max,
+                                "skipped": skipped,
+                                "delta_acc": delta,
+                                "ess": float(res.parameters["effective_sample_size"]),
+                                "ess_fraction": float(res.parameters["ess_fraction"]),
+                                "frac_clipped": float(res.parameters["fraction_clipped"]),
+                            }
+                        )
+
+                    thr_res = thr_rep.apply(
+                        ad, manifest, settings, split_parquet_overrides=pub_ov, seed=seed, n_jobs=1
+                    )
+                    assert thr_res.status == RepairStatus.OK, thr_res.reason
+                    thr_delta = float(thr_res.overall_val_metrics["eval_half_delta_accuracy"])
+                    best_any_delta = max(best_any_delta, thr_delta)
+                    thr_records.append(
+                        {
+                            "mode": mode,
+                            "sev_label": sev_label,
+                            "severity": sev,
+                            "dataset": ds_name,
+                            "model_family": mf,
+                            "seed": seed,
+                            "delta_eval": thr_delta,
+                            "best_overall_delta": best_any_delta,
+                        }
+                    )
+
+    mat_df = pd.DataFrame(mat_counts)
+    imp_df = pd.DataFrame(imp_records)
+    thr_df = pd.DataFrame(thr_records)
+
+    lines = ["\n=== C4b Materialized Shift Evaluation Report (baseline drop >= 0.03) ==="]
+    lines.append("\n[1] Materialization rates per mode, severity, and model family:")
+    for mode in ("mean_scale", "data_shift_tilt"):
+        lines.append(f"  Mode: {mode}")
+        sub_m = mat_df[mat_df["mode"] == mode]
+        for sev_label in ("small", "medium", "large"):
+            sub_s = sub_m[sub_m["sev_label"] == sev_label]
+            n_mat = int(sub_s["materialized"].sum())
+            n_tot = len(sub_s)
+            assert n_mat >= 30, f"{mode} {sev_label}: only {n_mat}/{n_tot} materialized (<30)"
+            per_mf = ", ".join(
+                f"{mf}:{int(sub_s[sub_s['model_family'] == mf]['materialized'].sum())}/{len(sub_s[sub_s['model_family'] == mf])}"
+                for mf in model_families
+            )
+            lines.append(
+                f"    {sev_label} (sev={sub_s['severity'].iloc[0]:.2f}): {n_mat}/{n_tot} "
+                f"({n_mat / n_tot:.1%}) | by family: {per_mf}"
+            )
+
+    lines.append("\n[2] Repair performance on materialized scenarios (95% bootstrap CIs):")
+    for mode in ("mean_scale", "data_shift_tilt"):
+        lines.append(f"  Mode: {mode}")
+        for sev_label in ("small", "medium", "large"):
+            sub_imp = imp_df[(imp_df["mode"] == mode) & (imp_df["sev_label"] == sev_label)]
+            sub_thr = thr_df[(thr_df["mode"] == mode) & (thr_df["sev_label"] == sev_label)]
+            n_sc = len(sub_thr)
+            lines.append(f"    Severity {sev_label} (materialized n={n_sc}):")
+            for clip_max in (5.0, 10.0, 20.0):
+                grp = sub_imp[sub_imp["clip_max"] == clip_max]
+                d = grp["delta_acc"].to_numpy(dtype=np.float64)
+                win = (d > 0.0).astype(np.float64)
+                sk = grp["skipped"].to_numpy(dtype=np.float64)
+                lines.append(
+                    f"      imp_reweight clip={clip_max:.0f}: win={int(win.sum())}/{n_sc} "
+                    f"({np.mean(win):.1%} [{_boot_ci_mean(win, seed=42)[0]:.1%}, {_boot_ci_mean(win, seed=42)[1]:.1%}]) | "
+                    f"mean={np.mean(d):+.4f} [{_boot_ci_mean(d, seed=43)[0]:+.4f}, {_boot_ci_mean(d, seed=43)[1]:+.4f}] | "
+                    f"median={np.median(d):+.4f} [{_boot_ci_median(d, seed=44)[0]:+.4f}, {_boot_ci_median(d, seed=44)[1]:+.4f}] | "
+                    f"ESS={grp['ess'].mean():.1f} ({grp['ess_fraction'].mean():.1%}) | "
+                    f"skip={np.mean(sk):.1%}"
+                )
+            dt = sub_thr["delta_eval"].to_numpy(dtype=np.float64)
+            tw = (dt > 0.0).astype(np.float64)
+            lines.append(
+                f"      threshold_postprocess: win={int(tw.sum())}/{n_sc} "
+                f"({np.mean(tw):.1%} [{_boot_ci_mean(tw, seed=45)[0]:.1%}, {_boot_ci_mean(tw, seed=45)[1]:.1%}]) | "
+                f"mean_eval={np.mean(dt):+.4f} [{_boot_ci_mean(dt, seed=46)[0]:+.4f}, {_boot_ci_mean(dt, seed=46)[1]:+.4f}] | "
+                f"median_eval={np.median(dt):+.4f} [{_boot_ci_median(dt, seed=47)[0]:+.4f}, {_boot_ci_median(dt, seed=47)[1]:+.4f}]"
+            )
+            dn_imp = int((sub_imp.groupby(["dataset", "model_family", "seed"])["delta_acc"].max() < 0.01).sum())
+            dn_any = int((sub_thr["best_overall_delta"] < 0.01).sum())
+            lines.append(
+                f"      do_nothing_best (< +0.01): all_repairs={dn_any}/{n_sc} ({dn_any / n_sc:.1%}) | "
+                f"imp_reweight_only={dn_imp}/{n_sc} ({dn_imp / n_sc:.1%})"
+            )
+
+    # 3) Shift detector on tilt scenarios & matching-size clean scenarios (at least 30 each)
+    det_tilt_rows: list[dict[str, Any]] = []
+    det_clean_rows: list[dict[str, Any]] = []
+    # Top up tilt_detector_cells to at least 30 unique (ds, seed, sev) tilt checks if < 30
+    if len(tilt_detector_cells) < 30:
+        for ds_name in datasets:
+            for seed in range(801, 813):
+                if len(tilt_detector_cells) >= 30:
+                    break
+                if ("medium", ds_name, seed) in seen_tilt_keys:
+                    continue
+                seen_tilt_keys.add(("medium", ds_name, seed))
+                m, s, _ = _get_cached(ds_name, seed)
+                inj = inject_data_shift_tilt(
+                    m, s, severity=0.50, seed=seed, out_dir=tmp_path / "det_tilt" / f"{ds_name}_{seed}",
+                    scenario_id=f"det_tilt_{ds_name}_{seed}",
+                )
+                tilt_detector_cells.append(
+                    (
+                        m,
+                        s,
+                        inj.split_parquet_overrides[SplitName.VALIDATION],
+                        str(inj.ground_truth.details["feature"]),
+                        0.50,
+                        seed,
+                    )
+                )
+
+    for idx_cell, (manifest, settings, tilt_val_path, true_feat, _, seed) in enumerate(tilt_detector_cells[:45]):
+        res_t = inspect_data_shift(
+            manifest,
+            settings,
+            split_parquet_overrides={SplitName.VALIDATION: tilt_val_path},
+            seed=seed,
+            n_jobs=1,
+        )
+        flagged_t = res_t.finding is not None
+        det_feats = set(res_t.shifted_features)
+        prec = (1.0 / len(det_feats)) if (true_feat in det_feats and det_feats) else 0.0
+        rec = 1.0 if true_feat in det_feats else 0.0
+        det_tilt_rows.append(
+            {
+                "flagged": flagged_t,
+                "precision": prec,
+                "recall": rec,
+                "domain_auc": res_t.domain_auc,
+            }
+        )
+
+        # Clean same-size check (uniform subsample of clean VALIDATION matching tilt_val_path height)
+        n_kept = pl.scan_parquet(tilt_val_path).select(pl.len()).collect().item()
+        pub = to_public_manifest(manifest)
+        clean_val_pl = (
+            pl.scan_parquet(pub.parquet_path)
+            .join(pl.scan_parquet(pub.val_idx_path), on=ROW_ID_COL, how="inner")
+            .sort(ROW_ID_COL)
+            .collect()
+        )
+        sample_clean = clean_val_pl.sample(n=min(int(n_kept), clean_val_pl.height), seed=seed + 9000 + idx_cell)
+        clean_ov_path = tmp_path / "det_clean" / f"clean_ss_{idx_cell}.parquet"
+        clean_ov_path.parent.mkdir(parents=True, exist_ok=True)
+        sample_clean.write_parquet(clean_ov_path)
+        res_c = inspect_data_shift(
+            manifest,
+            settings,
+            split_parquet_overrides={SplitName.VALIDATION: clean_ov_path},
+            seed=seed,
+            n_jobs=1,
+        )
+        det_clean_rows.append({"flagged": res_c.finding is not None, "n_val": int(n_kept)})
+
+    dt_df = pd.DataFrame(det_tilt_rows)
+    dc_df = pd.DataFrame(det_clean_rows)
+    n_det = len(dt_df)
+    n_det_flag = int(dt_df["flagged"].sum())
+    det_w = _wilson_ci(n_det_flag, n_det)
+    n_cl = len(dc_df)
+    n_cl_flag = int(dc_df["flagged"].sum())
+    cl_w = _wilson_ci(n_cl_flag, n_cl)
+
+    flagged_only = dt_df[dt_df["flagged"]]
+    prec_flagged = float(flagged_only["precision"].mean()) if len(flagged_only) > 0 else 0.0
+    rec_flagged = float(flagged_only["recall"].mean()) if len(flagged_only) > 0 else 0.0
+    lines.append("\n[3] Shift detector on data_shift_tilt vs same-size clean VALIDATION:")
+    lines.append(
+        f"  Tilt detection rate: {n_det_flag}/{n_det} ({n_det_flag / n_det:.1%}, Wilson [{det_w[0]:.1%}, {det_w[1]:.1%}]) | "
+        f"mean domain_auc={dt_df['domain_auc'].mean():.3f}"
+    )
+    lines.append(
+        f"  Feature localization (all tilt n={n_det}): precision={dt_df['precision'].mean():.1%}, recall={dt_df['recall'].mean():.1%} | "
+        f"(among flagged n={n_det_flag}): precision={prec_flagged:.1%}, recall={rec_flagged:.1%}"
+    )
+    lines.append(
+        f"  Same-size clean false-positive rate (n={n_cl}, median val size={int(dc_df['n_val'].median())}): "
+        f"{n_cl_flag}/{n_cl} ({n_cl_flag / n_cl:.1%}, Wilson [{cl_w[0]:.1%}, {cl_w[1]:.1%}])"
+    )
     print("\n".join(lines))

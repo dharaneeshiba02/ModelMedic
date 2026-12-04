@@ -24,9 +24,15 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OrdinalEncoder
 
+from modelmedic.adapters.base import ModelAdapter
 from modelmedic.data.io import ROW_ID_COL
 from modelmedic.data.settings_loader import AppSettings
-from modelmedic.detectors._shared import load_sampled_train_or_val
+from modelmedic.data.splits import to_public_manifest
+from modelmedic.detectors._shared import (
+    load_sampled_train_or_val,
+    resolve_feature_columns,
+    scan_public_split_lazy,
+)
 from modelmedic.types import (
     ConfidenceInterval,
     DatasetSettings,
@@ -725,3 +731,40 @@ def detect_data_shift(
         confidence_level=confidence_level,
         seed=seed,
     ).finding
+
+
+def measure_shift_accuracy_drop(
+    adapter: ModelAdapter,
+    manifest: SplitManifest | PublicSplitManifest,
+    settings: DatasetSettings,
+    shifted_val_path: Path,
+    *,
+    min_drop: float = 0.03,
+) -> tuple[bool, float, float, float]:
+    """Check whether covariate shift materialized as >= `min_drop` VALIDATION accuracy drop.
+
+    Uses TRAIN/VALIDATION schema & original clean VALIDATION vs `shifted_val_path` only;
+    never touches vault or test splits. Returns `(materialized, clean_acc, shifted_acc, drop)`.
+    """
+    pub = to_public_manifest(manifest) if isinstance(manifest, SplitManifest) else manifest
+    clean_val_pl = (
+        scan_public_split_lazy(pub, SplitName.VALIDATION, {})
+        .sort(ROW_ID_COL)
+        .collect(engine="streaming")
+    )
+    shifted_val_pl = pl.scan_parquet(shifted_val_path).sort(ROW_ID_COL).collect(engine="streaming")
+    if clean_val_pl.height == 0 or shifted_val_pl.height == 0:
+        raise ValueError("Clean and shifted VALIDATION splits must both be non-empty.")
+
+    clean_pd = clean_val_pl.to_pandas()
+    shifted_pd = shifted_val_pl.to_pandas()
+    feature_cols = resolve_feature_columns(list(clean_pd.columns), adapter, settings)
+
+    classes = adapter.classes_
+    clean_pred = classes[np.argmax(adapter.predict_proba(clean_pd[feature_cols]), axis=1)]
+    shifted_pred = classes[np.argmax(adapter.predict_proba(shifted_pd[feature_cols]), axis=1)]
+
+    clean_acc = float(np.mean(clean_pd[settings.target_column].to_numpy() == clean_pred))
+    shifted_acc = float(np.mean(shifted_pd[settings.target_column].to_numpy() == shifted_pred))
+    drop = clean_acc - shifted_acc
+    return drop >= min_drop, round(clean_acc, 6), round(shifted_acc, 6), round(drop, 6)

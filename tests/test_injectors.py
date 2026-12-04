@@ -16,7 +16,7 @@ from modelmedic.data.splits import (
     load_split_lazy,
     load_split_manifest,
 )
-from modelmedic.injectors.data_shift import inject_data_shift
+from modelmedic.injectors.data_shift import inject_data_shift, inject_data_shift_tilt
 from modelmedic.injectors.noisy_labels import (
     inject_noisy_labels,
     inject_noisy_labels_asymmetric,
@@ -176,6 +176,7 @@ def test_injectors_do_not_modify_original_manifest_or_parquet(tmp_path: Path) ->
     inject_noisy_labels(manifest, settings, severity=0.2, seed=2, out_dir=tmp_path / "o2")
     inject_noisy_labels_asymmetric(manifest, settings, severity=0.2, seed=5, out_dir=tmp_path / "o2b")
     inject_data_shift(manifest, settings, severity=0.4, seed=3, out_dir=tmp_path / "o3", scenario_id="o3")
+    inject_data_shift_tilt(manifest, settings, severity=0.4, seed=6, out_dir=tmp_path / "o3b", scenario_id="o3b")
 
     # Original manifest hash & all 4 index files still verify cleanly
     verified = load_split_manifest(tmp_path / "splits" / "manifest.json")
@@ -367,3 +368,89 @@ def test_noisy_labels_asymmetric_train_only_class_pair_and_vault_independent(
     )
     assert r1.ground_truth.details == r3.ground_truth.details
     assert VaultAccess().audit_log == []
+
+
+def test_data_shift_tilt_determinism_labels_intact_overlap_and_vault_independent(
+    tmp_path: Path,
+) -> None:
+    manifest, settings = _make_split_dataset(tmp_path / "base", n_rows=600)
+
+    r1 = inject_data_shift(
+        manifest,
+        settings,
+        severity=0.50,
+        seed=31,
+        out_dir=tmp_path / "t1",
+        scenario_id="tilt_a",
+        mode="data_shift_tilt",
+    )
+    r2 = inject_data_shift_tilt(
+        manifest,
+        settings,
+        severity=0.50,
+        seed=31,
+        out_dir=tmp_path / "t2",
+        scenario_id="tilt_b",
+    )
+    assert r1.ground_truth.failure_type == FailureType.DATA_SHIFT
+    assert r1.ground_truth.details == r2.ground_truth.details
+    assert r1.ground_truth.details["mode"] == "data_shift_tilt"
+    assert r1.ground_truth.details["labels_modified"] is False
+    assert r1.ground_truth.details["seed"] == 31
+    assert isinstance(r1.ground_truth.details["beta"], float)
+    assert r1.ground_truth.details["feature"] in {"x0", "x1"}
+    assert SplitName.TRAIN not in r1.split_parquet_overrides
+    assert set(r1.split_parquet_overrides.keys()) == {
+        SplitName.VALIDATION,
+        SplitName.VAULT,
+        SplitName.TEST,
+    }
+
+    # Labels & kept feature values remain exact subset (overlap preserved, no extrapolation)
+    for split_name in (SplitName.VALIDATION, SplitName.TEST):
+        orig = load_split_lazy(manifest, split_name).sort(ROW_ID_COL).collect()
+        tilted = pl.read_parquet(r1.split_parquet_overrides[split_name]).sort(ROW_ID_COL)
+        assert 1 <= tilted.height < orig.height
+        kept_ids = set(tilted[ROW_ID_COL].to_list())
+        assert kept_ids.issubset(set(orig[ROW_ID_COL].to_list()))
+        expected = orig.filter(pl.col(ROW_ID_COL).is_in(list(kept_ids))).sort(ROW_ID_COL)
+        assert tilted["target"].to_list() == expected["target"].to_list()
+        assert np.allclose(tilted["x0"].to_numpy(), expected["x0"].to_numpy())
+        assert np.allclose(tilted["x1"].to_numpy(), expected["x1"].to_numpy())
+
+    # Manifest content hash remains intact and TRAIN untouched
+    assert (
+        load_split_manifest(tmp_path / "base" / "splits" / "manifest.json").content_hash
+        == manifest.content_hash
+    )
+    assert load_split_lazy(manifest, SplitName.TRAIN).collect().height == manifest.row_counts["train"]
+
+    # Vault independence: extreme modification of VAULT rows never alters tilt_spec (feature/beta) or VAL kept rows
+    vault_ids = set(pl.read_parquet(manifest.vault_idx_path)[ROW_ID_COL].to_list())
+    df_base = pl.read_parquet(manifest.parquet_path)
+    df_mod = df_base.with_columns(
+        pl.when(pl.col(ROW_ID_COL).is_in(list(vault_ids)))
+        .then(pl.col("x0") * 100.0 + 50.0)
+        .otherwise(pl.col("x0"))
+        .alias("x0"),
+        pl.when(pl.col(ROW_ID_COL).is_in(list(vault_ids)))
+        .then(pl.col("x1") * -80.0)
+        .otherwise(pl.col("x1"))
+        .alias("x1"),
+    )
+    mod_pq = tmp_path / "mod" / "mod.parquet"
+    mod_pq.parent.mkdir(parents=True, exist_ok=True)
+    df_mod.write_parquet(mod_pq)
+    manifest2 = create_four_way_split(mod_pq, settings, tmp_path / "mod" / "splits", seed=42)
+    r3 = inject_data_shift_tilt(
+        manifest2,
+        settings,
+        severity=0.50,
+        seed=31,
+        out_dir=tmp_path / "t3",
+        scenario_id="tilt_c",
+    )
+    assert r1.ground_truth.details["tilt_spec"] == r3.ground_truth.details["tilt_spec"]
+    val_1 = pl.read_parquet(r1.split_parquet_overrides[SplitName.VALIDATION])[ROW_ID_COL].to_list()
+    val_3 = pl.read_parquet(r3.split_parquet_overrides[SplitName.VALIDATION])[ROW_ID_COL].to_list()
+    assert val_1 == val_3
