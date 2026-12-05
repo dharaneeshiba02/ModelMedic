@@ -55,7 +55,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests", "."]
 addopts = '-v --tb=short -m "not slow"'
 asyncio_default_fixture_loop_scope = "function"
 markers = [

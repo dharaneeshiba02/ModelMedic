@@ -11,6 +11,7 @@ import polars as pl
 import pytest
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
+from mysql_support import drop_all_mysql_tables, validate_mysql_test_url
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
@@ -44,7 +45,6 @@ from modelmedic.types import (
     SplitName,
     TaskType,
 )
-from tests.conftest import _drop_all_mysql_tables, validate_mysql_test_url
 
 
 def _small_pipeline_fixture(
@@ -366,7 +366,7 @@ def test_mysql_alembic_single_head_and_downgrade_upgrade_roundtrip(
     assert len(heads) == 1
 
     # Downgrade to base -> verify tables removed -> upgrade back to head -> verify schema restored
-    _drop_all_mysql_tables(mysql_clean_engine)
+    drop_all_mysql_tables(mysql_clean_engine)
     command.upgrade(cfg, "head")
     expected = set(Base.metadata.tables.keys())
     assert expected.issubset(set(inspect(mysql_clean_engine).get_table_names()))

@@ -8,74 +8,20 @@ from pathlib import Path
 
 import pytest
 from dotenv import dotenv_values
-from sqlalchemy import Engine, text
-from sqlalchemy.engine import make_url
+from mysql_support import (
+    drop_all_mysql_tables,
+    truncate_all_mysql_tables,
+    validate_mysql_test_url,
+)
+from sqlalchemy import Engine
 
 from alembic import command
 from modelmedic.db.engine import build_alembic_config, get_engine, redact_db_error
-from modelmedic.db.models import Base
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _DOTENV_VALUES = dotenv_values(_PROJECT_ROOT / ".env")
 if "MYSQL_TEST_URL" not in os.environ and _DOTENV_VALUES.get("MYSQL_TEST_URL"):
     os.environ["MYSQL_TEST_URL"] = str(_DOTENV_VALUES["MYSQL_TEST_URL"])
-
-
-def validate_mysql_test_url(
-    mysql_url: str | None,
-    runtime_url: str | None = None,
-) -> str:
-    """Validate `MYSQL_TEST_URL` safety; skip if missing, fail loudly if unsafe."""
-    if not mysql_url or not mysql_url.strip():
-        pytest.skip("MYSQL_TEST_URL is not set; run scripts\\setup_mysql.ps1 to enable MySQL tests.")
-
-    parsed_test = make_url(mysql_url.strip())
-    test_db_name = parsed_test.database or ""
-    if not test_db_name.endswith("_test"):
-        pytest.fail(
-            f"Refusing to run MySQL tests: database name '{test_db_name}' must end with '_test'.",
-            pytrace=False,
-        )
-
-    if runtime_url and runtime_url.strip():
-        try:
-            parsed_rt = make_url(runtime_url.strip())
-            same_target = (
-                parsed_test.host == parsed_rt.host
-                and parsed_test.port == parsed_rt.port
-                and (parsed_test.database or "") == (parsed_rt.database or "")
-            )
-        except Exception:
-            same_target = mysql_url.strip() == runtime_url.strip()
-        if same_target:
-            pytest.fail(
-                "Refusing to run MySQL tests: MYSQL_TEST_URL points to the runtime DATABASE_URL.",
-                pytrace=False,
-            )
-
-    return mysql_url.strip()
-
-
-def _drop_all_mysql_tables(engine: Engine) -> None:
-    with engine.begin() as conn:
-        conn.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
-        try:
-            Base.metadata.drop_all(bind=conn)
-            conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
-        finally:
-            conn.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
-
-
-def truncate_all_mysql_tables(engine: Engine) -> None:
-    """Truncate all application tables in dependency-safe order while keeping schema intact."""
-    table_names = [tbl.name for tbl in reversed(Base.metadata.sorted_tables)]
-    with engine.begin() as conn:
-        conn.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
-        try:
-            for name in table_names:
-                conn.execute(text(f"TRUNCATE TABLE `{name}`"))
-        finally:
-            conn.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
 
 
 @pytest.fixture(autouse=True)
@@ -101,7 +47,7 @@ def mysql_engine(mysql_test_url: str) -> Iterator[Engine]:
     """Session-scoped MySQL 8 test engine with clean Alembic schema before and cleanup after."""
     eng = get_engine(db_url=mysql_test_url)
     try:
-        _drop_all_mysql_tables(eng)
+        drop_all_mysql_tables(eng)
         cfg = build_alembic_config(mysql_test_url)
         command.upgrade(cfg, "head")
     except Exception as exc:
@@ -114,7 +60,7 @@ def mysql_engine(mysql_test_url: str) -> Iterator[Engine]:
     yield eng
 
     try:
-        _drop_all_mysql_tables(eng)
+        drop_all_mysql_tables(eng)
     finally:
         eng.dispose()
 

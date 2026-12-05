@@ -285,3 +285,23 @@ def test_settings_rejects_out_of_range_m2_thresholds(
         monkeypatch.delenv(k, raising=False)
     with pytest.raises(SettingsError):
         load_app_settings(env_file=env_file)
+
+
+def test_no_test_file_imports_from_tests_package() -> None:
+    """Guard against `from tests.*` / `import tests.*` which breaks plain `pytest` collection."""
+    import ast
+
+    tests_dir = Path(__file__).resolve().parent
+    offenders: list[str] = []
+    for path in sorted(tests_dir.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "tests" or alias.name.startswith("tests."):
+                        offenders.append(f"{path.name}:{node.lineno}: import {alias.name}")
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod == "tests" or mod.startswith("tests."):
+                    offenders.append(f"{path.name}:{node.lineno}: from {mod} import ...")
+    assert not offenders, "Forbidden `tests.` imports break plain `pytest`: " + "; ".join(offenders)
