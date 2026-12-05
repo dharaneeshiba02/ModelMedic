@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from urllib.parse import quote
 
 import pytest
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect
+from sqlalchemy import Engine, inspect
 from sqlalchemy.exc import IntegrityError
 
 from alembic import command
@@ -227,17 +226,5 @@ def test_db_connection_and_alembic_failures_mask_passwords() -> None:
 
 
 @pytest.mark.mysql
-def test_mysql_live_migration_optional() -> None:
-    mysql_url = os.getenv("MYSQL_TEST_URL")
-    if not mysql_url:
-        pytest.skip("MYSQL_TEST_URL is not set")
-    try:
-        cfg = _alembic_cfg(mysql_url)
-        command.upgrade(cfg, "head")
-        eng = get_engine(db_url=mysql_url)
-        try:
-            assert EXPECTED_TABLES.issubset(set(inspect(eng).get_table_names()))
-        finally:
-            eng.dispose()
-    except Exception as exc:
-        pytest.fail(f"MySQL live migration failed: {redact_db_error(exc, mysql_url)}", pytrace=False)
+def test_mysql_live_migration_optional(mysql_clean_engine: Engine) -> None:
+    assert EXPECTED_TABLES.issubset(set(inspect(mysql_clean_engine).get_table_names()))

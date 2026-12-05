@@ -82,11 +82,49 @@ class EventBus:
     def history(self, run_id: int, after_seq: int = 0) -> list[RunEvent]:
         """Return recorded events for `run_id` with `seq_no > after_seq`."""
         with self._lock:
-            return [ev for ev in self._events[run_id] if ev.seq_no > after_seq]
+            cached = [ev for ev in self._events[run_id] if ev.seq_no > after_seq]
+        if cached or self._engine is None:
+            return cached
+        with get_session(engine=self._engine) as session:
+            steps = Repository(session).list_steps(run_id)
+            out: list[RunEvent] = []
+            for st in steps:
+                if st.seq_no <= after_seq:
+                    continue
+                try:
+                    ev_type = RunEventType(st.event_type)
+                except ValueError:
+                    continue
+                out.append(
+                    RunEvent(
+                        run_id=run_id,
+                        seq_no=st.seq_no,
+                        timestamp=st.created_at,
+                        agent=st.agent_name,
+                        event_type=ev_type,
+                        status_text=st.status_text,
+                        payload=dict(st.payload_json or {}),
+                    )
+                )
+            return out
 
     def is_closed(self, run_id: int) -> bool:
         with self._lock:
-            return run_id in self._closed
+            if run_id in self._closed:
+                return True
+        if self._engine is None:
+            return False
+        terminal = {RunEventType.RUN_FINISHED, RunEventType.RUN_FAILED}
+        if any(ev.event_type in terminal for ev in self.history(run_id)):
+            return True
+        with get_session(engine=self._engine) as session:
+            run = Repository(session).get_run(run_id)
+            return run is not None and run.status in {
+                "completed",
+                "no_safe_repair",
+                "failed",
+                "awaiting_approval",
+            }
 
     def subscribe(self, run_id: int, loop: asyncio.AbstractEventLoop) -> asyncio.Queue[RunEvent | None]:
         queue: asyncio.Queue[RunEvent | None] = asyncio.Queue()

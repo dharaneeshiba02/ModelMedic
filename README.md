@@ -58,6 +58,11 @@ ModelMedic uses **MySQL 8 Community Server** (free) at runtime via `DATABASE_URL
    powershell -ExecutionPolicy Bypass -File scripts\setup_mysql.ps1
    ```
 3. Type your MySQL `root` password and a new password for `modelmedic_user` **only into the hidden prompt** (passwords are never echoed, logged, stored in shell history, or written to tracked files). The script creates `modelmedic` and `modelmedic_test`, writes URL-encoded credentials to local `.env`, runs `alembic upgrade head`, runs `pytest -q -m mysql`, and confirms `.env` is ignored by Git.
+4. Run only the live MySQL integration tests anytime with:
+   ```powershell
+   pytest -q -m mysql
+   ```
+   `tests/conftest.py` loads `.env` automatically (`override=False`) and runs `pytest -m mysql` tests in `pytest -q` whenever `MYSQL_TEST_URL` is set (requiring a `*_test` database distinct from `DATABASE_URL`). If `MYSQL_TEST_URL` is unset, those tests skip with a reminder to run `scripts\setup_mysql.ps1`.
 
 ## Database Migrations (Alembic)
 

@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-05 22:50 IST
-Current status: Completed Group F (`src/modelmedic/pipeline/run_loop.py`, `tests/test_e2e_m2.py` S1–S6 + SSE/DB/MLflow/VAULT/idempotency contracts). Ready for review before Group G.
+Last updated: 2026-12-05 23:09 IST
+Current status: Enabled and expanded real MySQL 8 test suite (`tests/conftest.py` `.env` auto-load + `_test` safety guard + session Alembic schema, `tests/test_mysql.py` 8/8 passing in `25.12s`), and fixed 3 MySQL-specific bugs (`dataset_source_enum`, `Dataset.name` lookup in `_ensure_db_run`, DB-backed `EventBus.history`/`is_closed` SSE replay). Ready for review before Group G.
 Branch: Shiba-m2
-Last commit: f3c345c Add Group E-c 50/15/20/15 split default, 20k-row medium grid, raw/family evals, and sub-5m tests
+Last commit: 11d5779 Add Group F end-to-end repair pipeline, S1-S6 tests, and contracts
 
 ---
 
@@ -138,6 +138,7 @@ Last commit: f3c345c Add Group E-c 50/15/20/15 split default, 20k-row medium gri
 
 ## Task log (newest first)
 
+- **2026-12-05 — Live MySQL 8 Test Suite (`tests/conftest.py`, `tests/test_mysql.py`, `tests/test_db.py`):** Auto-loaded `.env` (`override=False`), enforced `_test` suffix and `MYSQL_TEST_URL != DATABASE_URL` safety guards, added session-scoped Alembic schema setup/teardown + per-test truncation, and expanded `@pytest.mark.mysql` coverage to 8 tests (`25.12s`, 0 skips): Repository CRUD, clean & repair pipeline persistence, JSON/FK/unique/timestamp checks, 2-thread concurrent step writes, FastAPI SSE replay from MySQL, and Alembic single-head downgrade/upgrade round-trip. Fixed 3 MySQL-specific bugs (`dataset_source_enum` `"upload"`, `Dataset.name` lookup in `run_loop._ensure_db_run`, and DB-backed `EventBus.history`/`is_closed` for SSE on finished runs).
 - **2026-12-05 — Group F (End-to-End Pipeline):** Implemented `src/modelmedic/pipeline/run_loop.py` (`run_repair_pipeline` returning `PipelineResult` with S1–S6 stages, idempotent `run_id` cache, DB + MLflow + `EventBus` SSE persistence, smart/fallback/playbook/random/injected chooser support, and static VAULT guard), added `PipelineStatus`/`PipelineAttempt`/`PipelineResult` in `types.py`, `chooser_policy`/`chooser_weights_path` in `settings_loader.py`/`.env.example`, and `tests/test_e2e_m2.py` (S1–S6 + contract checks).
 - **2026-12-05 — Group E-c (50/15/20/15 split & 20k-row medium grid):** Updated `DEFAULT_RATIOS` and `AppSettings.split_ratios` to `(0.50, 0.15, 0.20, 0.15)` (`D-M2-09`), added `chooser_grid_rows` (`20,000`) and chunked `scenario_slice` support to `chooser/grid.py`, added raw VAULT gain, failure-family breakdown, power stats, and `best_single_action` comparisons to `chooser/offline_eval.py`, rebuilt the 150-scenario medium grid (`20,000` rows on synthetic datasets, `1,400` on `synth_credit_tabular`), re-ran `random`/`LODO`/`LOFO`, and shrank `small` test grid to `250` rows so `pytest -q` stays under 5 minutes.
 - **2026-12-05 — Group E-b (Grid builder & offline evaluation):** Cleared all 16 E-a `pyrefly` warnings in `src/modelmedic/chooser/`, added `chooser_grid_size` and `chooser_max_attempts` settings, added `Repository` `ChooserVersion` methods, implemented `src/modelmedic/chooser/grid.py` (`build_outcome_grid` with Half-A materialization, Half-B reward, Verifier per cell, per-cell JSONL+Parquet resume) and `src/modelmedic/chooser/offline_eval.py` (`evaluate_offline` for `random`, `leave_one_dataset_out`, `leave_one_family_out` with strict `ALLOWED_TRAINING_COLUMNS` vault-column guard), ran the 150-scenario / 1,697-cell medium grid + all 3 split modes, and recorded results + `D-M2-08`.

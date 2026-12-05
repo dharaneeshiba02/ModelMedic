@@ -153,17 +153,27 @@ def _ensure_db_run(
         repo.session.flush()
         return existing.id
 
+    from sqlalchemy import select
+
+    from modelmedic.db.models import Dataset, Run
+
     resolved_ds_id = dataset_id
     if resolved_ds_id is None:
-        ds = repo.create_dataset(
-            name=manifest.dataset_id,
-            source="pipeline",
-            parquet_path=str(manifest.parquet_path),
-            row_count=sum(manifest.row_counts.values()),
-            col_count=len(adapter.metadata.feature_names or []) or 1,
-            settings_json=settings.model_dump(mode="json"),
+        existing_ds = repo.session.scalar(
+            select(Dataset).where(Dataset.name == manifest.dataset_id)
         )
-        resolved_ds_id = ds.id
+        if existing_ds is not None:
+            resolved_ds_id = existing_ds.id
+        else:
+            ds = repo.create_dataset(
+                name=manifest.dataset_id,
+                source="upload",
+                parquet_path=str(manifest.parquet_path),
+                row_count=sum(manifest.row_counts.values()),
+                col_count=len(adapter.metadata.feature_names or []) or 1,
+                settings_json=settings.model_dump(mode="json"),
+            )
+            resolved_ds_id = ds.id
 
     resolved_model_id = model_id
     if resolved_model_id is None:
@@ -177,8 +187,6 @@ def _ensure_db_run(
             dataset_id=resolved_ds_id,
         )
         resolved_model_id = mod.id
-
-    from modelmedic.db.models import Run
 
     run = Run(
         id=run_id,
