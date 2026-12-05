@@ -121,9 +121,14 @@ class AppSettings(BaseSettings):
     verifier_bootstrap_resamples: int = Field(default=200, ge=20)
     verifier_harm_mode: Literal["point", "upper_bound"] = Field(default="point")
 
+    chooser_algorithm: Literal["linucb", "thompson_sampling"] = Field(default="linucb")
     chooser_alpha: float = Field(default=1.0, gt=0.0)
+    chooser_ridge_lambda: float = Field(default=1.0, gt=0.0)
+    chooser_thompson_noise_std: float = Field(default=0.1, gt=0.0)
+    chooser_harm_weight: float = Field(default=1.0, ge=0.0)
     chooser_time_ref_sec: float = Field(default=30.0, gt=0.0)
     chooser_time_weight: float = Field(default=0.05, ge=0.0)
+    chooser_reward_clip: float = Field(default=1.0, gt=0.0)
 
     stop_target_metric_value: float = Field(default=0.95, gt=0.0, le=1.0)
     stop_patience: int = Field(default=3, ge=1)

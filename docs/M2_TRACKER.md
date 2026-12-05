@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-05 20:00 IST
-Current status: Completed D2 Verifier hardening & calibration (`candidate_fingerprint` binding, `verifier_harm_mode`, small other-group exclusion, 108-scenario Winner's Curse, and 10%/20%/30% VAULT power study). Ready for review before Group E.
+Last updated: 2026-12-05 20:15 IST
+Current status: Completed Group E-a Smart Chooser core (`interface.py`, `context.py`, `reward.py`, `bandit.py`, `baselines.py`, static VAULT/evaluator isolation guard, `tests/test_chooser.py`). Ready for review before E-b (`offline_eval.py`, LODO/LOFO).
 Branch: Shiba-m2
-Last commit: f0c56fb Add C5 repair_isolation/handshake and Group D Verifier, Critic, Stop Rules, and calibration
+Last commit: 56dd6c3 Add D2 Verifier hardening, harm modes, calibration & power vs VAULT study
 
 ---
 
@@ -32,10 +32,10 @@ Last commit: f0c56fb Add C5 repair_isolation/handshake and Group D Verifier, Cri
 - [x] A3. `verifier/stop_rules.py` (+ `critic.py` & `approvals` recording) — target reached, plateau over last 3 attempts (`stop_patience=3`), attempt budget, hidden time cap (`normalized_time_used`), `"no safe repair, original kept"` outcome, `awaiting_approval` state, `record_approval`, and `tests/test_verifier.py`
 
 ### Group E — Smart Chooser (src/modelmedic/chooser/)
-- [ ] D1. `chooser/context.py` — build context vector (failure one-hot, severity, group size, family, adapter level, log rows, n_features, imbalance, time used, tried repairs) & mask invalid arms
-- [ ] D2. `chooser/bandit.py` & `chooser/reward.py` — LinUCB / Thompson Sampling, fixed-playbook cold start, `chooser_versions` DB persistence, clipped VALIDATION reward
+- [x] D1. `chooser/context.py` & `chooser/interface.py` — build fixed-length versioned context vector (failure one-hot, severity, group size fraction, noise rate & concentration, max PSI, domain AUC, family, adapter level, log rows, n_features, imbalance, time used, tried repairs), dynamic `RepairRegistry` `ActionSpec` catalog + `STOP`, action masking, aggregates-only LLM payload + hybrid hooks
+- [x] D2. `chooser/bandit.py` & `chooser/reward.py` — disjoint LinUCB & Linear Thompson Sampling (`chooser_algorithm`), JSON version save/load + SHA-256 fingerprint, clipped VALIDATION reward matching Verifier `harm_elsewhere` rule
 - [ ] D3. `chooser/offline_eval.py` — cached grid builder (resumable), bandit replay (only chosen reward revealed), LODO and LOFO generalization evaluation, regret vs oracle
-- [ ] D4. `chooser/baselines.py` — `random`, `try_everything`, `fixed_playbook`, `oracle`, plus `llm_only` slot, and `tests/test_chooser.py`
+- [x] D4. `chooser/baselines.py` — `RandomBaseline`, `TryEverythingBaseline`, `FixedPlaybookBaseline`, `OracleBaseline`, offline `LLMOnlySlot`, and `tests/test_chooser.py` + static VAULT guard in `tests/test_splits_harden.py`
 
 ### Group F — Integration (src/modelmedic/pipeline/run_loop.py)
 - [ ] A4. `pipeline/run_loop.py` — end-to-end loop: scenario -> baseline -> detectors -> diagnostics -> chooser -> repair -> stop rules -> Verifier -> approval -> DB + real EventBus; E2E tests S1–S6 + contract tests
@@ -116,6 +116,7 @@ Last commit: f0c56fb Add C5 repair_isolation/handshake and Group D Verifier, Cri
 
 ## Task log (newest first)
 
+- **2026-12-05 — Group E-a (Smart Chooser core):** Added `src/modelmedic/chooser/{interface.py, context.py, reward.py, bandit.py, baselines.py, __init__.py}` plus `AppSettings`/`.env.example` chooser knobs (`chooser_algorithm`, `chooser_ridge_lambda`, `chooser_thompson_noise_std`, `chooser_harm_weight`, `chooser_reward_clip`), static VAULT/verifier isolation guard in `tests/test_splits_harden.py`, and unit/bandit tests in `tests/test_chooser.py`. Recorded `D-M2-07` in `docs/DECISIONS.md`.
 - **2026-12-05 — D2 (Verifier hardening, harm modes, calibration & power vs VAULT size):** Bound cached VAULT ledger results in `data/splits.py` and `verifier/evaluator.py` to deterministic SHA-256 `candidate_fingerprint` (same candidate returns `cached=True`, different candidate rejected without VAULT read across sequential calls, thread/process races, and process restarts). Added `verifier_harm_mode = "point" | "upper_bound"` (`settings_loader.py`, `.env.example`), excluded `< detector_min_group_size` other groups from `worst_other_group_drop` with count reporting, expanded calibration (`105` FAR, `108` Winner's Curse, `55` each TAR under both harm modes with `ACCEPTED` vs `ALL` stats), and added `test_d2_power_vs_vault_size` across `10%`, `20%`, and `30%` VAULT splits. Recorded `D-M2-06` in `docs/DECISIONS.md`.
 
 - **2026-12-04 — C5 Step 1 + Group D (`verifier/evaluator.py`, `critic.py`, `stop_rules.py`, `tests/test_verifier.py`):** Added `repair_isolation` (`"process" | "inproc"`, default `"process"`) and post-unpickle `ready_event` startup handshake in `src/modelmedic/repairs/runner.py`. Implemented `run_critic_checks` (VALIDATION-only pre-check, zero vault imports/reads), `verify_repair` (single-read per `run_id` with cross-thread/process `vault_verification_results` ledger cache, paired bootstrap CI seeded from `run_id`, `harm_elsewhere = max(0, overall_drop, worst_other_group_drop)`, `"insufficient vault evidence"` check, zero row-level logging), and `check_stop_rules` + `record_approval` (`stop_patience=3`, normalized time ratio, `awaiting_approval` / `no_safe_repair`, DB `approvals` persistence on 1-head Alembic schema verified on MySQL & SQLite). Tightened static guard in `tests/test_splits_harden.py` (`splits.py` + `verifier/evaluator.py` allowlist), updated `docs/DECISIONS.md` (`D-M2-05`), and ran Verifier calibration + Winner's Curse study.

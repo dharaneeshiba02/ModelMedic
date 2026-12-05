@@ -160,6 +160,18 @@ def test_public_manifest_omits_vault_and_static_source_guard() -> None:
         assert "vault_idx_path" not in txt
         assert "load_split_lazy" not in txt
 
+    chooser_files = sorted((src_root / "chooser").rglob("*.py"))
+    assert chooser_files, "Expected src/modelmedic/chooser/ files to exist."
+    for chooser_file in chooser_files:
+        raw_txt = chooser_file.read_text(encoding="utf-8")
+        stripped_txt = _strip_docstrings_and_comments(raw_txt)
+        assert "vault" not in raw_txt.lower(), f"Found 'vault' reference in {chooser_file.name}"
+        assert "verifier.evaluator" not in stripped_txt and "verifier" not in stripped_txt
+        assert "data.splits" not in stripped_txt
+        assert "VaultAccess" not in stripped_txt
+        assert "SplitName.VAULT" not in stripped_txt
+        assert "vault_idx_path" not in stripped_txt
+
 
 def test_public_manifest_view_fields(tmp_path: Path) -> None:
     pq, settings = _make_parquet(tmp_path, n_rows=100)
