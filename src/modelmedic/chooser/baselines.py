@@ -58,7 +58,7 @@ class RandomBaseline:
     """Seeded uniform random baseline over currently available actions."""
 
     def __init__(self, *, seed: int = 42) -> None:
-        self.seed = int(seed)
+        self.seed = seed
         self._rng = np.random.default_rng(self.seed)
 
     def select_action(

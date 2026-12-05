@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-05 20:15 IST
-Current status: Completed Group E-a Smart Chooser core (`interface.py`, `context.py`, `reward.py`, `bandit.py`, `baselines.py`, static VAULT/evaluator isolation guard, `tests/test_chooser.py`). Ready for review before E-b (`offline_eval.py`, LODO/LOFO).
+Last updated: 2026-12-05 21:10 IST
+Current status: Completed Group E-b (`chooser/grid.py`, `chooser/offline_eval.py`, `tests/test_chooser_offline.py`, `Repository` `ChooserVersion` persistence, medium 150-scenario / 1,697-cell grid + random/LODO/LOFO evaluation). Ready for review before Group F.
 Branch: Shiba-m2
-Last commit: 56dd6c3 Add D2 Verifier hardening, harm modes, calibration & power vs VAULT study
+Last commit: efb0bf9 Add Group E-a Smart Chooser core, baselines, reward, context, and guards
 
 ---
 
@@ -34,7 +34,7 @@ Last commit: 56dd6c3 Add D2 Verifier hardening, harm modes, calibration & power 
 ### Group E — Smart Chooser (src/modelmedic/chooser/)
 - [x] D1. `chooser/context.py` & `chooser/interface.py` — build fixed-length versioned context vector (failure one-hot, severity, group size fraction, noise rate & concentration, max PSI, domain AUC, family, adapter level, log rows, n_features, imbalance, time used, tried repairs), dynamic `RepairRegistry` `ActionSpec` catalog + `STOP`, action masking, aggregates-only LLM payload + hybrid hooks
 - [x] D2. `chooser/bandit.py` & `chooser/reward.py` — disjoint LinUCB & Linear Thompson Sampling (`chooser_algorithm`), JSON version save/load + SHA-256 fingerprint, clipped VALIDATION reward matching Verifier `harm_elsewhere` rule
-- [ ] D3. `chooser/offline_eval.py` — cached grid builder (resumable), bandit replay (only chosen reward revealed), LODO and LOFO generalization evaluation, regret vs oracle
+- [x] D3. `chooser/offline_eval.py` & `chooser/grid.py` — cached grid builder (resumable per-cell JSONL+Parquet, Half-A materialization / Half-B reward, Verifier per cell), bandit replay (only chosen reward revealed), LODO and LOFO generalization evaluation, regret vs oracle, `ChooserVersion` DB persistence, and `tests/test_chooser_offline.py`
 - [x] D4. `chooser/baselines.py` — `RandomBaseline`, `TryEverythingBaseline`, `FixedPlaybookBaseline`, `OracleBaseline`, offline `LLMOnlySlot`, and `tests/test_chooser.py` + static VAULT guard in `tests/test_splits_harden.py`
 
 ### Group F — Integration (src/modelmedic/pipeline/run_loop.py)
@@ -112,10 +112,17 @@ Last commit: 56dd6c3 Add D2 Verifier hardening, harm modes, calibration & power 
     - `30%` VAULT (`TRAIN` drops `60% -> 45%`): `FAR=0/30`; `[point]` `noise` `9/30` (`30.0%`), `oversample` `2/30` (`6.7%`); `[upper_bound]` `noise` `4/30` (`13.3%`), `oversample` `0/30` (`0.0%`).
     - **Policy trade-off (`D-M2-06`):** Keep `verifier_harm_mode="point"` as default; `20%` VAULT provides the best empirical power vs TRAIN-size balance, whereas `"upper_bound"` roughly halves TAR at 10% VAULT without reducing FAR below `0.0%`.
 
+- **Group E-b — Smart Chooser Offline Grid & Generalization (`chooser/grid.py`, `chooser/offline_eval.py`, medium grid = `150` scenarios / `1,697` cells across 3 datasets × 5 model families × 10 modes, `95` materialized on Half A, `4` scenarios / `10` cells Verifier-accepted on 10% VAULT):**
+  - **`random` (45 held-out scenarios, 105 train scenarios):** `thompson_sampling` (`+0.0038` [`+0.0000`, `+0.0115`], `accept=0.022`, `regret=0.0000`, `needless=0.706`, `att=2.40`) and `supervised_ref` (`+0.0038`, `needless=0.412`, `att=0.98`) matched `oracle` (`+0.0038`, `accept=0.022`), outperforming `linucb`, `context_free_bandit`, `fixed_playbook`, `random`, `try_everything`, and `best_single_action` (all `+0.0000` on this split).
+  - **`leave_one_dataset_out` (`150` scenarios across 3 dataset folds):** `linucb`, `supervised_ref`, `random`, and `try_everything` achieved `+0.0006` [`+0.0000`, `+0.0018`] (`accept=0.007`, `regret=0.0025`), beating `thompson_sampling`, `context_free_bandit`, `fixed_playbook`, and `best_single_action` (`+0.0000`); `oracle` reached `+0.0031` [`+0.0006`, `+0.0066`] (`accept=0.027`).
+  - **`leave_one_family_out` (`150` scenarios across 5 model-family folds):** `linucb`, `context_free_bandit`, and `try_everything` achieved `+0.0006` [`+0.0000`, `+0.0018`] (`regret=0.0025`), `supervised_ref` `+0.0004` [`+0.0000`, `+0.0013`], and `thompson_sampling`, `random`, `fixed_playbook`, and `best_single_action` `+0.0000`; `oracle` reached `+0.0031`.
+  - **Honest limitations observed (no tuning applied):** (1) On 10% VAULT (`140–150` rows), Verifier power is low (`4/150` accepted scenarios), compressing signal across all arms. (2) Under 105–120 1-step bandit replay scenarios with `chooser_alpha=1.0`, `linucb` and `thompson_sampling` still explore on clean/unmaterialized scenarios (`needless_repair_rate=0.706–0.764`, matching `fixed_playbook`), whereas full-info `supervised_ref` reduces needless repairs (`0.412–0.655`). Learning curve (`linucb`): `random` `[0.0, 0.0, 0.0038, 0.0]`, `LODO fold 1` `[0.0018, 0.0018, 0.0022, 0.0018]`, `LOFO fold 1` `[0.0, 0.0, 0.0, 0.0]`.
+
 ---
 
 ## Task log (newest first)
 
+- **2026-12-05 — Group E-b (Grid builder & offline evaluation):** Cleared all 16 E-a `pyrefly` warnings in `src/modelmedic/chooser/`, added `chooser_grid_size` and `chooser_max_attempts` settings, added `Repository` `ChooserVersion` methods, implemented `src/modelmedic/chooser/grid.py` (`build_outcome_grid` with Half-A materialization, Half-B reward, Verifier per cell, per-cell JSONL+Parquet resume) and `src/modelmedic/chooser/offline_eval.py` (`evaluate_offline` for `random`, `leave_one_dataset_out`, `leave_one_family_out` with strict `ALLOWED_TRAINING_COLUMNS` vault-column guard), ran the 150-scenario / 1,697-cell medium grid + all 3 split modes, and recorded results + `D-M2-08`.
 - **2026-12-05 — Group E-a (Smart Chooser core):** Added `src/modelmedic/chooser/{interface.py, context.py, reward.py, bandit.py, baselines.py, __init__.py}` plus `AppSettings`/`.env.example` chooser knobs (`chooser_algorithm`, `chooser_ridge_lambda`, `chooser_thompson_noise_std`, `chooser_harm_weight`, `chooser_reward_clip`), static VAULT/verifier isolation guard in `tests/test_splits_harden.py`, and unit/bandit tests in `tests/test_chooser.py`. Recorded `D-M2-07` in `docs/DECISIONS.md`.
 - **2026-12-05 — D2 (Verifier hardening, harm modes, calibration & power vs VAULT size):** Bound cached VAULT ledger results in `data/splits.py` and `verifier/evaluator.py` to deterministic SHA-256 `candidate_fingerprint` (same candidate returns `cached=True`, different candidate rejected without VAULT read across sequential calls, thread/process races, and process restarts). Added `verifier_harm_mode = "point" | "upper_bound"` (`settings_loader.py`, `.env.example`), excluded `< detector_min_group_size` other groups from `worst_other_group_drop` with count reporting, expanded calibration (`105` FAR, `108` Winner's Curse, `55` each TAR under both harm modes with `ACCEPTED` vs `ALL` stats), and added `test_d2_power_vs_vault_size` across `10%`, `20%`, and `30%` VAULT splits. Recorded `D-M2-06` in `docs/DECISIONS.md`.
 

@@ -96,7 +96,7 @@ class SmartChooser:
         self.thompson_noise_std = resolved_ts_std
         self.seed = resolved_seed
         self.chooser_version_id = chooser_version_id
-        self.feature_dim = int(feature_dim if feature_dim is not None else len(CONTEXT_FEATURE_NAMES))
+        self.feature_dim = feature_dim if feature_dim is not None else len(CONTEXT_FEATURE_NAMES)
         if self.feature_dim < 1:
             raise ValueError(f"feature_dim must be >= 1, got {self.feature_dim}.")
 
@@ -308,7 +308,7 @@ class SmartChooser:
                 aid: {
                     "A": self._A[aid].tolist(),
                     "b": self._b[aid].tolist(),
-                    "count": int(self._counts[aid]),
+                    "count": self._counts[aid],
                 }
                 for aid in self.action_ids
             },

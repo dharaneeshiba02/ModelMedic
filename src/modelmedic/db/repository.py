@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from modelmedic.db.models import (
     Approval,
     AuditLog,
+    ChooserVersion,
     Dataset,
     ModelRecord,
     Run,
@@ -238,3 +239,33 @@ class Repository:
 
     def get_approval(self, run_id: int) -> Approval | None:
         return self.session.scalar(select(Approval).where(Approval.run_id == run_id))
+
+    def save_chooser_version(
+        self,
+        *,
+        algorithm: str,
+        train_filter_json: dict[str, Any],
+        weights_path: str,
+        eval_metrics_json: dict[str, Any],
+        trained_on_rows: int,
+    ) -> ChooserVersion:
+        """Persist a trained SmartChooser version artifact reference to `chooser_versions`."""
+        record = ChooserVersion(
+            algorithm=algorithm,
+            train_filter_json=train_filter_json,
+            weights_path=weights_path,
+            eval_metrics_json=eval_metrics_json,
+            trained_on_rows=trained_on_rows,
+        )
+        self.session.add(record)
+        self.session.flush()
+        return record
+
+    def get_chooser_version(self, version_id: int) -> ChooserVersion | None:
+        return self.session.get(ChooserVersion, version_id)
+
+    def list_chooser_versions(self, *, algorithm: str | None = None) -> list[ChooserVersion]:
+        stmt = select(ChooserVersion).order_by(ChooserVersion.id.asc())
+        if algorithm is not None:
+            stmt = stmt.where(ChooserVersion.algorithm == algorithm)
+        return list(self.session.scalars(stmt))

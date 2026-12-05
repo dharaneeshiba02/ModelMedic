@@ -331,7 +331,7 @@ def context_to_llm_payload(
                 {
                     "failure_type": finding.failure_type.value,
                     "severity": round(float(finding.severity), 6),
-                    "sample_size": int(finding.sample_size),
+                    "sample_size": finding.sample_size,
                     "has_affected_group": finding.affected_group is not None,
                     "metrics": _numeric_evidence_aggregates(finding.evidence_numbers),
                 }
@@ -343,7 +343,7 @@ def context_to_llm_payload(
             "n_findings": len(diagnosis.findings) if diagnosis is not None else (1 if context.severity > 0 else 0),
             "primary_failure": context.failure_type.value if context.severity > 0 else "clean",
             "severity": round(float(context.severity), 6),
-            "affected_group_size": int(context.affected_group_size),
+            "affected_group_size": context.affected_group_size,
         },
         "findings": findings_summary,
         "model_summary": {
@@ -352,7 +352,7 @@ def context_to_llm_payload(
         },
         "dataset_summary": {
             "log_rows": round(float(context.log_rows), 6),
-            "n_features": int(context.n_features),
+            "n_features": context.n_features,
             "class_imbalance": round(float(context.class_imbalance), 6),
         },
         "budget": {

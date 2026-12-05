@@ -129,6 +129,8 @@ class AppSettings(BaseSettings):
     chooser_time_ref_sec: float = Field(default=30.0, gt=0.0)
     chooser_time_weight: float = Field(default=0.05, ge=0.0)
     chooser_reward_clip: float = Field(default=1.0, gt=0.0)
+    chooser_grid_size: Literal["small", "medium", "full"] = Field(default="small")
+    chooser_max_attempts: int = Field(default=3, ge=1)
 
     stop_target_metric_value: float = Field(default=0.95, gt=0.0, le=1.0)
     stop_patience: int = Field(default=3, ge=1)

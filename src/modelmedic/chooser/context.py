@@ -83,7 +83,7 @@ def _compute_train_class_imbalance(manifest: PublicSplitManifest | SplitManifest
     train_split = manifest.splits.get(SplitName.TRAIN)
     if train_split is None or len(train_split.class_counts) < 2:
         return 0.0
-    counts = [int(c) for c in train_split.class_counts.values() if int(c) > 0]
+    counts = [c for c in train_split.class_counts.values() if c > 0]
     if len(counts) < 2:
         return 0.0
     max_c = max(counts)
@@ -116,21 +116,19 @@ def build_context_vector(
     primary_failure = findings[0].failure_type if findings else FailureType.SUBGROUP_DROP
     max_severity = _clamp01(max((float(f.severity) for f in findings), default=0.0))
 
-    n_train = int(manifest.row_counts.get(SplitName.TRAIN.value, 0))
-    n_val = int(manifest.row_counts.get(SplitName.VALIDATION.value, 0))
+    n_train = manifest.row_counts.get(SplitName.TRAIN.value, 0)
+    n_val = manifest.row_counts.get(SplitName.VALIDATION.value, 0)
     if n_train <= 0 and SplitName.TRAIN in manifest.splits:
-        n_train = int(manifest.splits[SplitName.TRAIN].row_count)
+        n_train = manifest.splits[SplitName.TRAIN].row_count
     if n_val <= 0 and SplitName.VALIDATION in manifest.splits:
-        n_val = int(manifest.splits[SplitName.VALIDATION].row_count)
+        n_val = manifest.splits[SplitName.VALIDATION].row_count
 
     affected_group_size = 0
     if FailureType.SUBGROUP_DROP in findings_by_type:
         sg_finding = findings_by_type[FailureType.SUBGROUP_DROP][0]
-        affected_group_size = int(
-            round(float(sg_finding.evidence_numbers.get("group_size", sg_finding.sample_size)))
-        )
+        affected_group_size = round(float(sg_finding.evidence_numbers.get("group_size", sg_finding.sample_size)))
     elif findings and findings[0].affected_group is not None:
-        affected_group_size = int(findings[0].sample_size)
+        affected_group_size = findings[0].sample_size
     affected_group_size = max(0, affected_group_size)
     affected_group_frac = _clamp01(affected_group_size / max(1, n_val))
 
@@ -159,7 +157,7 @@ def build_context_vector(
 
     n_features = len(metadata.feature_names) if metadata.feature_names else 0
     if n_features <= 0 and FailureType.DATA_SHIFT in findings_by_type:
-        n_features = int(round(float(findings_by_type[FailureType.DATA_SHIFT][0].evidence_numbers.get("n_features_checked", 0))))
+        n_features = round(float(findings_by_type[FailureType.DATA_SHIFT][0].evidence_numbers.get("n_features_checked", 0)))
     if n_features <= 0:
         n_features = max(1, len(diagnosis.feature_importance))
     n_features_norm = _clamp01(math.log1p(n_features) / math.log1p(1000))
@@ -174,7 +172,7 @@ def build_context_vector(
     resolved_time = max(0.0, float(time_used))
     normalized_time_used = _clamp01(resolved_time / max(1e-6, resolved_cap))
 
-    tried_tuple = tuple(str(a) for a in tried)
+    tried_tuple = tuple(tried)
     tried_set = set(tried_tuple)
     tried_mask = [1.0 if action_id in tried_set else 0.0 for action_id in DEFAULT_REPAIR_ACTION_IDS]
 
