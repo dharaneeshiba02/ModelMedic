@@ -30,11 +30,13 @@ def _test_settings() -> AppSettings:
         mlflow_uri="sqlite:///mlflow.db",
         DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic",
         chooser_grid_size="small",
+        chooser_grid_rows=300,
         chooser_max_attempts=3,
         verifier_bootstrap_resamples=20,
+        detector_min_group_size=10,
         detector_subgroup_bootstrap_resamples=50,
         detector_subgroup_max_resamples=200,
-        detector_noise_k_folds=3,
+        detector_noise_k_folds=2,
     )
 
 
@@ -98,6 +100,13 @@ def test_tiny_grid_build_replay_evaluate_and_db_persist(
         assert {v.algorithm for v in versions} == {"linucb", "thompson_sampling"}
 
     assert Path(res["csv_path"]).exists()
+    assert Path(res["family_csv_path"]).exists()
+    assert res["by_failure_family"]
+    assert res["family_power_stats"]
+    first_row = res["summary"][0]
+    assert "mean_raw_gain" in first_row
+    assert "diff_vs_best_single" in first_row
+    assert "raw_diff_vs_playbook" in first_row
     arms = {row["arm"] for row in res["summary"]}
     expected_arms = {
         "linucb",
@@ -153,7 +162,8 @@ def test_tiny_grid_build_replay_evaluate_and_db_persist(
 
 
 def test_grid_resume_after_interruption_gives_identical_table(
-    small_grid_bundle: tuple[pl.DataFrame, Path, Path], tmp_path: Path
+    small_grid_bundle: tuple[pl.DataFrame, Path, Path],
+    tmp_path: Path,
 ) -> None:
     full_df, _, work_dir = small_grid_bundle
     settings = _test_settings()
@@ -264,7 +274,15 @@ def test_vault_column_guard_in_offline_replay(tmp_path: Path, monkeypatch: pytes
 
 @pytest.mark.slow
 def test_medium_grid_and_offline_evaluation_slow() -> None:
-    settings = _test_settings().model_copy(update={"chooser_grid_size": "medium"})
+    settings = AppSettings(
+        data_dir=Path("data"),
+        memory_limit_mb=512,
+        mlflow_uri="sqlite:///mlflow.db",
+        DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic",
+        chooser_grid_size="medium",
+        chooser_grid_rows=20_000,
+        chooser_max_attempts=3,
+    )
     grid_path = Path("data") / "chooser_grid_medium.parquet"
     work_dir = Path("data") / ".grid_work_medium"
     df = build_outcome_grid(

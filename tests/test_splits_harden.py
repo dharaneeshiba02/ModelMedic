@@ -196,10 +196,10 @@ def test_null_targets_rejected_and_tiny_class_states_real_minimum(tmp_path: Path
     with pytest.raises(DataValidationError, match="null value"):
         create_four_way_split(null_pq, settings, tmp_path / "s_null")
 
-    # Tiny class: for default ratios (0.60, 0.15, 0.10, 0.15), minimum rows per class is 6
+    # Tiny class: for default ratios (0.50, 0.15, 0.20, 0.15), 3 minority rows cannot fill all 4 splits
     tiny_pq = tmp_path / "tiny_y.parquet"
     pl.DataFrame(
-        {ROW_ID_COL: pl.Series(range(15), dtype=pl.UInt32), "f1": [1.0] * 15, "target": [0] * 10 + [1] * 5}
+        {ROW_ID_COL: pl.Series(range(15), dtype=pl.UInt32), "f1": [1.0] * 15, "target": [0] * 12 + [1] * 3}
     ).write_parquet(tiny_pq)
-    with pytest.raises(TinyClassError, match="at least 6 rows"):
+    with pytest.raises(TinyClassError, match="at least 5 rows"):
         create_four_way_split(tiny_pq, settings, tmp_path / "s_tiny")

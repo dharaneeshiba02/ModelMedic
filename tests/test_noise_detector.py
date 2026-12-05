@@ -302,7 +302,7 @@ def test_noise_detector_false_positive_rate_across_20_clean_seeds(tmp_path: Path
     for seed in range(300, 300 + n_seeds):
         sc_dir = tmp_path / f"clean_{seed}"
         manifest, settings = _make_dataset(
-            sc_dir, seed=seed, n_rows=1200, multiclass=(seed % 2 == 0)
+            sc_dir, seed=seed, n_rows=1500, multiclass=(seed % 2 == 0)
         )
         train_df = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect().to_pandas()
         adapter = _fit_hgb(train_df, settings, seed=seed, black_box=False)

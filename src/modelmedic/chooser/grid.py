@@ -138,10 +138,16 @@ def _make_grid_dataset(
     seed: int,
     root_dir: Path,
     *,
+    target_rows: int = 20_000,
     fast_mode: bool = False,
+    ratios: tuple[float, float, float, float] | None = None,
 ) -> tuple[SplitManifest, DatasetSettings]:
-    tag = "_fast" if fast_mode else ""
-    ds_dir = root_dir / f"{dataset_name}_s{seed}{tag}"
+    ds_rows = (
+        250
+        if fast_mode
+        else (1400 if dataset_name == "synth_credit_tabular" else max(200, target_rows))
+    )
+    ds_dir = root_dir / f"{dataset_name}_s{seed}_n{ds_rows}"
     manifest_dir = ds_dir / "splits"
     pq_path = ds_dir / f"{dataset_name}.parquet"
     settings = DatasetSettings(
@@ -158,7 +164,7 @@ def _make_grid_dataset(
     rng = np.random.default_rng(seed)
 
     if dataset_name == "synth_binary_subpop":
-        n_rows = 700 if fast_mode else 1400
+        n_rows = ds_rows
         x0 = rng.normal(size=n_rows)
         x1 = rng.normal(size=n_rows)
         x2 = rng.normal(size=n_rows)
@@ -167,7 +173,7 @@ def _make_grid_dataset(
         y = (logit > 0.0).astype(int)
         df = pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y})
     elif dataset_name == "synth_multiclass_subpop":
-        n_rows = 1500
+        n_rows = ds_rows
         x0 = rng.normal(size=n_rows)
         x1 = rng.normal(size=n_rows)
         x2 = rng.normal(size=n_rows)
@@ -175,8 +181,8 @@ def _make_grid_dataset(
         score = np.where(group == "A", x0 + 0.9 * x1 + 0.2 * x2, -1.1 * x0 + 0.9 * x1 + 0.2 * x2)
         y = np.where(score < -0.5, 0, np.where(score > 0.5, 2, 1))
         df = pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y})
-    else:  # synth_credit_tabular
-        n_rows = 700 if fast_mode else 1400
+    else:  # synth_credit_tabular (kept at natural 1,400 size unless fast_mode)
+        n_rows = ds_rows
         income = rng.normal(0.0, 1.0, size=n_rows)
         debt = rng.normal(0.0, 1.0, size=n_rows)
         util = rng.normal(0.0, 1.0, size=n_rows)
@@ -204,7 +210,11 @@ def _make_grid_dataset(
     csv_path = ds_dir / f"{dataset_name}.csv"
     df.write_csv(csv_path)
     pq_path_out, _ = ingest_to_parquet(csv_path, ds_dir, settings)
-    manifest = create_four_way_split(pq_path_out, settings, manifest_dir, seed=seed)
+    manifest = (
+        create_four_way_split(pq_path_out, settings, manifest_dir, ratios=ratios, seed=seed)
+        if ratios is not None
+        else create_four_way_split(pq_path_out, settings, manifest_dir, seed=seed)
+    )
     return manifest, settings
 
 
@@ -274,7 +284,8 @@ def _fit_family_adapter(
         return SklearnAdapter(pipe, metadata=meta)
 
     if family == "hist_gbm":
-        est = HistGradientBoostingClassifier(max_iter=35, max_depth=4, random_state=seed)
+        max_it = 15 if fast_mode else 35
+        est = HistGradientBoostingClassifier(max_iter=max_it, max_depth=4, random_state=seed)
         pipe = Pipeline([("pre", pre), ("model", est)])
         pipe.fit(X_train, y_train)
         meta = ModelMetadata(
@@ -552,6 +563,9 @@ def build_outcome_grid(
     work_dir: Path | None = None,
     app_settings: AppSettings | None = None,
     grid_size: Literal["small", "medium", "full"] | None = None,
+    n_rows: int | None = None,
+    scenario_slice: tuple[int, int] | None = None,
+    drop_families_for_large: Sequence[str] = (),
     seed: int = 42,
     n_jobs: int | None = None,
     registry: RepairRegistry = DEFAULT_REGISTRY,
@@ -568,6 +582,7 @@ def build_outcome_grid(
         DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic",
     )
     resolved_size = grid_size or settings.chooser_grid_size
+    resolved_rows = n_rows if n_rows is not None else settings.chooser_grid_rows
     resolved_n_jobs = min(2, n_jobs if n_jobs is not None else settings.n_jobs)
     resolved_out = out_parquet_path or Path("data") / f"chooser_grid_{resolved_size}.parquet"
     resolved_out.parent.mkdir(parents=True, exist_ok=True)
@@ -591,13 +606,23 @@ def build_outcome_grid(
         seeds = (seed, seed + 59)
 
     scenario_plan: list[tuple[str, str, str, float, int]] = []
+    drop_set = set(drop_families_for_large)
     for ds_name in datasets:
         for fam in families:
+            if resolved_rows >= 10_000 and ds_name != "synth_credit_tabular" and fam in drop_set:
+                continue
             for mode_name, sev in scenarios_specs:
+                if resolved_size == "small" and ds_name == "synth_credit_tabular" and (
+                    fam == "hist_gbm" or mode_name == "subgroup_underrepresented"
+                ):
+                    continue
                 for sc_seed in seeds:
                     sc_id = f"{ds_name}__{fam}__{mode_name}__{sev:.2f}__s{sc_seed}"
-                    scenario_plan.append((sc_id, ds_name, fam, sev, mode_name_seed := sc_seed))
-                    del mode_name_seed
+                    scenario_plan.append((sc_id, ds_name, fam, sev, sc_seed))
+
+    if scenario_slice is not None:
+        s_start, s_end = scenario_slice
+        scenario_plan = scenario_plan[max(0, s_start) : min(len(scenario_plan), s_end)]
 
     existing_rows = _load_existing_grid_rows(resolved_out, journal_path)
     rows_by_key: dict[tuple[str, str], dict[str, Any]] = {
@@ -606,9 +631,10 @@ def build_outcome_grid(
 
     total_scenarios = len(scenario_plan)
     if verbose:
-        est_sec = max(1.0, total_scenarios * 1.5)
+        per_sc_est = 1.0 if resolved_size == "small" else (8.0 if resolved_rows >= 10_000 else 3.0)
+        est_sec = max(1.0, total_scenarios * per_sc_est)
         print(
-            f"[grid] size={resolved_size} scenarios={total_scenarios} "
+            f"[grid] size={resolved_size} rows={resolved_rows} scenarios={total_scenarios} "
             f"(already cached cells={len(rows_by_key)}) est_total~{est_sec:.0f}s"
         )
 
@@ -628,7 +654,12 @@ def build_outcome_grid(
         # Check completion marker via journal/parquet: if scenario has STOP and all non-stop actions for its mode?
         # We run detectors/splits only when STOP_ACTION_ID is missing OR we need to verify remaining actions.
         manifest, ds_settings = _make_grid_dataset(
-            ds_name, sc_seed, resolved_work / "datasets", fast_mode=(resolved_size == "small")
+            ds_name,
+            sc_seed,
+            resolved_work / "datasets",
+            target_rows=resolved_rows,
+            fast_mode=(resolved_size == "small"),
+            ratios=settings.split_ratios,
         )
         overrides: dict[SplitName, Path] = {}
         gt_json = "{}"
@@ -926,7 +957,7 @@ def build_outcome_grid(
                         manifest=manifest,
                         settings=ds_settings,
                         run_id=f"grid:{manifest.content_hash[:8]}:{sc_id}:{spec.action_id}",
-                        vault_access=VaultAccess(),
+                        vault_access=VaultAccess(ledger_path=resolved_work / "vault_ledger.db"),
                         app_settings=settings,
                         finding=matching_finding,
                         target_group=resolved_target_group,

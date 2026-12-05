@@ -130,7 +130,9 @@ class AppSettings(BaseSettings):
     chooser_time_weight: float = Field(default=0.05, ge=0.0)
     chooser_reward_clip: float = Field(default=1.0, gt=0.0)
     chooser_grid_size: Literal["small", "medium", "full"] = Field(default="small")
+    chooser_grid_rows: int = Field(default=20_000, ge=200)
     chooser_max_attempts: int = Field(default=3, ge=1)
+    split_ratios: tuple[float, float, float, float] = Field(default=(0.50, 0.15, 0.20, 0.15))
 
     stop_target_metric_value: float = Field(default=0.95, gt=0.0, le=1.0)
     stop_patience: int = Field(default=3, ge=1)

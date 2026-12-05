@@ -39,7 +39,7 @@ from modelmedic.types import (
     SplitName,
 )
 
-DEFAULT_RATIOS: tuple[float, float, float, float] = (0.60, 0.15, 0.10, 0.15)
+DEFAULT_RATIOS: tuple[float, float, float, float] = (0.50, 0.15, 0.20, 0.15)
 
 _LEDGER_LOCKS_GUARD = threading.Lock()
 _LEDGER_LOCKS: dict[Path, threading.Lock] = {}

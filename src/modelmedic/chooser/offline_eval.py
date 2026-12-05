@@ -244,6 +244,18 @@ def _bootstrap_ci(values: Sequence[float], *, n_resamples: int = 500, seed: int 
     )
 
 
+def _failure_family_of(failure_mode: str, materialized: bool) -> str:
+    if failure_mode == "clean" or not materialized:
+        return "clean_or_non_materialized"
+    if failure_mode.startswith("noisy_labels") or failure_mode == "subgroup_flip":
+        return "noise"
+    if failure_mode.startswith("subgroup"):
+        return "subgroup"
+    if failure_mode.startswith("data_shift"):
+        return "shift"
+    return "other"
+
+
 def _evaluate_frozen_arm(
     *,
     arm_name: str,
@@ -298,16 +310,21 @@ def _evaluate_frozen_arm(
         if best_tried_aid is None:
             final_accepted = False
             final_gain = 0.0
+            raw_gain = 0.0
         else:
             acc, v_gain = outcome_lookup.get((sc_id, best_tried_aid), (False, 0.0))
             final_accepted = acc
-            final_gain = float(v_gain) if final_accepted else 0.0
+            raw_gain = float(v_gain)
+            final_gain = raw_gain if final_accepted else 0.0
 
         records.append(
             {
                 "arm": arm_name,
                 "scenario_id": sc_id,
+                "failure_family": _failure_family_of(str(first["failure_mode"]), bool(first["materialized"])),
+                "materialized": bool(first["materialized"]),
                 "final_gain": round(final_gain, 6),
+                "raw_gain": round(raw_gain, 6),
                 "accepted": final_accepted,
                 "oracle_gain": round(oracle_gain, 6),
                 "regret": round(max(0.0, oracle_gain - final_gain), 6),
@@ -597,12 +614,17 @@ def evaluate_offline(
 
     # Aggregate metrics & paired bootstrap CIs
     playbook_by_sc = {r["scenario_id"]: float(r["final_gain"]) for r in per_arm_records.get("fixed_playbook", [])}
+    playbook_raw_by_sc = {r["scenario_id"]: float(r["raw_gain"]) for r in per_arm_records.get("fixed_playbook", [])}
+    best_single_by_sc = {r["scenario_id"]: float(r["final_gain"]) for r in per_arm_records.get("best_single_action", [])}
+    best_single_raw_by_sc = {r["scenario_id"]: float(r["raw_gain"]) for r in per_arm_records.get("best_single_action", [])}
     random_by_sc = {r["scenario_id"]: float(r["final_gain"]) for r in per_arm_records.get("random", [])}
+    random_raw_by_sc = {r["scenario_id"]: float(r["raw_gain"]) for r in per_arm_records.get("random", [])}
 
-    summary_rows: list[dict[str, Any]] = []
-    for arm_name, recs in per_arm_records.items():
+    def _summarize_recs(recs: list[dict[str, Any]], *, arm_name: str, family: str | None = None) -> dict[str, Any]:
         gains = [float(r["final_gain"]) for r in recs]
+        raw_gains = [float(r["raw_gain"]) for r in recs]
         g_mean, g_lo, g_hi = _bootstrap_ci(gains, seed=seed)
+        rg_mean, rg_lo, rg_hi = _bootstrap_ci(raw_gains, seed=seed + 10)
         acc_rate = float(np.mean([1.0 if r["accepted"] else 0.0 for r in recs]))
         regret_mean = float(np.mean([float(r["regret"]) for r in recs]))
         clean_recs = [r for r in recs if r["is_clean_or_unmat"]]
@@ -612,43 +634,103 @@ def evaluate_offline(
         mean_att = float(np.mean([float(r["attempts"]) for r in recs]))
         mean_time = float(np.mean([float(r["time_cost_sec"]) for r in recs]))
 
-        pb_diffs = [float(r["final_gain"]) - playbook_by_sc.get(r["scenario_id"], 0.0) for r in recs]
-        pb_mean, pb_lo, pb_hi = _bootstrap_ci(pb_diffs, seed=seed + 1)
+        pb_mean, pb_lo, pb_hi = _bootstrap_ci(
+            [float(r["final_gain"]) - playbook_by_sc.get(r["scenario_id"], 0.0) for r in recs], seed=seed + 1
+        )
+        bs_mean, bs_lo, bs_hi = _bootstrap_ci(
+            [float(r["final_gain"]) - best_single_by_sc.get(r["scenario_id"], 0.0) for r in recs], seed=seed + 3
+        )
+        rd_mean, rd_lo, rd_hi = _bootstrap_ci(
+            [float(r["final_gain"]) - random_by_sc.get(r["scenario_id"], 0.0) for r in recs], seed=seed + 2
+        )
+        r_pb_mean, r_pb_lo, r_pb_hi = _bootstrap_ci(
+            [float(r["raw_gain"]) - playbook_raw_by_sc.get(r["scenario_id"], 0.0) for r in recs], seed=seed + 4
+        )
+        r_bs_mean, r_bs_lo, r_bs_hi = _bootstrap_ci(
+            [float(r["raw_gain"]) - best_single_raw_by_sc.get(r["scenario_id"], 0.0) for r in recs], seed=seed + 5
+        )
+        r_rd_mean, r_rd_lo, r_rd_hi = _bootstrap_ci(
+            [float(r["raw_gain"]) - random_raw_by_sc.get(r["scenario_id"], 0.0) for r in recs], seed=seed + 6
+        )
 
-        rd_diffs = [float(r["final_gain"]) - random_by_sc.get(r["scenario_id"], 0.0) for r in recs]
-        rd_mean, rd_lo, rd_hi = _bootstrap_ci(rd_diffs, seed=seed + 2)
+        row: dict[str, Any] = {
+            "split_mode": split_mode,
+            "arm": arm_name,
+            "n_scenarios": len(recs),
+            "mean_final_gain": g_mean,
+            "gain_ci_low": g_lo,
+            "gain_ci_high": g_hi,
+            "mean_raw_gain": rg_mean,
+            "raw_gain_ci_low": rg_lo,
+            "raw_gain_ci_high": rg_hi,
+            "accept_rate": round(acc_rate, 6),
+            "regret_vs_oracle": round(regret_mean, 6),
+            "needless_repair_rate": round(needless_rate, 6),
+            "wrong_stop_rate": round(wrong_stop_rate, 6),
+            "mean_attempts": round(mean_att, 4),
+            "mean_time_cost_sec": round(mean_time, 4),
+            "diff_vs_playbook": pb_mean,
+            "diff_vs_playbook_ci_low": pb_lo,
+            "diff_vs_playbook_ci_high": pb_hi,
+            "diff_vs_best_single": bs_mean,
+            "diff_vs_best_single_ci_low": bs_lo,
+            "diff_vs_best_single_ci_high": bs_hi,
+            "diff_vs_random": rd_mean,
+            "diff_vs_random_ci_low": rd_lo,
+            "diff_vs_random_ci_high": rd_hi,
+            "raw_diff_vs_playbook": r_pb_mean,
+            "raw_diff_vs_playbook_ci_low": r_pb_lo,
+            "raw_diff_vs_playbook_ci_high": r_pb_hi,
+            "raw_diff_vs_best_single": r_bs_mean,
+            "raw_diff_vs_best_single_ci_low": r_bs_lo,
+            "raw_diff_vs_best_single_ci_high": r_bs_hi,
+            "raw_diff_vs_random": r_rd_mean,
+            "raw_diff_vs_random_ci_low": r_rd_lo,
+            "raw_diff_vs_random_ci_high": r_rd_hi,
+        }
+        if family is not None:
+            row["failure_family"] = family
+        return row
 
-        summary_rows.append(
+    summary_rows: list[dict[str, Any]] = [
+        _summarize_recs(recs, arm_name=arm_name) for arm_name, recs in per_arm_records.items()
+    ]
+
+    by_family_rows: list[dict[str, Any]] = []
+    families_present = sorted({str(r["failure_family"]) for recs in per_arm_records.values() for r in recs})
+    for fam in families_present:
+        for arm_name, recs in per_arm_records.items():
+            fam_recs = [r for r in recs if r["failure_family"] == fam]
+            if fam_recs:
+                by_family_rows.append(_summarize_recs(fam_recs, arm_name=arm_name, family=fam))
+
+    oracle_recs = per_arm_records.get("oracle", [])
+    family_power_stats: list[dict[str, Any]] = []
+    for fam in families_present:
+        fam_or = [r for r in oracle_recs if r["failure_family"] == fam]
+        family_power_stats.append(
             {
-                "split_mode": split_mode,
-                "arm": arm_name,
-                "n_scenarios": len(recs),
-                "mean_final_gain": g_mean,
-                "gain_ci_low": g_lo,
-                "gain_ci_high": g_hi,
-                "accept_rate": round(acc_rate, 6),
-                "regret_vs_oracle": round(regret_mean, 6),
-                "needless_repair_rate": round(needless_rate, 6),
-                "wrong_stop_rate": round(wrong_stop_rate, 6),
-                "mean_attempts": round(mean_att, 4),
-                "mean_time_cost_sec": round(mean_time, 4),
-                "diff_vs_playbook": pb_mean,
-                "diff_vs_playbook_ci_low": pb_lo,
-                "diff_vs_playbook_ci_high": pb_hi,
-                "diff_vs_random": rd_mean,
-                "diff_vs_random_ci_low": rd_lo,
-                "diff_vs_random_ci_high": rd_hi,
+                "failure_family": fam,
+                "n_scenarios": len(fam_or),
+                "n_materialized": sum(1 for r in fam_or if r["materialized"]),
+                "n_accepted": sum(1 for r in fam_or if r["has_oracle_positive"]),
             }
         )
 
     csv_path = out_csv_path or Path("data") / f"chooser_eval_{split_mode}.csv"
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     pl.DataFrame(summary_rows).write_csv(csv_path)
+    family_csv_path = csv_path.with_name(f"{csv_path.stem}_by_family.csv")
+    if by_family_rows:
+        pl.DataFrame(by_family_rows).write_csv(family_csv_path)
 
     return {
         "split_mode": split_mode,
         "summary": summary_rows,
+        "by_failure_family": by_family_rows,
+        "family_power_stats": family_power_stats,
         "learning_curve": learning_curve_rows,
         "saved_versions": saved_versions,
         "csv_path": str(csv_path),
+        "family_csv_path": str(family_csv_path),
     }

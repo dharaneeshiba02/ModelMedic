@@ -49,7 +49,11 @@ def test_splits_deterministic_disjoint_and_balanced(tmp_path: Path) -> None:
 
     assert m1.content_hash == m2.content_hash
     assert m1.content_hash != m3.content_hash
-    assert m1.row_counts == {"train": 600, "validation": 150, "vault": 100, "test": 150}
+    assert sum(m1.row_counts.values()) == 1000
+    assert m1.row_counts["train"] == 500
+    assert m1.row_counts["vault"] == 200
+    assert abs(m1.row_counts["validation"] - 150) <= 1
+    assert abs(m1.row_counts["test"] - 150) <= 1
     assert verify_split_integrity(m1) is True
 
     # Verify class balance (~70% / 30%) preserved in every split
