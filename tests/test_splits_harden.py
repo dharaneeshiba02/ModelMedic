@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import threading
 from pathlib import Path
 
@@ -114,20 +115,50 @@ def test_split_deterministic_regardless_of_input_parquet_row_order(tmp_path: Pat
         assert ids1 == ids2
 
 
+def _strip_docstrings_and_comments(source: str) -> str:
+    """Return AST-unparsed code without module/class/function docstrings or comments."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and isinstance(node.body[0].value.value, str)
+        ):
+            node.body = node.body[1:]
+    return ast.unparse(tree)
+
+
 def test_public_manifest_omits_vault_and_static_source_guard() -> None:
-    # 1. PublicSplitManifest omits vault_idx_path and SplitName.VAULT
+    # 1. Only data/splits.py and verifier/evaluator.py (plus types.py schema) may reference VAULT splits;
+    #    critic.py and stop_rules.py must never import or reference vault access code.
     src_root = Path(__file__).resolve().parents[1] / "src" / "modelmedic"
-    allowed_files = {"splits.py", "types.py"}
+    allowed_vault_refs = {"data/splits.py", "verifier/evaluator.py", "types.py"}
+    allowed_token_refs = {"data/splits.py", "verifier/evaluator.py", "data/sampler.py"}
     offenders: list[str] = []
+    token_offenders: list[str] = []
 
     for py_file in src_root.rglob("*.py"):
-        if py_file.name in allowed_files or "verifier" in py_file.parts:
-            continue
-        text = py_file.read_text(encoding="utf-8")
-        if "SplitName.VAULT" in text or "vault_idx_path" in text:
-            offenders.append(str(py_file.relative_to(src_root)))
+        rel = py_file.relative_to(src_root).as_posix()
+        code_text = _strip_docstrings_and_comments(py_file.read_text(encoding="utf-8"))
+        if rel not in allowed_vault_refs and ("SplitName.VAULT" in code_text or "vault_idx_path" in code_text):
+            offenders.append(rel)
+        if rel not in allowed_token_refs and (
+            "VaultAccess" in code_text or "VaultAlreadyUsedError" in code_text or "authorize_read" in code_text
+        ):
+            token_offenders.append(rel)
 
-    assert offenders == [], f"Vault references found outside splits.py/verifier/: {offenders}"
+    assert offenders == [], f"Vault split references found outside allowlist: {offenders}"
+    assert token_offenders == [], f"Vault token references found outside allowlist: {token_offenders}"
+
+    for isolated_verifier_file in ("verifier/critic.py", "verifier/stop_rules.py", "verifier/__init__.py"):
+        txt = (src_root / isolated_verifier_file).read_text(encoding="utf-8")
+        assert "data.splits" not in txt
+        assert "VaultAccess" not in txt
+        assert "SplitName.VAULT" not in txt
+        assert "vault_idx_path" not in txt
+        assert "load_split_lazy" not in txt
 
 
 def test_public_manifest_view_fields(tmp_path: Path) -> None:

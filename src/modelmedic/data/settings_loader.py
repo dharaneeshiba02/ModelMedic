@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import (
@@ -114,6 +114,7 @@ class AppSettings(BaseSettings):
     repair_sample_rows: int = Field(default=50_000, ge=100)
     repair_time_limit_sec: float = Field(default=120.0, gt=0.0)
     repair_max_attempts: int = Field(default=10, ge=1)
+    repair_isolation: Literal["process", "inproc"] = Field(default="process")
 
     verifier_min_gain_margin: float = Field(default=0.01, ge=0.0)
     verifier_max_harm_tolerance: float = Field(default=0.02, ge=0.0, le=1.0)
@@ -124,7 +125,7 @@ class AppSettings(BaseSettings):
     chooser_time_weight: float = Field(default=0.05, ge=0.0)
 
     stop_target_metric_value: float = Field(default=0.95, gt=0.0, le=1.0)
-    stop_patience: int = Field(default=2, ge=1)
+    stop_patience: int = Field(default=3, ge=1)
     stop_time_cap_sec: float = Field(default=1800.0, gt=0.0)
 
     @field_validator("mlflow_uri")

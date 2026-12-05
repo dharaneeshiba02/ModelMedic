@@ -17,7 +17,7 @@ import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -150,6 +150,8 @@ class RepairRunState:
     steps_logged: int = 0
     last_worker_pid: int | None = None
     last_execution_mode: str | None = None
+    last_startup_sec: float | None = None
+    last_work_sec: float | None = None
     baseline_compute_count: int = 0
 
 
@@ -517,12 +519,18 @@ def score_candidate_on_validation(
     return target_val_metrics, overall_val_metrics, per_group_val_metrics, baseline_summary
 
 
-def _worker_execute_repair_entry(payload_path_str: str, output_path_str: str) -> None:
+def _worker_execute_repair_entry(
+    payload_path_str: str,
+    output_path_str: str,
+    ready_event: Any | None = None,
+) -> None:
     """Spawned child-process entrypoint executing a single repair attempt cleanly."""
     payload_path = Path(payload_path_str)
     output_path = Path(output_path_str)
     try:
         payload: dict[str, Any] = pickle.loads(payload_path.read_bytes())
+        if ready_event is not None:
+            ready_event.set()
         repair: BaseRepair = payload["repair"]
         result = repair.apply(
             payload["adapter"],
@@ -604,7 +612,6 @@ def _run_subprocess_repair(
     except Exception:
         return None
 
-    t0 = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="mm_repair_worker_") as tmp_dir:
         tmp_root = Path(tmp_dir)
         payload_path = tmp_root / "payload.pkl"
@@ -612,34 +619,84 @@ def _run_subprocess_repair(
         payload_path.write_bytes(payload_bytes)
 
         ctx = multiprocessing.get_context("spawn")
+        ready_event = ctx.Event()
         proc = ctx.Process(
             target=_worker_execute_repair_entry,
-            args=(str(payload_path), str(output_path)),
+            args=(str(payload_path), str(output_path), ready_event),
             daemon=False,
         )
+        t_work0 = time.perf_counter()
         try:
+            t_spawn = time.perf_counter()
             proc.start()
             run_state.last_worker_pid = proc.pid
+
+            # Startup handshake: wait until interpreter & modules are imported before starting timeout clock.
+            startup_deadline = t_spawn + 60.0
+            while not ready_event.wait(timeout=0.02):
+                if not proc.is_alive() or time.perf_counter() >= startup_deadline:
+                    break
+            startup_sec = round(max(0.0, time.perf_counter() - t_spawn), 6)
+            run_state.last_startup_sec = startup_sec
+
+            if not ready_event.is_set():
+                if proc.is_alive():
+                    proc.terminate()
+                    proc.join(timeout=1.0)
+                    if proc.is_alive():
+                        proc.kill()
+                        proc.join(timeout=2.0)
+                    return RepairResult(
+                        repair_name=action.repair_name,
+                        candidate_adapter=None,
+                        time_cost_sec=startup_sec,
+                        what_changed="",
+                        parameters={**dict(action.parameters), "worker_startup_sec": startup_sec},
+                        status=RepairStatus.FAILED,
+                        reason=(
+                            f"timeout: worker startup handshake exceeded 60.0s "
+                            f"(mode=subprocess, startup={startup_sec:.3f}s)."
+                        ),
+                    )
+                return RepairResult(
+                    repair_name=action.repair_name,
+                    candidate_adapter=None,
+                    time_cost_sec=startup_sec,
+                    what_changed="",
+                    parameters={**dict(action.parameters), "worker_startup_sec": startup_sec},
+                    status=RepairStatus.FAILED,
+                    reason=(
+                        f"Worker process died during startup (exitcode={proc.exitcode}, mode=subprocess)."
+                    ),
+                )
+
+            t_work0 = time.perf_counter()
             proc.join(timeout=time_limit_sec)
 
-            elapsed = round(max(0.0, time.perf_counter() - t0), 6)
+            work_sec = round(max(0.0, time.perf_counter() - t_work0), 6)
+            run_state.last_work_sec = work_sec
             if proc.is_alive():
                 proc.terminate()
                 proc.join(timeout=1.0)
                 if proc.is_alive():
                     proc.kill()
                     proc.join(timeout=2.0)
-                elapsed = round(max(0.0, time.perf_counter() - t0), 6)
+                work_sec = round(max(0.0, time.perf_counter() - t_work0), 6)
+                run_state.last_work_sec = work_sec
                 return RepairResult(
                     repair_name=action.repair_name,
                     candidate_adapter=None,
-                    time_cost_sec=elapsed,
+                    time_cost_sec=work_sec,
                     what_changed="",
-                    parameters=dict(action.parameters),
+                    parameters={
+                        **dict(action.parameters),
+                        "worker_startup_sec": startup_sec,
+                        "repair_work_sec": work_sec,
+                    },
                     status=RepairStatus.FAILED,
                     reason=(
                         f"timeout: repair '{action.repair_name}' exceeded {time_limit_sec:.3f}s "
-                        f"hard wall-clock limit (mode=subprocess)."
+                        f"hard wall-clock limit after startup (mode=subprocess)."
                     ),
                 )
 
@@ -647,9 +704,13 @@ def _run_subprocess_repair(
                 return RepairResult(
                     repair_name=action.repair_name,
                     candidate_adapter=None,
-                    time_cost_sec=elapsed,
+                    time_cost_sec=work_sec,
                     what_changed="",
-                    parameters=dict(action.parameters),
+                    parameters={
+                        **dict(action.parameters),
+                        "worker_startup_sec": startup_sec,
+                        "repair_work_sec": work_sec,
+                    },
                     status=RepairStatus.FAILED,
                     reason=(
                         f"Worker process died unexpectedly (exitcode={proc.exitcode}, mode=subprocess)."
@@ -658,7 +719,7 @@ def _run_subprocess_repair(
 
             out_obj = pickle.loads(output_path.read_bytes())
         except Exception as exc:
-            elapsed = round(max(0.0, time.perf_counter() - t0), 6)
+            elapsed = round(max(0.0, time.perf_counter() - t_work0), 6)
             msg = redact_sensitive_text(str(exc), app_settings=app_settings)
             return RepairResult(
                 repair_name=action.repair_name,
@@ -678,15 +739,27 @@ def _run_subprocess_repair(
     kind = out_obj.get("kind")
     if kind == "result":
         res: RepairResult = out_obj["result"]
-        return res
+        return res.model_copy(
+            update={
+                "parameters": {
+                    **res.parameters,
+                    "worker_startup_sec": run_state.last_startup_sec,
+                    "repair_work_sec": run_state.last_work_sec,
+                }
+            }
+        )
     if kind == "memory_error":
         msg = redact_sensitive_text(str(out_obj.get("message", "MemoryError")), app_settings=app_settings)
         return RepairResult(
             repair_name=action.repair_name,
             candidate_adapter=None,
-            time_cost_sec=round(max(0.0, time.perf_counter() - t0), 6),
+            time_cost_sec=round(max(0.0, time.perf_counter() - t_work0), 6),
             what_changed="",
-            parameters=dict(action.parameters),
+            parameters={
+                **dict(action.parameters),
+                "worker_startup_sec": run_state.last_startup_sec,
+                "repair_work_sec": run_state.last_work_sec,
+            },
             status=RepairStatus.FAILED,
             reason=f"MemoryError in worker during '{action.repair_name}': {msg}",
         )
@@ -695,9 +768,13 @@ def _run_subprocess_repair(
     return RepairResult(
         repair_name=action.repair_name,
         candidate_adapter=None,
-        time_cost_sec=round(max(0.0, time.perf_counter() - t0), 6),
+        time_cost_sec=round(max(0.0, time.perf_counter() - t_work0), 6),
         what_changed="",
-        parameters=dict(action.parameters),
+        parameters={
+            **dict(action.parameters),
+            "worker_startup_sec": run_state.last_startup_sec,
+            "repair_work_sec": run_state.last_work_sec,
+        },
         status=RepairStatus.FAILED,
         reason=f"Repair '{action.repair_name}' failed ({exc_type}): {msg}",
     )
@@ -978,6 +1055,7 @@ def execute_repair(
     run_state: RepairRunState | None = None,
     step_index: int | None = None,
     prefer_subprocess: bool = True,
+    repair_isolation: Literal["process", "inproc"] | None = None,
     mlflow_run_id: str | None = None,
 ) -> RepairResult:
     """Single pipeline entry point for running, timing, scoring, and logging a repair attempt.
@@ -998,6 +1076,15 @@ def execute_repair(
         float(time_limit_sec)
         if time_limit_sec is not None
         else (app_settings.repair_time_limit_sec if app_settings is not None else 120.0)
+    )
+    resolved_isolation: Literal["process", "inproc"] = (
+        repair_isolation
+        if repair_isolation is not None
+        else (
+            "inproc"
+            if not prefer_subprocess
+            else (app_settings.repair_isolation if app_settings is not None else "process")
+        )
     )
     resolved_max_attempts = (
         max_attempts
@@ -1180,7 +1267,7 @@ def execute_repair(
     # 4. Run the repair in spawned worker process (hard timeout) or cooperative in-process fallback.
     worker_mode = "cooperative_in_process"
     raw_result: RepairResult | None = None
-    if prefer_subprocess:
+    if resolved_isolation == "process":
         sub_res = _run_subprocess_repair(
             repair=repair,
             action=action,

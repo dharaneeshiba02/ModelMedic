@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 15:48 IST
-Current status: Completed Group C5 (`src/modelmedic/repairs/runner.py`, `tests/test_repair_runner.py`). Group C (Repairs) complete; ready for review before Group D.
+Last updated: 2026-12-04 16:28 IST
+Current status: Completed C5 Step 1 (`repair_isolation`, worker startup handshake) and Group D (`verifier/evaluator.py`, `verifier/critic.py`, `verifier/stop_rules.py`, `tests/test_verifier.py`). Ready for review before Group E.
 Branch: Shiba-m2
-Last commit: 9d17b91 Add C4b data_shift_tilt injector, materialized shift helper, and fair shift benchmarks
+Last commit: 8560700 Add Group C5 repair runner with hard timeout, budget, caching, and DB/MLflow logging
 
 ---
 
@@ -28,8 +28,8 @@ Last commit: 9d17b91 Add C4b data_shift_tilt injector, materialized shift helper
 - [x] C5. `repairs/runner.py` (scoring, wall-clock cost, hard subprocess timeout / cooperative fallback, attempt budget, safe failure catching + `steps`/MLflow logging) & `tests/test_repair_runner.py`
 
 ### Group D — Verifier & Stop Rules (src/modelmedic/verifier/)
-- [ ] A2. `verifier/evaluator.py` — plain-code VAULT evaluator (`VaultAccess` single read per `run_id`, targeted gain >= margin, harm elsewhere <= tolerance, bootstrap CI > 0, all thresholds recorded)
-- [ ] A3. `verifier/stop_rules.py` (+ `critic.py` & `approvals` recording) — target reached, plateau over last 2–3 repairs, hidden time cap, "no safe repair found, original model kept" outcome, and `tests/test_verifier.py`
+- [x] A2. `verifier/evaluator.py` — plain-code VAULT evaluator (`VaultAccess` single read per `run_id` with cross-thread/process aggregate ledger cache, targeted gain >= margin, harm_elsewhere <= tolerance, paired bootstrap CI > 0, minimum group size check, all thresholds recorded)
+- [x] A3. `verifier/stop_rules.py` (+ `critic.py` & `approvals` recording) — target reached, plateau over last 3 attempts (`stop_patience=3`), attempt budget, hidden time cap (`normalized_time_used`), `"no safe repair, original kept"` outcome, `awaiting_approval` state, `record_approval`, and `tests/test_verifier.py`
 
 ### Group E — Smart Chooser (src/modelmedic/chooser/)
 - [ ] D1. `chooser/context.py` — build context vector (failure one-hot, severity, group size, family, adapter level, log rows, n_features, imbalance, time used, tried repairs) & mask invalid arms
@@ -97,11 +97,17 @@ Last commit: 9d17b91 Add C4b data_shift_tilt injector, materialized shift helper
   - **Known M2 limitation:** When new data lies outside training support, importance reweighting and threshold tuning cannot synthesize missing training support — **when new data lies outside training support, only labeled recent data can repair it, which M2 does not use.**
 - **C5 — Repair Runner Execution Modes & Overhead (`repairs/runner.py`, `tests/test_repair_runner.py`):**
   - `execute_repair(action, adapter, manifest, settings, run_id=None, repo=None, ...)` resolves repairs via `RepairRegistry`, returns `SKIPPED` for unknown/incompatible repairs (`BLACK_BOX` vs `REFITTABLE`) or when `repair_max_attempts` (`10` default) is exceeded (`"attempt budget exhausted"`), caches baseline `VALIDATION` snapshot once per `(adapter, manifest_hash)` per run, and scores every candidate through shared `score_candidate_on_validation`.
-  - Uses spawned worker process (`mode=subprocess`) with `repair_time_limit_sec` (`120.0s` default) hard kill (verified zero orphan process after `0.6s` timeout on 30s sleep), falling back cleanly to `mode=cooperative_in_process` when pickling is unavailable. Measured overhead on tiny synthetic `subgroup_reweight`: `in_process=0.101s` vs `subprocess=4.880s` (`+4.779s` Windows `spawn` import/init overhead).
+  - Uses spawned worker process (`mode=subprocess`) with startup handshake (`ready_event` after unpickle/imports) before starting `repair_time_limit_sec` (`120.0s` default) and `repair_isolation = "process" | "inproc"` (`"process"` default), falling back cleanly to `mode=cooperative_in_process` when pickling is unavailable. Measured with handshake: `inproc=0.096s` vs `process_total=5.229s` (`worker_startup=4.492s`, `worker_repair=0.645s`, `overhead=+5.134s`).
+- **Group D — Verifier Calibration & Winner's Curse (`verifier/`, `tests/test_verifier.py`):**
+  - **False Accept Rate (`105` negative scenarios across 5 models & 3 datasets):** `0/105` (`0.0%`, Wilson `[0.0%, 3.5%]`) — `retrain_diff_seed`: `0/45` (`0.0%`, Wilson `[0.0%, 7.9%]`), `cloned_original`: `0/30` (`0.0%`), `deliberately_harmful` (`65%` TRAIN label flip): `0/30` (`0.0%`).
+  - **Winner's Curse Test (`30` scenarios, best of 10 VALIDATION seeds sent to VAULT):** `0/30` accepted (`0.0%`, Wilson `[0.0%, 11.4%]`), mean apparent VALIDATION gain `+0.0040`.
+  - **True Accept Rate (`55` scenarios each):** `downweight_noise` at `30%` noise: `7/55` (`12.7%`, Wilson `[6.3%, 24.0%]`), mean VAULT gain `+0.0100`, mean `harm_elsewhere=0.0250`; `group_balance(oversample)` on `subgroup_underrepresented`: `9/55` (`16.4%`, Wilson `[8.9%, 28.3%]`), mean VAULT gain `+0.0684`, mean `harm_elsewhere=0.0750` (comparison: `subgroup_reweight` `5/55 = 9.1%`, Wilson `[3.9%, 19.6%]`). Strict `verifier_max_harm_tolerance=0.02` intentionally rejects majority-group regressions even when minority gain is large.
 
 ---
 
 ## Task log (newest first)
+
+- **2026-12-04 — C5 Step 1 + Group D (`verifier/evaluator.py`, `critic.py`, `stop_rules.py`, `tests/test_verifier.py`):** Added `repair_isolation` (`"process" | "inproc"`, default `"process"`) and post-unpickle `ready_event` startup handshake in `src/modelmedic/repairs/runner.py`. Implemented `run_critic_checks` (VALIDATION-only pre-check, zero vault imports/reads), `verify_repair` (single-read per `run_id` with cross-thread/process `vault_verification_results` ledger cache, paired bootstrap CI seeded from `run_id`, `harm_elsewhere = max(0, overall_drop, worst_other_group_drop)`, `"insufficient vault evidence"` check, zero row-level logging), and `check_stop_rules` + `record_approval` (`stop_patience=3`, normalized time ratio, `awaiting_approval` / `no_safe_repair`, DB `approvals` persistence on 1-head Alembic schema verified on MySQL & SQLite). Tightened static guard in `tests/test_splits_harden.py` (`splits.py` + `verifier/evaluator.py` allowlist), updated `docs/DECISIONS.md` (`D-M2-05`), and ran Verifier calibration + Winner's Curse study.
 
 - **2026-12-04 — C5 (`repairs/runner.py`, `tests/test_repair_runner.py`):** Implemented single entry point `execute_repair`, shared `score_candidate_on_validation`, per-run `(adapter, manifest_hash)` baseline caching (`RepairRunState`), `repair_time_limit_sec` (`120.0s` default) and `repair_max_attempts` (`10` default) in `settings_loader.py` & `.env.example`, spawned worker-process hard-timeout isolation with zero-orphan kill cleanup and automatic cooperative in-process fallback, exception-type + secret/URL redaction (`redact_sensitive_text`), SQLite/MySQL `Repository.append_step` logging (all attempts including failures and skips), and best-effort active MLflow step logging. Added fast + 1 slow smoke tests in `tests/test_repair_runner.py` (`7 passed` fast + `1 passed` slow in `62.27s`), verified `vault` static source guard cleanly passes.
 

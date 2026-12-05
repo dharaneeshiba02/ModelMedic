@@ -279,6 +279,7 @@ def _make_test_app_settings(tmp_path: Path, **overrides: Any) -> AppSettings:
                 "N_JOBS=1",
                 f"REPAIR_TIME_LIMIT_SEC={overrides.get('repair_time_limit_sec', 120.0)}",
                 f"REPAIR_MAX_ATTEMPTS={overrides.get('repair_max_attempts', 10)}",
+                f"REPAIR_ISOLATION={overrides.get('repair_isolation', 'process')}",
                 f"DETECTOR_SUBGROUP_GAP_THRESHOLD={overrides.get('detector_subgroup_gap_threshold', 0.05)}",
                 f"DETECTOR_MIN_GROUP_SIZE={overrides.get('detector_min_group_size', 15)}",
                 f"DETECTOR_NOISE_CONF_THRESHOLD={overrides.get('detector_noise_conf_threshold', 0.60)}",
@@ -342,7 +343,8 @@ def test_c5_subprocess_hard_timeout_kill_oom_crash_and_redaction(tmp_path: Path)
     clear_run_state()
     manifest, settings = _make_tiny_dataset(tmp_path)
     adapter = _fit_tiny_logreg(manifest, settings)
-    app_cfg = _make_test_app_settings(tmp_path, repair_time_limit_sec=0.6)
+    app_cfg = _make_test_app_settings(tmp_path, repair_time_limit_sec=2.0)
+    assert app_cfg.repair_isolation == "process"
 
     reg = RepairRegistry()
     sleep_rep = reg.register(_PicklableSleepRepair())
@@ -369,11 +371,13 @@ def test_c5_subprocess_hard_timeout_kill_oom_crash_and_redaction(tmp_path: Path)
     assert res_to.status == RepairStatus.FAILED
     assert "timeout" in res_to.reason.lower()
     assert res_to.parameters["execution_mode"] == "subprocess"
-    assert wall < 8.0  # Proves 30s sleep was actually killed
+    assert res_to.parameters["repair_work_sec"] >= 1.9
+    assert wall < 20.0  # Proves 30s sleep was actually killed
     time.sleep(0.05)
     assert not _is_pid_alive(state.last_worker_pid)
 
     # 2. Exception raising in worker includes exception type AND redacts credentials/URLs
+    # Startup handshake ensures 0.6s limit only starts after worker imports finish
     raise_action = raise_rep.to_action(FailureType.SUBGROUP_DROP)
     res_err = execute_repair(
         raise_action,
@@ -383,8 +387,6 @@ def test_c5_subprocess_hard_timeout_kill_oom_crash_and_redaction(tmp_path: Path)
         registry=reg,
         app_settings=app_cfg,
         run_state=state,
-        time_limit_sec=60.0,
-        prefer_subprocess=True,
     )
     assert res_err.status == RepairStatus.FAILED
     assert "ValueError" in res_err.reason
@@ -404,8 +406,6 @@ def test_c5_subprocess_hard_timeout_kill_oom_crash_and_redaction(tmp_path: Path)
         registry=reg,
         app_settings=app_cfg,
         run_state=state,
-        time_limit_sec=60.0,
-        prefer_subprocess=True,
     )
     assert res_oom.status == RepairStatus.FAILED
     assert "memoryerror" in res_oom.reason.lower()
@@ -420,8 +420,6 @@ def test_c5_subprocess_hard_timeout_kill_oom_crash_and_redaction(tmp_path: Path)
         registry=reg,
         app_settings=app_cfg,
         run_state=state,
-        time_limit_sec=60.0,
-        prefer_subprocess=True,
     )
     assert res_crash.status == RepairStatus.FAILED
     assert "died" in res_crash.reason.lower() or "exitcode" in res_crash.reason.lower()
@@ -725,21 +723,21 @@ def test_c5_subprocess_vs_in_process_timing_and_determinism(tmp_path: Path) -> N
     clear_run_state()
     manifest, settings = _make_tiny_dataset(tmp_path, n_rows=360, seed=41)
     adapter = _fit_tiny_logreg(manifest, settings, seed=41)
-    app_cfg = _make_test_app_settings(tmp_path, repair_time_limit_sec=60.0)
+    app_cfg_inproc = _make_test_app_settings(tmp_path, repair_time_limit_sec=60.0, repair_isolation="inproc")
+    assert app_cfg_inproc.repair_isolation == "inproc"
     action = DEFAULT_REGISTRY.get("subgroup_reweight").to_action(FailureType.SUBGROUP_DROP, {"multiplier": 2.0})
 
-    # In-process timing & determinism (2 identical runs)
+    # In-process via repair_isolation="inproc" setting & determinism (2 identical runs)
     r_in_1 = execute_repair(
         action,
         adapter,
         manifest,
         settings,
         target_group="group=B",
-        app_settings=app_cfg,
+        app_settings=app_cfg_inproc,
         seed=41,
         n_jobs=1,
         run_state=RepairRunState(),
-        prefer_subprocess=False,
     )
     r_in_2 = execute_repair(
         action,
@@ -747,11 +745,10 @@ def test_c5_subprocess_vs_in_process_timing_and_determinism(tmp_path: Path) -> N
         manifest,
         settings,
         target_group="group=B",
-        app_settings=app_cfg,
+        app_settings=app_cfg_inproc,
         seed=41,
         n_jobs=1,
         run_state=RepairRunState(),
-        prefer_subprocess=False,
     )
     assert r_in_1.status == RepairStatus.OK
     assert r_in_1.parameters["execution_mode"] == "cooperative_in_process"
@@ -761,28 +758,33 @@ def test_c5_subprocess_vs_in_process_timing_and_determinism(tmp_path: Path) -> N
     assert r_in_1.what_changed == r_in_2.what_changed
 
     # Worker subprocess timing & determinism (same numerical metrics as in-process!)
+    app_cfg_proc = _make_test_app_settings(tmp_path, repair_time_limit_sec=60.0, repair_isolation="process")
     r_sub = execute_repair(
         action,
         adapter,
         manifest,
         settings,
         target_group="group=B",
-        app_settings=app_cfg,
+        app_settings=app_cfg_proc,
         seed=41,
         n_jobs=1,
         run_state=RepairRunState(),
-        prefer_subprocess=True,
     )
     assert r_sub.status == RepairStatus.OK
     assert r_sub.parameters["execution_mode"] == "subprocess"
+    assert r_sub.parameters["worker_startup_sec"] >= 0.0
+    assert r_sub.parameters["repair_work_sec"] >= 0.0
     assert r_sub.target_val_metrics == r_in_1.target_val_metrics
     assert r_sub.overall_val_metrics == r_in_1.overall_val_metrics
     assert r_sub.per_group_val_metrics == r_in_1.per_group_val_metrics
 
     overhead = r_sub.time_cost_sec - r_in_1.time_cost_sec
     print(
-        f"\n[C5 timing] in_process={r_in_1.time_cost_sec:.3f}s | "
-        f"subprocess={r_sub.time_cost_sec:.3f}s | worker_overhead={overhead:+.3f}s"
+        f"\n[C5 timing] inproc={r_in_1.time_cost_sec:.3f}s | "
+        f"process_total={r_sub.time_cost_sec:.3f}s | "
+        f"worker_startup={r_sub.parameters['worker_startup_sec']:.3f}s | "
+        f"worker_repair={r_sub.parameters['repair_work_sec']:.3f}s | "
+        f"overhead={overhead:+.3f}s"
     )
 
 

@@ -311,6 +311,7 @@ class VerificationResult(BaseModel):
     thresholds_used: dict[str, float]
     vault_before: dict[str, float] = Field(default_factory=dict)
     vault_after: dict[str, float] = Field(default_factory=dict)
+    cached: bool = False
 
 
 class ChooserContext(BaseModel):

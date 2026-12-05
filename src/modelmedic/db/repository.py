@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from modelmedic.db.models import (
+    Approval,
     AuditLog,
     Dataset,
     ModelRecord,
@@ -183,3 +185,56 @@ class Repository:
         if entity_id is not None:
             stmt = stmt.where(AuditLog.entity_id == entity_id)
         return list(self.session.scalars(stmt).all())
+
+    def record_approval(
+        self,
+        run_id: int,
+        decision: str,
+        reviewer: str,
+        notes: str | None = None,
+    ) -> Approval:
+        """Store or update human approval decision for a run (separate from Verifier acceptance)."""
+        norm_decision = decision.strip().lower()
+        if norm_decision not in {"approved", "rejected"}:
+            raise ValueError(f"Approval decision must be 'approved' or 'rejected', got {decision!r}.")
+        clean_reviewer = reviewer.strip()
+        if not clean_reviewer:
+            raise ValueError("Reviewer must be non-empty.")
+
+        run = self.get_run(run_id)
+        if run is None:
+            raise ValueError(f"Run id={run_id} not found.")
+
+        existing = self.session.scalar(select(Approval).where(Approval.run_id == run_id))
+        now = datetime.now(UTC)
+        if existing is not None:
+            existing.decision = norm_decision
+            existing.reviewer = clean_reviewer
+            existing.notes = notes
+            existing.decided_at = now
+            approval = existing
+        else:
+            approval = Approval(
+                run_id=run_id,
+                decision=norm_decision,
+                reviewer=clean_reviewer,
+                notes=notes,
+                decided_at=now,
+            )
+            self.session.add(approval)
+
+        run.status = "completed" if norm_decision == "approved" else "no_safe_repair"
+        if run.finished_at is None:
+            run.finished_at = now
+        self.session.flush()
+        self.append_audit_log(
+            actor=clean_reviewer,
+            action=f"human_{norm_decision}",
+            entity_type="run",
+            entity_id=run_id,
+            details_json={"decision": norm_decision, "has_notes": bool(notes)},
+        )
+        return approval
+
+    def get_approval(self, run_id: int) -> Approval | None:
+        return self.session.scalar(select(Approval).where(Approval.run_id == run_id))

@@ -108,12 +108,14 @@ class VaultAccess:
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(
+        con = sqlite3.connect(
             str(self.ledger_path),
             timeout=30.0,
             isolation_level=None,
             check_same_thread=False,
         )
+        con.execute("PRAGMA busy_timeout = 30000")
+        return con
 
     def _init_db(self) -> None:
         with self._lock, self._connect() as con:
@@ -137,6 +139,16 @@ class VaultAccess:
                     purpose TEXT NOT NULL,
                     timestamp TEXT NOT NULL,
                     row_count INTEGER NOT NULL
+                )
+                """
+            )
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS vault_verification_results (
+                    run_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    result_json TEXT,
+                    updated_at TEXT NOT NULL
                 )
                 """
             )
@@ -211,6 +223,74 @@ class VaultAccess:
                 "SELECT 1 FROM vault_reads WHERE run_id = ?", (run_id,)
             ).fetchone()
         return row is not None
+
+    def get_verification_state(self, run_id: str) -> tuple[str | None, str | None]:
+        """Return `(status, result_json)` for cached verification results in persistent ledger."""
+        with self._lock, self._connect() as con:
+            row = con.execute(
+                "SELECT status, result_json FROM vault_verification_results WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()
+        if row is None:
+            return None, None
+        return str(row[0]), (str(row[1]) if row[1] is not None else None)
+
+    def mark_verification_pending(self, run_id: str) -> None:
+        """Mark `run_id` verification in flight so concurrent callers wait for stored aggregates."""
+        ts = datetime.now(UTC).isoformat()
+        with self._lock:
+            con = self._connect()
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                con.execute(
+                    "INSERT OR IGNORE INTO vault_verification_results (run_id, status, result_json, updated_at) "
+                    "VALUES (?, 'pending', NULL, ?)",
+                    (run_id, ts),
+                )
+                con.execute("COMMIT")
+            except Exception:
+                con.execute("ROLLBACK")
+                raise
+            finally:
+                con.close()
+
+    def clear_verification_pending(self, run_id: str) -> None:
+        """Remove an incomplete `'pending'` verification marker if verification failed before storing."""
+        with self._lock:
+            con = self._connect()
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                con.execute(
+                    "DELETE FROM vault_verification_results WHERE run_id = ? AND status = 'pending'",
+                    (run_id,),
+                )
+                con.execute("COMMIT")
+            except Exception:
+                con.execute("ROLLBACK")
+                raise
+            finally:
+                con.close()
+
+    def store_verification_result(self, run_id: str, result_json: str) -> None:
+        """Persist final aggregate `VerificationResult` JSON so later calls never re-read VAULT."""
+        ts = datetime.now(UTC).isoformat()
+        with self._lock:
+            con = self._connect()
+            try:
+                con.execute("BEGIN IMMEDIATE")
+                con.execute(
+                    "INSERT INTO vault_verification_results (run_id, status, result_json, updated_at) "
+                    "VALUES (?, 'ready', ?, ?) "
+                    "ON CONFLICT(run_id) DO UPDATE SET status='ready', result_json=excluded.result_json, "
+                    "updated_at=excluded.updated_at",
+                    (run_id, result_json, ts),
+                )
+                con.execute("COMMIT")
+            except Exception:
+                con.execute("ROLLBACK")
+                raise
+            finally:
+                con.close()
 
 
 def authorize_split_access(
