@@ -119,6 +119,7 @@ class AppSettings(BaseSettings):
     verifier_min_gain_margin: float = Field(default=0.01, ge=0.0)
     verifier_max_harm_tolerance: float = Field(default=0.02, ge=0.0, le=1.0)
     verifier_bootstrap_resamples: int = Field(default=200, ge=20)
+    verifier_harm_mode: Literal["point", "upper_bound"] = Field(default="point")
 
     chooser_alpha: float = Field(default=1.0, gt=0.0)
     chooser_time_ref_sec: float = Field(default=30.0, gt=0.0)

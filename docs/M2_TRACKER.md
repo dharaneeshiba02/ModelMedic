@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-04 16:28 IST
-Current status: Completed C5 Step 1 (`repair_isolation`, worker startup handshake) and Group D (`verifier/evaluator.py`, `verifier/critic.py`, `verifier/stop_rules.py`, `tests/test_verifier.py`). Ready for review before Group E.
+Last updated: 2026-12-05 20:00 IST
+Current status: Completed D2 Verifier hardening & calibration (`candidate_fingerprint` binding, `verifier_harm_mode`, small other-group exclusion, 108-scenario Winner's Curse, and 10%/20%/30% VAULT power study). Ready for review before Group E.
 Branch: Shiba-m2
-Last commit: 8560700 Add Group C5 repair runner with hard timeout, budget, caching, and DB/MLflow logging
+Last commit: f0c56fb Add C5 repair_isolation/handshake and Group D Verifier, Critic, Stop Rules, and calibration
 
 ---
 
@@ -98,14 +98,25 @@ Last commit: 8560700 Add Group C5 repair runner with hard timeout, budget, cachi
 - **C5 — Repair Runner Execution Modes & Overhead (`repairs/runner.py`, `tests/test_repair_runner.py`):**
   - `execute_repair(action, adapter, manifest, settings, run_id=None, repo=None, ...)` resolves repairs via `RepairRegistry`, returns `SKIPPED` for unknown/incompatible repairs (`BLACK_BOX` vs `REFITTABLE`) or when `repair_max_attempts` (`10` default) is exceeded (`"attempt budget exhausted"`), caches baseline `VALIDATION` snapshot once per `(adapter, manifest_hash)` per run, and scores every candidate through shared `score_candidate_on_validation`.
   - Uses spawned worker process (`mode=subprocess`) with startup handshake (`ready_event` after unpickle/imports) before starting `repair_time_limit_sec` (`120.0s` default) and `repair_isolation = "process" | "inproc"` (`"process"` default), falling back cleanly to `mode=cooperative_in_process` when pickling is unavailable. Measured with handshake: `inproc=0.096s` vs `process_total=5.229s` (`worker_startup=4.492s`, `worker_repair=0.645s`, `overhead=+5.134s`).
-- **Group D — Verifier Calibration & Winner's Curse (`verifier/`, `tests/test_verifier.py`):**
-  - **False Accept Rate (`105` negative scenarios across 5 models & 3 datasets):** `0/105` (`0.0%`, Wilson `[0.0%, 3.5%]`) — `retrain_diff_seed`: `0/45` (`0.0%`, Wilson `[0.0%, 7.9%]`), `cloned_original`: `0/30` (`0.0%`), `deliberately_harmful` (`65%` TRAIN label flip): `0/30` (`0.0%`).
-  - **Winner's Curse Test (`30` scenarios, best of 10 VALIDATION seeds sent to VAULT):** `0/30` accepted (`0.0%`, Wilson `[0.0%, 11.4%]`), mean apparent VALIDATION gain `+0.0040`.
-  - **True Accept Rate (`55` scenarios each):** `downweight_noise` at `30%` noise: `7/55` (`12.7%`, Wilson `[6.3%, 24.0%]`), mean VAULT gain `+0.0100`, mean `harm_elsewhere=0.0250`; `group_balance(oversample)` on `subgroup_underrepresented`: `9/55` (`16.4%`, Wilson `[8.9%, 28.3%]`), mean VAULT gain `+0.0684`, mean `harm_elsewhere=0.0750` (comparison: `subgroup_reweight` `5/55 = 9.1%`, Wilson `[3.9%, 19.6%]`). Strict `verifier_max_harm_tolerance=0.02` intentionally rejects majority-group regressions even when minority gain is large.
+- **Group D / D2 — Verifier Calibration, Harm Modes, Winner's Curse & VAULT Power (`verifier/`, `tests/test_verifier.py`):**
+  - **Harm mode `"point"` (default, with `< detector_min_group_size` other-group exclusion):**
+    - **False Accept Rate (`105` negatives):** `0/105` (`0.0%`, Wilson `[0.0%, 3.5%]`) — `retrain_diff_seed`: `0/45` (`[0.0%, 7.9%]`), `cloned_original`: `0/30`, `deliberately_harmful`: `0/30`.
+    - **Winner's Curse (`108` scenarios, best of 10 VAL seeds -> VAULT):** `0/108` (`0.0%`, Wilson `[0.0%, 3.4%]`), mean apparent VAL gain `+0.0034`.
+    - **True Accept Rate (`55` each):** `downweight_noise@30%`: `7/55` (`12.7%`, Wilson `[6.3%, 24.0%]` | `ACCEPTED` gain `+0.0659`, harm `0.0000` | `ALL` gain `+0.0100`, harm `0.0250`); `group_balance(oversample)@underrep`: `9/55` (`16.4%`, Wilson `[8.9%, 28.3%]` | `ACCEPTED` gain `+0.2848`, harm `0.0029` | `ALL` gain `+0.0684`, harm `0.0750`); comparison `subgroup_reweight`: `5/55` (`9.1%`, Wilson `[3.9%, 19.6%]` | `ACCEPTED` `+0.2690`/`0.0049` | `ALL` `+0.1182`/`0.0967`).
+  - **Harm mode `"upper_bound"` (95% paired-bootstrap harm UB `<= 0.02`):**
+    - **FAR (`105`) & Winner's Curse (`108`):** `0/105` (`0.0%`, `[0.0%, 3.5%]`) and `0/108` (`0.0%`, `[0.0%, 3.4%]`).
+    - **True Accept Rate (`55` each):** `downweight_noise@30%`: `3/55` (`5.5%`, Wilson `[1.9%, 14.9%]` | `ACCEPTED` gain `+0.0870`, harm `0.0000` | `ALL` `+0.0100`/`0.0250`); `group_balance(oversample)`: `5/55` (`9.1%`, Wilson `[3.9%, 19.6%]` | `ACCEPTED` `+0.2566`/`0.0000` | `ALL` `+0.0684`/`0.0750`).
+  - **Power vs VAULT size (`10%`=`180`, `20%`=`360`, `30%`=`540` rows, `n=30` each across 2 datasets × 5 models):**
+    - `10%` VAULT: `FAR=0/30`; `[point]` `noise` `3/30` (`10.0%`, `[3.5%, 25.6%]`), `oversample` `2/30` (`6.7%`, `[1.8%, 21.3%]`); `[upper_bound]` `noise` `0/30` (`0.0%`), `oversample` `0/30` (`0.0%`).
+    - `20%` VAULT: `FAR=0/30`; `[point]` `noise` jumps to **`10/30` (`33.3%`, `[19.2%, 51.2%]`**, `ACCEPTED` `+0.0419`/`0.0011`, `ALL` `+0.0206`/`0.0153`), `oversample` jumps to **`6/30` (`20.0%`, `[9.5%, 37.3%]`**, `ACCEPTED` `+0.2472`/`0.0085`, `ALL` `+0.0802`/`0.0526`); `[upper_bound]` `noise` `4/30` (`13.3%`), `oversample` `1/30` (`3.3%`).
+    - `30%` VAULT (`TRAIN` drops `60% -> 45%`): `FAR=0/30`; `[point]` `noise` `9/30` (`30.0%`), `oversample` `2/30` (`6.7%`); `[upper_bound]` `noise` `4/30` (`13.3%`), `oversample` `0/30` (`0.0%`).
+    - **Policy trade-off (`D-M2-06`):** Keep `verifier_harm_mode="point"` as default; `20%` VAULT provides the best empirical power vs TRAIN-size balance, whereas `"upper_bound"` roughly halves TAR at 10% VAULT without reducing FAR below `0.0%`.
 
 ---
 
 ## Task log (newest first)
+
+- **2026-12-05 — D2 (Verifier hardening, harm modes, calibration & power vs VAULT size):** Bound cached VAULT ledger results in `data/splits.py` and `verifier/evaluator.py` to deterministic SHA-256 `candidate_fingerprint` (same candidate returns `cached=True`, different candidate rejected without VAULT read across sequential calls, thread/process races, and process restarts). Added `verifier_harm_mode = "point" | "upper_bound"` (`settings_loader.py`, `.env.example`), excluded `< detector_min_group_size` other groups from `worst_other_group_drop` with count reporting, expanded calibration (`105` FAR, `108` Winner's Curse, `55` each TAR under both harm modes with `ACCEPTED` vs `ALL` stats), and added `test_d2_power_vs_vault_size` across `10%`, `20%`, and `30%` VAULT splits. Recorded `D-M2-06` in `docs/DECISIONS.md`.
 
 - **2026-12-04 — C5 Step 1 + Group D (`verifier/evaluator.py`, `critic.py`, `stop_rules.py`, `tests/test_verifier.py`):** Added `repair_isolation` (`"process" | "inproc"`, default `"process"`) and post-unpickle `ready_event` startup handshake in `src/modelmedic/repairs/runner.py`. Implemented `run_critic_checks` (VALIDATION-only pre-check, zero vault imports/reads), `verify_repair` (single-read per `run_id` with cross-thread/process `vault_verification_results` ledger cache, paired bootstrap CI seeded from `run_id`, `harm_elsewhere = max(0, overall_drop, worst_other_group_drop)`, `"insufficient vault evidence"` check, zero row-level logging), and `check_stop_rules` + `record_approval` (`stop_patience=3`, normalized time ratio, `awaiting_approval` / `no_safe_repair`, DB `approvals` persistence on 1-head Alembic schema verified on MySQL & SQLite). Tightened static guard in `tests/test_splits_harden.py` (`splits.py` + `verifier/evaluator.py` allowlist), updated `docs/DECISIONS.md` (`D-M2-05`), and ran Verifier calibration + Winner's Curse study.
 

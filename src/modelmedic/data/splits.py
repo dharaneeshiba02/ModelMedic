@@ -147,11 +147,15 @@ class VaultAccess:
                 CREATE TABLE IF NOT EXISTS vault_verification_results (
                     run_id TEXT PRIMARY KEY,
                     status TEXT NOT NULL,
+                    candidate_fingerprint TEXT,
                     result_json TEXT,
                     updated_at TEXT NOT NULL
                 )
                 """
             )
+            cols = {str(r[1]) for r in con.execute("PRAGMA table_info(vault_verification_results)").fetchall()}
+            if "candidate_fingerprint" not in cols:
+                con.execute("ALTER TABLE vault_verification_results ADD COLUMN candidate_fingerprint TEXT")
 
     @property
     def audit_log(self) -> list[VaultAuditEntry]:
@@ -224,30 +228,53 @@ class VaultAccess:
             ).fetchone()
         return row is not None
 
-    def get_verification_state(self, run_id: str) -> tuple[str | None, str | None]:
-        """Return `(status, result_json)` for cached verification results in persistent ledger."""
+    def get_verification_state(self, run_id: str) -> tuple[str | None, str | None, str | None]:
+        """Return `(status, candidate_fingerprint, result_json)` from the persistent ledger."""
         with self._lock, self._connect() as con:
             row = con.execute(
-                "SELECT status, result_json FROM vault_verification_results WHERE run_id = ?",
+                "SELECT status, candidate_fingerprint, result_json "
+                "FROM vault_verification_results WHERE run_id = ?",
                 (run_id,),
             ).fetchone()
         if row is None:
-            return None, None
-        return str(row[0]), (str(row[1]) if row[1] is not None else None)
+            return None, None, None
+        return (
+            str(row[0]),
+            (str(row[1]) if row[1] is not None else None),
+            (str(row[2]) if row[2] is not None else None),
+        )
 
-    def mark_verification_pending(self, run_id: str) -> None:
-        """Mark `run_id` verification in flight so concurrent callers wait for stored aggregates."""
+    def mark_verification_pending(
+        self,
+        run_id: str,
+        candidate_fingerprint: str = "",
+    ) -> tuple[str, str | None, str | None]:
+        """Atomically claim verification or return existing `(status, fingerprint, result_json)`."""
         ts = datetime.now(UTC).isoformat()
         with self._lock:
             con = self._connect()
             try:
                 con.execute("BEGIN IMMEDIATE")
+                existing = con.execute(
+                    "SELECT status, candidate_fingerprint, result_json "
+                    "FROM vault_verification_results WHERE run_id = ?",
+                    (run_id,),
+                ).fetchone()
+                if existing is not None:
+                    con.execute("COMMIT")
+                    return (
+                        str(existing[0]),
+                        (str(existing[1]) if existing[1] is not None else None),
+                        (str(existing[2]) if existing[2] is not None else None),
+                    )
                 con.execute(
-                    "INSERT OR IGNORE INTO vault_verification_results (run_id, status, result_json, updated_at) "
-                    "VALUES (?, 'pending', NULL, ?)",
-                    (run_id, ts),
+                    "INSERT INTO vault_verification_results "
+                    "(run_id, status, candidate_fingerprint, result_json, updated_at) "
+                    "VALUES (?, 'pending', ?, NULL, ?)",
+                    (run_id, candidate_fingerprint, ts),
                 )
                 con.execute("COMMIT")
+                return "acquired_pending", candidate_fingerprint, None
             except Exception:
                 con.execute("ROLLBACK")
                 raise
@@ -271,19 +298,26 @@ class VaultAccess:
             finally:
                 con.close()
 
-    def store_verification_result(self, run_id: str, result_json: str) -> None:
-        """Persist final aggregate `VerificationResult` JSON so later calls never re-read VAULT."""
+    def store_verification_result(
+        self,
+        run_id: str,
+        result_json: str,
+        candidate_fingerprint: str = "",
+    ) -> None:
+        """Persist aggregate `VerificationResult` + candidate fingerprint in ledger."""
         ts = datetime.now(UTC).isoformat()
         with self._lock:
             con = self._connect()
             try:
                 con.execute("BEGIN IMMEDIATE")
                 con.execute(
-                    "INSERT INTO vault_verification_results (run_id, status, result_json, updated_at) "
-                    "VALUES (?, 'ready', ?, ?) "
-                    "ON CONFLICT(run_id) DO UPDATE SET status='ready', result_json=excluded.result_json, "
-                    "updated_at=excluded.updated_at",
-                    (run_id, result_json, ts),
+                    "INSERT INTO vault_verification_results "
+                    "(run_id, status, candidate_fingerprint, result_json, updated_at) "
+                    "VALUES (?, 'ready', ?, ?, ?) "
+                    "ON CONFLICT(run_id) DO UPDATE SET status='ready', "
+                    "candidate_fingerprint=excluded.candidate_fingerprint, "
+                    "result_json=excluded.result_json, updated_at=excluded.updated_at",
+                    (run_id, candidate_fingerprint, result_json, ts),
                 )
                 con.execute("COMMIT")
             except Exception:

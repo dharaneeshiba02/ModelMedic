@@ -82,6 +82,7 @@ def _make_verifier_app_settings(tmp_path: Path, **overrides: Any) -> AppSettings
                 f"VERIFIER_MIN_GAIN_MARGIN={overrides.get('verifier_min_gain_margin', 0.01)}",
                 f"VERIFIER_MAX_HARM_TOLERANCE={overrides.get('verifier_max_harm_tolerance', 0.02)}",
                 f"VERIFIER_BOOTSTRAP_RESAMPLES={overrides.get('verifier_bootstrap_resamples', 200)}",
+                f"VERIFIER_HARM_MODE={overrides.get('verifier_harm_mode', 'point')}",
                 f"STOP_TARGET_METRIC_VALUE={overrides.get('stop_target_metric_value', 0.95)}",
                 f"STOP_PATIENCE={overrides.get('stop_patience', 3)}",
                 f"STOP_TIME_CAP_SEC={overrides.get('stop_time_cap_sec', 1800.0)}",
@@ -276,8 +277,14 @@ def _load_train_val(manifest: SplitManifest) -> tuple[pd.DataFrame, pd.DataFrame
     return tr, va
 
 
-def _build_calibration_dataset(ds_name: str, seed: int, root: Path) -> tuple[SplitManifest, DatasetSettings]:
-    ds_dir = root / f"{ds_name}_s{seed}"
+def _build_calibration_dataset(
+    ds_name: str,
+    seed: int,
+    root: Path,
+    *,
+    ratios: tuple[float, float, float, float] = (0.60, 0.15, 0.10, 0.15),
+) -> tuple[SplitManifest, DatasetSettings]:
+    ds_dir = root / f"{ds_name}_s{seed}_v{round(ratios[2] * 100)}"
     rng = np.random.default_rng(seed)
     if ds_name == "cal_synth_binary":
         n_rows = 1800
@@ -321,7 +328,7 @@ def _build_calibration_dataset(ds_name: str, seed: int, root: Path) -> tuple[Spl
         task_type=TaskType.CLASSIFICATION,
     )
     pq_path, _ = ingest_to_parquet(raw_pq, ds_dir / "ingested", settings=settings)
-    manifest = create_four_way_split(pq_path, settings, ds_dir / "splits", seed=seed)
+    manifest = create_four_way_split(pq_path, settings, ds_dir / "splits", ratios=ratios, seed=seed)
     return manifest, settings
 
 
@@ -387,8 +394,112 @@ def test_d_single_read_caching_and_thread_process_concurrency(tmp_path: Path) ->
     assert thread_results[0].targeted_gain == thread_results[1].targeted_gain
     assert sum(1 for e in vault_token.audit_log if e.run_id == "run_th_race") == 1
 
-    # 3. Cross-process concurrency race on the same run_id using spawn
+    def _th_diff_or_same(cand_ad: ModelAdapter, out_list: list[VerificationResult]) -> None:
+        tok = VaultAccess(ledger_path=ledger)
+        barrier.wait(timeout=5.0)
+        res = verify_repair(
+            orig, cand_ad, manifest, settings, run_id="run_th_diff_race", vault_access=tok, app_settings=app_cfg, finding=finding
+        )
+        with lock:
+            out_list.append(res)
+
+    cand_alt = _DeterministicRuleAdapter(meta, target_rule="fix_group_b_only", bias=0.3)
+
+    # Sequential different candidate for SAME run_id -> rejected without reading VAULT!
+    audit_before_diff = len(vault_token.audit_log)
+    r_diff = verify_repair(
+        orig, cand_alt, manifest, settings, run_id="run_seq_1", vault_access=vault_token, app_settings=app_cfg, finding=finding
+    )
+    assert r_diff.accepted is False
+    assert r_diff.cached is False
+    assert "one vault verification per run: a different candidate was already verified in this run" in r_diff.reason
+    assert len(vault_token.audit_log) == audit_before_diff
+
+    # Different repair parameters for the same adapter -> different fingerprint -> rejected cleanly
+    r_diff_params = verify_repair(
+        orig,
+        cand,
+        manifest,
+        settings,
+        run_id="run_seq_1",
+        vault_access=vault_token,
+        app_settings=app_cfg,
+        finding=finding,
+        repair_name="subgroup_reweight",
+        repair_parameters={"multiplier": 4.0},
+    )
+    assert r_diff_params.accepted is False
+    assert "different candidate was already verified" in r_diff_params.reason
+    assert len(vault_token.audit_log) == audit_before_diff
+
+    # Thread concurrency race with TWO DIFFERENT candidates on the same run_id
+    diff_thread_results: list[VerificationResult] = []
+    td1 = threading.Thread(target=_th_diff_or_same, args=(cand, diff_thread_results))
+    td2 = threading.Thread(target=_th_diff_or_same, args=(cand_alt, diff_thread_results))
+    td1.start()
+    td2.start()
+    td1.join(timeout=15.0)
+    td2.join(timeout=15.0)
+    assert len(diff_thread_results) == 2
+    assert sum(1 for e in vault_token.audit_log if e.run_id == "run_th_diff_race") == 1
+    assert any("different candidate was already verified" in r.reason for r in diff_thread_results)
+
+    # Restart simulation: fresh spawned worker processes on already-verified run_id (same & different candidate)
     ctx = multiprocessing.get_context("spawn")
+    p_same_restart_out = tmp_path / "restart_same.json"
+    p_diff_restart_out = tmp_path / "restart_diff.json"
+    r_bar = ctx.Barrier(1)
+    pr_same = ctx.Process(
+        target=_process_race_worker,
+        args=(orig, cand, manifest, settings, "run_seq_1", str(ledger), app_cfg, r_bar, str(p_same_restart_out)),
+    )
+    pr_same.start()
+    pr_same.join(timeout=30.0)
+    assert pr_same.exitcode == 0
+    pr_same.close()
+    res_restart_same = VerificationResult.model_validate_json(p_same_restart_out.read_text(encoding="utf-8"))
+    assert res_restart_same.cached is True
+    assert res_restart_same.targeted_gain == r1.targeted_gain
+
+    pr_diff = ctx.Process(
+        target=_process_race_worker,
+        args=(orig, cand_alt, manifest, settings, "run_seq_1", str(ledger), app_cfg, r_bar, str(p_diff_restart_out)),
+    )
+    pr_diff.start()
+    pr_diff.join(timeout=30.0)
+    assert pr_diff.exitcode == 0
+    pr_diff.close()
+    res_restart_diff = VerificationResult.model_validate_json(p_diff_restart_out.read_text(encoding="utf-8"))
+    assert res_restart_diff.accepted is False
+    assert res_restart_diff.cached is False
+    assert "different candidate was already verified" in res_restart_diff.reason
+    assert sum(1 for e in vault_token.audit_log if e.run_id == "run_seq_1") == 1
+
+    # Process race with two DIFFERENT candidates on a fresh run_id
+    p_diff_race_1 = tmp_path / "proc_diff_1.json"
+    p_diff_race_2 = tmp_path / "proc_diff_2.json"
+    pd_bar = ctx.Barrier(2)
+    pd1 = ctx.Process(
+        target=_process_race_worker,
+        args=(orig, cand, manifest, settings, "run_proc_diff_race", str(ledger), app_cfg, pd_bar, str(p_diff_race_1)),
+    )
+    pd2 = ctx.Process(
+        target=_process_race_worker,
+        args=(orig, cand_alt, manifest, settings, "run_proc_diff_race", str(ledger), app_cfg, pd_bar, str(p_diff_race_2)),
+    )
+    pd1.start()
+    pd2.start()
+    pd1.join(timeout=30.0)
+    pd2.join(timeout=30.0)
+    assert pd1.exitcode == 0 and pd2.exitcode == 0
+    pd1.close()
+    pd2.close()
+    pdr1 = VerificationResult.model_validate_json(p_diff_race_1.read_text(encoding="utf-8"))
+    pdr2 = VerificationResult.model_validate_json(p_diff_race_2.read_text(encoding="utf-8"))
+    assert sum(1 for e in vault_token.audit_log if e.run_id == "run_proc_diff_race") == 1
+    assert any("different candidate was already verified" in x.reason for x in (pdr1, pdr2))
+
+    # 3. Cross-process concurrency race on the same run_id using spawn
     p_barrier = ctx.Barrier(2)
     out1 = tmp_path / "proc_res_1.json"
     out2 = tmp_path / "proc_res_2.json"
@@ -508,7 +619,7 @@ def test_d_accept_reject_cases_and_critic_veto_without_vault_read(
     assert all(isinstance(v, float) for v in dumped["vault_after"].values())
     assert "ROW_ID" not in json.dumps(dumped)
     assert caplog.text == ""
-    _, stored_json = tok.get_verification_state("r_accept")
+    _, _, stored_json = tok.get_verification_state("r_accept")
     assert stored_json is not None and "_mm_row_id" not in stored_json
 
     class _RaiseOnVaultCallAdapter(ModelAdapter):
@@ -698,6 +809,111 @@ def test_d_stop_rules_and_approval_db_and_alembic_single_head(tmp_path: Path) ->
         eng.dispose()
 
 
+def test_d2_harm_modes_and_small_group_exclusion(tmp_path: Path) -> None:
+    # Build dataset with group A (majority), group B (target >= 30 vault rows), and tiny group C (< 30 vault rows)
+    rng = np.random.default_rng(77)
+    n_rows = 3000
+    x0 = rng.normal(size=n_rows)
+    x1 = rng.normal(size=n_rows)
+    group = rng.choice(["A", "B", "tiny"], size=n_rows, p=[0.68, 0.30, 0.02])
+    y = (x0 > 0.0).astype(int)
+    raw_df = pd.DataFrame({"x0": x0, "x1": x1, "group": group, "target": y})
+    ds_dir = tmp_path / "ds_harm_modes"
+    ds_dir.mkdir(parents=True, exist_ok=True)
+    raw_pq = ds_dir / "raw.parquet"
+    raw_df.to_parquet(raw_pq, index=False)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["group"],
+        task_type=TaskType.CLASSIFICATION,
+    )
+    pq_path, _ = ingest_to_parquet(raw_pq, ds_dir / "ingested", settings=settings)
+    manifest = create_four_way_split(pq_path, settings, ds_dir / "splits", seed=77)
+    tok = VaultAccess(ledger_path=tmp_path / "vault_ledger.db")
+
+    class _HarmControlAdapter(ModelAdapter):
+        def __init__(self, metadata: ModelMetadata, *, hurt_a_bias: float = 0.0, break_tiny: bool = False) -> None:
+            super().__init__(metadata)
+            self._classes = np.array([0, 1])
+            self._hurt_a_bias = hurt_a_bias
+            self._break_tiny = break_tiny
+
+        @property
+        def classes_(self) -> np.ndarray:
+            return self._classes
+
+        @property
+        def n_features(self) -> int:
+            return 3
+
+        def predict_proba(self, X: pd.DataFrame | pl.DataFrame) -> np.ndarray:
+            df = X.to_pandas() if isinstance(X, pl.DataFrame) else X
+            g = df["group"].to_numpy()
+            x0_arr = df["x0"].to_numpy(dtype=np.float64)
+            logits = np.where(g == "B", 2.5 * x0_arr, 2.5 * x0_arr)
+            if self._hurt_a_bias != 0.0:
+                logits = np.where(g == "A", 2.5 * x0_arr + self._hurt_a_bias, logits)
+            if self._break_tiny:
+                # Predict negatively on positive tiny rows (~50% drop inside tiny < 30 rows, ~1% overall)
+                logits = np.where((g == "tiny") & (x0_arr > 0.0), -2.5 * x0_arr, logits)
+            p1 = 1.0 / (1.0 + np.exp(-logits))
+            return np.column_stack([1.0 - p1, p1])
+
+        def predict(self, X: pd.DataFrame | pl.DataFrame) -> np.ndarray:
+            return self._classes[np.argmax(self.predict_proba(X), axis=1)]
+
+    meta = ModelMetadata(
+        model_family="sklearn",
+        adapter_level=AdapterLevel.BLACK_BOX,
+        task_type=TaskType.CLASSIFICATION,
+        feature_names=["x0", "x1", "group"],
+    )
+    orig = _DeterministicRuleAdapter(meta, target_rule="broken_b")
+    finding_b = Finding(
+        failure_type=FailureType.SUBGROUP_DROP,
+        affected_group="group=B",
+        evidence_numbers={"gap": 0.4},
+        severity=0.4,
+        sample_size=60,
+        confidence_interval={"lower": 0.1, "upper": 0.6},
+    )
+
+    # 1. Tiny group ("tiny" ~8 VAULT rows < 30) is completely destroyed, yet excluded & counted cleanly
+    cand_break_tiny = _HarmControlAdapter(meta, break_tiny=True)
+    app_point = _make_verifier_app_settings(tmp_path, detector_min_group_size=30, verifier_harm_mode="point")
+    assert app_point.verifier_harm_mode == "point"
+    res_excl = verify_repair(
+        orig, cand_break_tiny, manifest, settings, run_id="r_excl_tiny", vault_access=tok, app_settings=app_point, finding=finding_b
+    )
+    assert res_excl.accepted is True
+    assert res_excl.vault_after["other_groups_excluded_too_small"] == 1.0
+    assert res_excl.thresholds_used["excluded_small_other_groups"] == 1.0
+    assert "excluded 1 small other group" in res_excl.reason
+
+    # 2. Moderate threshold shift on group A: point harm <= tol (accepted under "point"),
+    #    while 95% paired bootstrap upper bound > tol (rejected under "upper_bound")!
+    # Pick a bias that flips just 1-2 rows in A (point harm ~0.008 <= 0.02, bootstrap UB > 0.02).
+    cand_borderline = _HarmControlAdapter(meta, hurt_a_bias=0.08, break_tiny=False)
+    app_tight_point = _make_verifier_app_settings(
+        tmp_path, detector_min_group_size=30, verifier_max_harm_tolerance=0.02, verifier_harm_mode="point"
+    )
+    app_tight_ub = _make_verifier_app_settings(
+        tmp_path, detector_min_group_size=30, verifier_max_harm_tolerance=0.02, verifier_harm_mode="upper_bound"
+    )
+    res_pt = verify_repair(
+        orig, cand_borderline, manifest, settings, run_id="r_mode_pt", vault_access=tok, app_settings=app_tight_point, finding=finding_b
+    )
+    res_ub = verify_repair(
+        orig, cand_borderline, manifest, settings, run_id="r_mode_ub", vault_access=tok, app_settings=app_tight_ub, finding=finding_b
+    )
+    assert res_pt.harm_elsewhere <= 0.02
+    assert res_pt.accepted is True
+    assert res_ub.vault_after["harm_upper_bound"] > res_ub.harm_elsewhere
+    assert res_ub.vault_after["harm_upper_bound"] > 0.02
+    assert res_ub.accepted is False
+    assert "upper bound" in res_ub.reason.lower()
+
+
 def test_d_calibration_fast_smoke(tmp_path: Path) -> None:
     manifest, settings = _build_calibration_dataset("cal_synth_binary", seed=91, root=tmp_path)
     tr_df, _ = _load_train_val(manifest)
@@ -747,26 +963,72 @@ def test_d_calibration_fast_smoke(tmp_path: Path) -> None:
     )
     assert ver_rep.targeted_gain >= 0.01
 
+    # Smoke test 20% VAULT split + upper_bound harm mode
+    m_20, s_20 = _build_calibration_dataset(
+        "cal_synth_binary", seed=92, root=tmp_path, ratios=(0.50, 0.15, 0.20, 0.15)
+    )
+    assert m_20.row_counts[SplitName.VAULT.value] > manifest.row_counts[SplitName.VAULT.value]
+    app_ub = _make_verifier_app_settings(tmp_path, detector_min_group_size=30, verifier_harm_mode="upper_bound")
+    tr_20, _ = _load_train_val(m_20)
+    o_20 = _fit_calibration_adapter(tr_20, s_20, "logreg", seed=92)
+    c_20 = _fit_calibration_adapter(tr_20, s_20, "logreg", seed=992)
+    v_20 = verify_repair(o_20, c_20, m_20, s_20, run_id="smoke_20_ub", vault_access=tok, app_settings=app_ub)
+    assert v_20.thresholds_used["verifier_harm_mode_upper_bound"] == 1.0
+    assert v_20.accepted is False
+
 
 # ---------------------------------------------------------------------------
-# Heavy Empirical Verifier Calibration & Winner's Curse Study (@pytest.mark.slow)
+# Heavy Empirical Verifier Calibration, Winner's Curse & Power Studies (@pytest.mark.slow)
 # ---------------------------------------------------------------------------
+
+
+def _summarize_ver_outcomes(results: list[VerificationResult]) -> dict[str, Any]:
+    n = len(results)
+    acc_res = [r for r in results if r.accepted]
+    k = len(acc_res)
+    lo, hi = _wilson_ci(k, n)
+    all_gains = [r.targeted_gain for r in results]
+    all_harms = [r.harm_elsewhere for r in results]
+    acc_gains = [r.targeted_gain for r in acc_res]
+    acc_harms = [r.harm_elsewhere for r in acc_res]
+    return {
+        "n": n,
+        "k": k,
+        "rate": k / n if n > 0 else 0.0,
+        "ci_lo": lo,
+        "ci_hi": hi,
+        "all_mean_gain": float(np.mean(all_gains)) if all_gains else 0.0,
+        "all_mean_harm": float(np.mean(all_harms)) if all_harms else 0.0,
+        "acc_mean_gain": float(np.mean(acc_gains)) if acc_gains else float("nan"),
+        "acc_mean_harm": float(np.mean(acc_harms)) if acc_harms else float("nan"),
+    }
+
+
+def _fmt_tar_line(label: str, stats: dict[str, Any]) -> str:
+    acc_g = f"{stats['acc_mean_gain']:+.4f}" if stats["k"] > 0 else "n/a"
+    acc_h = f"{stats['acc_mean_harm']:.4f}" if stats["k"] > 0 else "n/a"
+    return (
+        f"{label}: {stats['k']}/{stats['n']} ({stats['rate']:.1%}, "
+        f"Wilson [{stats['ci_lo']:.1%}, {stats['ci_hi']:.1%}]) | "
+        f"ACCEPTED(gain={acc_g}, harm={acc_h}) | "
+        f"ALL(gain={stats['all_mean_gain']:+.4f}, harm={stats['all_mean_harm']:.4f})"
+    )
 
 
 @pytest.mark.slow
 def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
-    app_cfg = _make_verifier_app_settings(tmp_path, detector_min_group_size=30)
-    tok = VaultAccess(ledger_path=tmp_path / "vault_ledger.db")
+    app_point = _make_verifier_app_settings(tmp_path, detector_min_group_size=30, verifier_harm_mode="point")
+    app_ub = _make_verifier_app_settings(tmp_path, detector_min_group_size=30, verifier_harm_mode="upper_bound")
+    tok_pt = VaultAccess(ledger_path=tmp_path / "vault_ledger_point.db")
+    tok_ub = VaultAccess(ledger_path=tmp_path / "vault_ledger_ub.db")
     datasets = ("cal_synth_binary", "cal_synth_income", "cal_digits")
     families = ("logreg", "random_forest", "hist_gbm", "xgboost", "lightgbm")
 
-    # (1) FALSE ACCEPT RATE (>= 105 scenarios: 45 retrained different seed + 30 cloned orig + 30 deliberately harmful)
-    fa_retrain_acc = 0
-    fa_retrain_n = 0
-    fa_orig_acc = 0
-    fa_orig_n = 0
-    fa_harm_acc = 0
-    fa_harm_n = 0
+    # (1) FALSE ACCEPT RATE (>= 105 scenarios: 45 retrained diff seed + 30 cloned orig + 30 deliberately harmful)
+    fa_by_mode: dict[str, dict[str, list[VerificationResult]]] = {
+        "point": {"retrain": [], "cloned": [], "harmful": []},
+        "upper_bound": {"retrain": [], "cloned": [], "harmful": []},
+    }
 
     for ds_idx, ds_name in enumerate(datasets):
         for seed in (101, 102, 103):
@@ -774,103 +1036,42 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
             tr_df, _ = _load_train_val(manifest)
             for mf in families:
                 orig = _fit_calibration_adapter(tr_df, settings, mf, seed=seed)
-                # (a) Different-seed retrain (45 scenarios)
                 cand_ret = _fit_calibration_adapter(tr_df, settings, mf, seed=seed + 500)
-                vr = verify_repair(
-                    orig,
-                    cand_ret,
-                    manifest,
-                    settings,
-                    run_id=f"fa_ret_{ds_name}_{mf}_{seed}",
-                    vault_access=tok,
-                    app_settings=app_cfg,
-                )
-                fa_retrain_n += 1
-                fa_retrain_acc += int(vr.accepted)
+                for mode_name, cfg, tok in (("point", app_point, tok_pt), ("upper_bound", app_ub, tok_ub)):
+                    vr = verify_repair(
+                        orig, cand_ret, manifest, settings, run_id=f"fa_ret_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
+                    )
+                    fa_by_mode[mode_name]["retrain"].append(vr)
 
                 if seed in (101, 102):
-                    # (b) Cloned identical original (30 scenarios)
                     cand_same = _fit_calibration_adapter(tr_df, settings, mf, seed=seed)
-                    vs = verify_repair(
-                        orig,
-                        cand_same,
-                        manifest,
-                        settings,
-                        run_id=f"fa_same_{ds_name}_{mf}_{seed}",
-                        vault_access=tok,
-                        app_settings=app_cfg,
-                    )
-                    fa_orig_n += 1
-                    fa_orig_acc += int(vs.accepted)
-
-                    # (c) Deliberately harmful repair: flip 65% of TRAIN labels -> degraded candidate (30 scenarios)
                     inj_bad = inject_noisy_labels(
                         manifest, settings, severity=0.65, seed=seed + 77, out_dir=tmp_path / f"bad_{ds_idx}_{seed}_{mf}"
                     )
                     tr_bad = pl.read_parquet(inj_bad.split_parquet_overrides[SplitName.TRAIN]).to_pandas()
                     cand_bad = _fit_calibration_adapter(tr_bad, settings, mf, seed=seed)
-                    vh = verify_repair(
-                        orig,
-                        cand_bad,
-                        manifest,
-                        settings,
-                        run_id=f"fa_harm_{ds_name}_{mf}_{seed}",
-                        vault_access=tok,
-                        app_settings=app_cfg,
-                    )
-                    fa_harm_n += 1
-                    fa_harm_acc += int(vh.accepted)
+                    for mode_name, cfg, tok in (("point", app_point, tok_pt), ("upper_bound", app_ub, tok_ub)):
+                        vs = verify_repair(
+                            orig, cand_same, manifest, settings, run_id=f"fa_same_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
+                        )
+                        vh = verify_repair(
+                            orig, cand_bad, manifest, settings, run_id=f"fa_harm_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
+                        )
+                        fa_by_mode[mode_name]["cloned"].append(vs)
+                        fa_by_mode[mode_name]["harmful"].append(vh)
 
-    fa_total_acc = fa_retrain_acc + fa_orig_acc + fa_harm_acc
-    fa_total_n = fa_retrain_n + fa_orig_n + fa_harm_n
-    assert fa_total_n >= 100
-    assert fa_orig_acc == 0
+    for mode_name in ("point", "upper_bound"):
+        tot_res = fa_by_mode[mode_name]["retrain"] + fa_by_mode[mode_name]["cloned"] + fa_by_mode[mode_name]["harmful"]
+        assert len(tot_res) >= 100
+        assert sum(int(r.accepted) for r in fa_by_mode[mode_name]["cloned"]) == 0
 
-    # (2) WINNER'S CURSE TEST: 30 scenarios, 10 differently seeded retrains each -> pick best on VAL -> Verifier
-    wc_acc = 0
-    wc_n = 0
-    wc_val_gains: list[float] = []
-    wc_families = ("random_forest", "hist_gbm", "xgboost", "lightgbm")
-    for ds_name in datasets:
-        for seed in (201, 202, 203):
-            manifest, settings = _build_calibration_dataset(ds_name, seed=seed, root=tmp_path / "wc_ds")
-            tr_df, va_df = _load_train_val(manifest)
-            feat_cols = [c for c in tr_df.columns if c not in {ROW_ID_COL, settings.target_column}]
-            y_va = va_df[settings.target_column].to_numpy()
-            for mf in wc_families[:3] if seed == 203 else wc_families:
-                if wc_n >= 30:
-                    break
-                orig = _fit_calibration_adapter(tr_df, settings, mf, seed=seed)
-                base_va_acc = float(np.mean(y_va == orig.predict(va_df[feat_cols])))
-                best_cand: SklearnAdapter | None = None
-                best_va_acc = -1.0
-                for k in range(1, 11):
-                    c = _fit_calibration_adapter(tr_df, settings, mf, seed=seed * 100 + k)
-                    acc_k = float(np.mean(y_va == c.predict(va_df[feat_cols])))
-                    if acc_k > best_va_acc:
-                        best_va_acc = acc_k
-                        best_cand = c
-                assert best_cand is not None
-                wc_val_gains.append(best_va_acc - base_va_acc)
-                vw = verify_repair(
-                    orig,
-                    best_cand,
-                    manifest,
-                    settings,
-                    run_id=f"wc_{ds_name}_{mf}_{seed}",
-                    vault_access=tok,
-                    app_settings=app_cfg,
-                )
-                wc_n += 1
-                wc_acc += int(vw.accepted)
-
-    # (3) TRUE ACCEPT RATE (>= 50 scenarios each):
-    # (3a) DownweightNoiseRepair on 30% global noisy labels (55 scenarios -> 3 datasets x 5 models x 4 seeds=60)
-    tar_noise_acc = 0
-    tar_noise_n = 0
-    tar_noise_gains: list[float] = []
-    tar_noise_harms: list[float] = []
+    # (2) TRUE ACCEPT RATE (>= 50 each) under BOTH harm modes, reporting ACCEPTED vs ALL mean gain/harm
+    tar_noise_res: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
+    tar_sub_res: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
+    tar_rw_res: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
     dw_rep = DownweightNoiseRepair()
+    gb_rep = GroupBalanceRepair()
+    rw_rep = SubgroupReweightRepair()
 
     for ds_name in datasets:
         for seed in (301, 302, 303, 304):
@@ -881,7 +1082,7 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
             pub_ov_n = {SplitName.TRAIN: inj_n.split_parquet_overrides[SplitName.TRAIN]}
             tr_n = pl.read_parquet(pub_ov_n[SplitName.TRAIN]).to_pandas()
             for mf in families:
-                if tar_noise_n >= 55:
+                if len(tar_noise_res["point"]) >= 55:
                     break
                 orig_n = _fit_calibration_adapter(tr_n, settings, mf, seed=seed)
                 rep_n = dw_rep.apply(
@@ -890,43 +1091,28 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                     settings,
                     parameters={"suspect_weight": 0.20},
                     split_parquet_overrides=pub_ov_n,
-                    app_settings=app_cfg,
+                    app_settings=app_point,
                     seed=seed,
                     n_jobs=1,
                 )
-                assert rep_n.status == RepairStatus.OK, rep_n.reason
-                assert rep_n.candidate_adapter is not None
-                vn = verify_repair(
-                    orig_n,
-                    rep_n.candidate_adapter,
-                    manifest,
-                    settings,
-                    run_id=f"tar_noise_{ds_name}_{mf}_{seed}",
-                    vault_access=tok,
-                    app_settings=app_cfg,
-                )
-                tar_noise_n += 1
-                tar_noise_acc += int(vn.accepted)
-                tar_noise_gains.append(vn.targeted_gain)
-                tar_noise_harms.append(vn.harm_elsewhere)
-
-    # (3b) GroupBalanceRepair(oversample) on subgroup_underrepresented (>= 50 scenarios)
-    tar_sub_acc = 0
-    tar_sub_n = 0
-    tar_sub_gains: list[float] = []
-    tar_sub_harms: list[float] = []
-    gb_rep = GroupBalanceRepair()
-    sub_rw_acc = 0
+                assert rep_n.status == RepairStatus.OK and rep_n.candidate_adapter is not None
+                for mode_name, cfg, tok in (("point", app_point, tok_pt), ("upper_bound", app_ub, tok_ub)):
+                    vn = verify_repair(
+                        orig_n,
+                        rep_n.candidate_adapter,
+                        manifest,
+                        settings,
+                        run_id=f"tar_noise_{ds_name}_{mf}_{seed}",
+                        vault_access=tok,
+                        app_settings=cfg,
+                    )
+                    tar_noise_res[mode_name].append(vn)
 
     for ds_name in ("cal_synth_binary", "cal_synth_income"):
         for seed in (401, 402, 403, 404, 405, 406):
             manifest, settings = _build_calibration_dataset(ds_name, seed=seed, root=tmp_path / "sub_ds")
             inj_u = inject_subgroup_underrepresented(
-                manifest,
-                settings,
-                severity=0.85,
-                seed=seed,
-                out_dir=tmp_path / f"inj_u_{ds_name}_{seed}",
+                manifest, settings, severity=0.85, seed=seed, out_dir=tmp_path / f"inj_u_{ds_name}_{seed}"
             )
             raw_aff = str(inj_u.ground_truth.details["affected_subgroup"])
             aff = raw_aff if "=" in raw_aff else f"group={raw_aff}"
@@ -941,7 +1127,7 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                 confidence_interval={"lower": 0.05, "upper": 0.5},
             )
             for mf in families:
-                if tar_sub_n >= 55:
+                if len(tar_sub_res["point"]) >= 55:
                     break
                 orig_u = _fit_calibration_adapter(tr_u, settings, mf, seed=seed)
                 rep_gb = gb_rep.apply(
@@ -952,30 +1138,13 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                     target_group=aff,
                     parameters={"mode": "oversample"},
                     split_parquet_overrides=pub_ov_u,
-                    app_settings=app_cfg,
+                    app_settings=app_point,
                     work_dir=tmp_path / f"w_gb_{ds_name}_{mf}_{seed}",
                     seed=seed,
                     n_jobs=1,
                 )
-                assert rep_gb.status == RepairStatus.OK, rep_gb.reason
-                assert rep_gb.candidate_adapter is not None
-                vs_gb = verify_repair(
-                    orig_u,
-                    rep_gb.candidate_adapter,
-                    manifest,
-                    settings,
-                    run_id=f"tar_sub_{ds_name}_{mf}_{seed}",
-                    vault_access=tok,
-                    app_settings=app_cfg,
-                    finding=sub_finding,
-                )
-                tar_sub_n += 1
-                tar_sub_acc += int(vs_gb.accepted)
-                tar_sub_gains.append(vs_gb.targeted_gain)
-                tar_sub_harms.append(vs_gb.harm_elsewhere)
-
-                # Also check SubgroupReweightRepair for comparison
-                rep_rw = SubgroupReweightRepair().apply(
+                assert rep_gb.status == RepairStatus.OK and rep_gb.candidate_adapter is not None
+                rep_rw = rw_rep.apply(
                     orig_u,
                     manifest,
                     settings,
@@ -983,63 +1152,214 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                     target_group=aff,
                     parameters={"multiplier": 2.0},
                     split_parquet_overrides=pub_ov_u,
-                    app_settings=app_cfg,
+                    app_settings=app_point,
                     seed=seed,
                     n_jobs=1,
                 )
-                if rep_rw.status == RepairStatus.OK and rep_rw.candidate_adapter is not None:
-                    vs_rw = verify_repair(
+                for mode_name, cfg, tok in (("point", app_point, tok_pt), ("upper_bound", app_ub, tok_ub)):
+                    vs_gb = verify_repair(
                         orig_u,
-                        rep_rw.candidate_adapter,
+                        rep_gb.candidate_adapter,
                         manifest,
                         settings,
-                        run_id=f"tar_rw_{ds_name}_{mf}_{seed}",
+                        run_id=f"tar_sub_{ds_name}_{mf}_{seed}",
                         vault_access=tok,
-                        app_settings=app_cfg,
+                        app_settings=cfg,
                         finding=sub_finding,
                     )
-                    sub_rw_acc += int(vs_rw.accepted)
+                    tar_sub_res[mode_name].append(vs_gb)
+                    if rep_rw.status == RepairStatus.OK and rep_rw.candidate_adapter is not None:
+                        vs_rw = verify_repair(
+                            orig_u,
+                            rep_rw.candidate_adapter,
+                            manifest,
+                            settings,
+                            run_id=f"tar_rw_{ds_name}_{mf}_{seed}",
+                            vault_access=tok,
+                            app_settings=cfg,
+                            finding=sub_finding,
+                        )
+                        tar_rw_res[mode_name].append(vs_rw)
 
-    assert wc_n >= 30
-    assert tar_noise_n >= 50
-    assert tar_sub_n >= 50
+    assert len(tar_noise_res["point"]) >= 50
+    assert len(tar_sub_res["point"]) >= 50
 
-    fa_ret_ci = _wilson_ci(fa_retrain_acc, fa_retrain_n)
-    fa_tot_ci = _wilson_ci(fa_total_acc, fa_total_n)
-    wc_ci = _wilson_ci(wc_acc, wc_n)
-    tar_noise_ci = _wilson_ci(tar_noise_acc, tar_noise_n)
-    tar_sub_ci = _wilson_ci(tar_sub_acc, tar_sub_n)
-    tar_rw_ci = _wilson_ci(sub_rw_acc, tar_sub_n)
+    # (3) WINNER'S CURSE TEST (>= 100 scenarios: 3 datasets x 4 stochastic families x 9 seeds = 108 scenarios)
+    wc_val_gains: list[float] = []
+    wc_res: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
+    wc_families = ("random_forest", "hist_gbm", "xgboost", "lightgbm")
+    for ds_name in datasets:
+        for seed in range(201, 210):
+            manifest, settings = _build_calibration_dataset(ds_name, seed=seed, root=tmp_path / "wc_ds")
+            tr_df, va_df = _load_train_val(manifest)
+            feat_cols = [c for c in tr_df.columns if c not in {ROW_ID_COL, settings.target_column}]
+            y_va = va_df[settings.target_column].to_numpy()
+            for mf in wc_families:
+                orig = _fit_calibration_adapter(tr_df, settings, mf, seed=seed)
+                base_va_acc = float(np.mean(y_va == orig.predict(va_df[feat_cols])))
+                best_cand: SklearnAdapter | None = None
+                best_va_acc = -1.0
+                for k in range(1, 11):
+                    c = _fit_calibration_adapter(tr_df, settings, mf, seed=seed * 100 + k)
+                    acc_k = float(np.mean(y_va == c.predict(va_df[feat_cols])))
+                    if acc_k > best_va_acc:
+                        best_va_acc = acc_k
+                        best_cand = c
+                assert best_cand is not None
+                wc_val_gains.append(best_va_acc - base_va_acc)
+                for mode_name, cfg, tok in (("point", app_point, tok_pt), ("upper_bound", app_ub, tok_ub)):
+                    vw = verify_repair(
+                        orig,
+                        best_cand,
+                        manifest,
+                        settings,
+                        run_id=f"wc_{ds_name}_{mf}_{seed}",
+                        vault_access=tok,
+                        app_settings=cfg,
+                    )
+                    wc_res[mode_name].append(vw)
 
-    print("\n=== Verifier Calibration Report ===")
-    print(
-        f"[1] False Accept Rate (total={fa_total_acc}/{fa_total_n} = {fa_total_acc / fa_total_n:.1%}, "
-        f"Wilson [{fa_tot_ci[0]:.1%}, {fa_tot_ci[1]:.1%}]):"
+    assert len(wc_res["point"]) >= 100
+
+    print("\n=== D2 Verifier Calibration Report (Point vs Upper Bound) ===")
+    for mode_name in ("point", "upper_bound"):
+        s_ret = _summarize_ver_outcomes(fa_by_mode[mode_name]["retrain"])
+        s_cln = _summarize_ver_outcomes(fa_by_mode[mode_name]["cloned"])
+        s_hrm = _summarize_ver_outcomes(fa_by_mode[mode_name]["harmful"])
+        s_tot = _summarize_ver_outcomes(
+            fa_by_mode[mode_name]["retrain"] + fa_by_mode[mode_name]["cloned"] + fa_by_mode[mode_name]["harmful"]
+        )
+        print(f"[Harm Mode: {mode_name}]")
+        print(
+            f"  [1] FAR total={s_tot['k']}/{s_tot['n']} ({s_tot['rate']:.1%}, Wilson [{s_tot['ci_lo']:.1%}, {s_tot['ci_hi']:.1%}]) | "
+            f"retrain={s_ret['k']}/{s_ret['n']} ({s_ret['rate']:.1%}, [{s_ret['ci_lo']:.1%}, {s_ret['ci_hi']:.1%}]) | "
+            f"cloned={s_cln['k']}/{s_cln['n']} | harmful={s_hrm['k']}/{s_hrm['n']}"
+        )
+        print("  [2] " + _fmt_tar_line("downweight_noise@30%", _summarize_ver_outcomes(tar_noise_res[mode_name])))
+        print("  [2] " + _fmt_tar_line("group_balance(oversample)@underrep", _summarize_ver_outcomes(tar_sub_res[mode_name])))
+        print("  [2] " + _fmt_tar_line("(cmp) subgroup_reweight@underrep", _summarize_ver_outcomes(tar_rw_res[mode_name])))
+        s_wc = _summarize_ver_outcomes(wc_res[mode_name])
+        print(
+            f"  [3] Winner's Curse (best of 10 VAL seeds, n={s_wc['n']}): "
+            f"FAR={s_wc['k']}/{s_wc['n']} ({s_wc['rate']:.1%}, Wilson [{s_wc['ci_lo']:.1%}, {s_wc['ci_hi']:.1%}]) | "
+            f"mean_apparent_val_gain={float(np.mean(wc_val_gains)):+.4f}"
+        )
+
+
+@pytest.mark.slow
+def test_d2_power_vs_vault_size(tmp_path: Path) -> None:
+    app_point = _make_verifier_app_settings(tmp_path, detector_min_group_size=30, verifier_harm_mode="point")
+    app_ub = _make_verifier_app_settings(tmp_path, detector_min_group_size=30, verifier_harm_mode="upper_bound")
+    tok_pt = VaultAccess(ledger_path=tmp_path / "pwr_ledger_point.db")
+    tok_ub = VaultAccess(ledger_path=tmp_path / "pwr_ledger_ub.db")
+    dw_rep = DownweightNoiseRepair()
+    gb_rep = GroupBalanceRepair()
+    families = ("logreg", "random_forest", "hist_gbm", "xgboost", "lightgbm")
+
+    ratio_configs: tuple[tuple[str, tuple[float, float, float, float]], ...] = (
+        ("10%", (0.60, 0.15, 0.10, 0.15)),
+        ("20%", (0.50, 0.15, 0.20, 0.15)),
+        ("30%", (0.45, 0.15, 0.30, 0.10)),
     )
-    print(
-        f"    retrain_diff_seed={fa_retrain_acc}/{fa_retrain_n} ({fa_retrain_acc / fa_retrain_n:.1%}, "
-        f"Wilson [{fa_ret_ci[0]:.1%}, {fa_ret_ci[1]:.1%}]) | "
-        f"cloned_original={fa_orig_acc}/{fa_orig_n} ({fa_orig_acc / fa_orig_n:.1%}) | "
-        f"deliberately_harmful={fa_harm_acc}/{fa_harm_n} ({fa_harm_acc / fa_harm_n:.1%})"
-    )
-    print(
-        f"[2] Winner's Curse (best of 10 VAL seeds -> VAULT): accepted={wc_acc}/{wc_n} ({wc_acc / wc_n:.1%}, "
-        f"Wilson [{wc_ci[0]:.1%}, {wc_ci[1]:.1%}]) | mean_apparent_val_gain={np.mean(wc_val_gains):+.4f}"
-    )
-    print(
-        "[3] True Accept Rate:"
-    )
-    print(
-        f"    downweight_noise@30%={tar_noise_acc}/{tar_noise_n} ({tar_noise_acc / tar_noise_n:.1%}, "
-        f"Wilson [{tar_noise_ci[0]:.1%}, {tar_noise_ci[1]:.1%}]) | "
-        f"mean_vault_gain={np.mean(tar_noise_gains):+.4f} | mean_harm={np.mean(tar_noise_harms):.4f}"
-    )
-    print(
-        f"    group_balance(oversample)@underrep={tar_sub_acc}/{tar_sub_n} ({tar_sub_acc / tar_sub_n:.1%}, "
-        f"Wilson [{tar_sub_ci[0]:.1%}, {tar_sub_ci[1]:.1%}]) | "
-        f"mean_vault_gain={np.mean(tar_sub_gains):+.4f} | mean_harm={np.mean(tar_sub_harms):.4f}"
-    )
-    print(
-        f"    (comparison) subgroup_reweight@underrep={sub_rw_acc}/{tar_sub_n} ({sub_rw_acc / tar_sub_n:.1%}, "
-        f"Wilson [{tar_rw_ci[0]:.1%}, {tar_rw_ci[1]:.1%}])"
-    )
+
+    print("\n=== D2 Power vs VAULT Size Report (10% / 20% / 30% VAULT, >=30 scenarios each) ===")
+    for label, ratios in ratio_configs:
+        far_res: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
+        tar_noise: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
+        tar_sub: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
+        vault_sizes: list[int] = []
+
+        for ds_name in ("cal_synth_binary", "cal_synth_income"):
+            for seed in (501, 502, 503):
+                manifest, settings = _build_calibration_dataset(
+                    ds_name, seed=seed, root=tmp_path / f"pwr_{label.strip('%')}", ratios=ratios
+                )
+                vault_sizes.append(manifest.row_counts[SplitName.VAULT.value])
+                tr_df, _ = _load_train_val(manifest)
+
+                inj_n = inject_noisy_labels(
+                    manifest, settings, severity=0.30, seed=seed, out_dir=tmp_path / f"p_inj_n_{label}_{ds_name}_{seed}"
+                )
+                pub_ov_n = {SplitName.TRAIN: inj_n.split_parquet_overrides[SplitName.TRAIN]}
+                tr_n = pl.read_parquet(pub_ov_n[SplitName.TRAIN]).to_pandas()
+
+                inj_u = inject_subgroup_underrepresented(
+                    manifest, settings, severity=0.85, seed=seed, out_dir=tmp_path / f"p_inj_u_{label}_{ds_name}_{seed}"
+                )
+                raw_aff = str(inj_u.ground_truth.details["affected_subgroup"])
+                aff = raw_aff if "=" in raw_aff else f"group={raw_aff}"
+                pub_ov_u = {SplitName.TRAIN: inj_u.split_parquet_overrides[SplitName.TRAIN]}
+                tr_u = pl.read_parquet(pub_ov_u[SplitName.TRAIN]).to_pandas()
+                sub_finding = Finding(
+                    failure_type=FailureType.SUBGROUP_DROP,
+                    affected_group=aff,
+                    evidence_numbers={"gap": 0.25},
+                    severity=0.5,
+                    sample_size=50,
+                    confidence_interval={"lower": 0.05, "upper": 0.5},
+                )
+
+                for mf in families:
+                    # False accept (retrain with diff seed, 30 scenarios)
+                    orig = _fit_calibration_adapter(tr_df, settings, mf, seed=seed)
+                    cand_ret = _fit_calibration_adapter(tr_df, settings, mf, seed=seed + 500)
+
+                    # True accept noise downweight (30 scenarios)
+                    orig_n = _fit_calibration_adapter(tr_n, settings, mf, seed=seed)
+                    rep_n = dw_rep.apply(
+                        orig_n,
+                        manifest,
+                        settings,
+                        parameters={"suspect_weight": 0.20},
+                        split_parquet_overrides=pub_ov_n,
+                        app_settings=app_point,
+                        seed=seed,
+                        n_jobs=1,
+                    )
+                    assert rep_n.status == RepairStatus.OK and rep_n.candidate_adapter is not None
+
+                    # True accept subgroup oversample (30 scenarios)
+                    orig_u = _fit_calibration_adapter(tr_u, settings, mf, seed=seed)
+                    rep_gb = gb_rep.apply(
+                        orig_u,
+                        manifest,
+                        settings,
+                        finding=sub_finding,
+                        target_group=aff,
+                        parameters={"mode": "oversample"},
+                        split_parquet_overrides=pub_ov_u,
+                        app_settings=app_point,
+                        work_dir=tmp_path / f"pw_gb_{label}_{ds_name}_{mf}_{seed}",
+                        seed=seed,
+                        n_jobs=1,
+                    )
+                    assert rep_gb.status == RepairStatus.OK and rep_gb.candidate_adapter is not None
+
+                    for mode_name, cfg, tok in (("point", app_point, tok_pt), ("upper_bound", app_ub, tok_ub)):
+                        far_res[mode_name].append(
+                            verify_repair(
+                                orig, cand_ret, manifest, settings, run_id=f"p_far_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
+                            )
+                        )
+                        tar_noise[mode_name].append(
+                            verify_repair(
+                                orig_n, rep_n.candidate_adapter, manifest, settings, run_id=f"p_tn_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
+                            )
+                        )
+                        tar_sub[mode_name].append(
+                            verify_repair(
+                                orig_u, rep_gb.candidate_adapter, manifest, settings, run_id=f"p_ts_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg, finding=sub_finding
+                            )
+                        )
+
+        assert len(far_res["point"]) == 30
+        assert len(tar_noise["point"]) == 30
+        assert len(tar_sub["point"]) == 30
+        print(f"VAULT ratio={label} (ratios={ratios}, n_vault={vault_sizes[0]}):")
+        for mode_name in ("point", "upper_bound"):
+            sf = _summarize_ver_outcomes(far_res[mode_name])
+            print(
+                f"  [{mode_name}] FAR={sf['k']}/{sf['n']} ({sf['rate']:.1%}, Wilson [{sf['ci_lo']:.1%}, {sf['ci_hi']:.1%}])"
+            )
+            print("  [" + mode_name + "] " + _fmt_tar_line("noise_downweight@30%", _summarize_ver_outcomes(tar_noise[mode_name])))
+            print("  [" + mode_name + "] " + _fmt_tar_line("group_oversample@underrep", _summarize_ver_outcomes(tar_sub[mode_name])))
