@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-05 21:58 IST
-Current status: Completed Group E-c (updated default split ratios to `50/15/20/15` as `D-M2-09`, rebuilt 20,000-row medium grid + 1,400-row 3rd dataset, added raw VAULT gain + per-family breakdown + `best_single_action` comparisons, re-ran random/LODO/LOFO). Ready for review before Group F.
+Last updated: 2026-12-05 22:50 IST
+Current status: Completed Group F (`src/modelmedic/pipeline/run_loop.py`, `tests/test_e2e_m2.py` S1–S6 + SSE/DB/MLflow/VAULT/idempotency contracts). Ready for review before Group G.
 Branch: Shiba-m2
-Last commit: 8c1233c Add Group E-b cached outcome grid, offline bandit replay, LODO/LOFO evaluation, and results
+Last commit: f3c345c Add Group E-c 50/15/20/15 split default, 20k-row medium grid, raw/family evals, and sub-5m tests
 
 ---
 
@@ -38,7 +38,7 @@ Last commit: 8c1233c Add Group E-b cached outcome grid, offline bandit replay, L
 - [x] D4. `chooser/baselines.py` — `RandomBaseline`, `TryEverythingBaseline`, `FixedPlaybookBaseline`, `OracleBaseline`, offline `LLMOnlySlot`, and `tests/test_chooser.py` + static VAULT guard in `tests/test_splits_harden.py`
 
 ### Group F — Integration (src/modelmedic/pipeline/run_loop.py)
-- [ ] A4. `pipeline/run_loop.py` — end-to-end loop: scenario -> baseline -> detectors -> diagnostics -> chooser -> repair -> stop rules -> Verifier -> approval -> DB + real EventBus; E2E tests S1–S6 + contract tests
+- [x] A4. `pipeline/run_loop.py` — end-to-end loop: manifest integrity -> detectors -> diagnostics -> chooser (`smart` / `fixed_playbook` / `random` / injected `Chooser`) -> repair (`execute_repair`) -> stop rules -> Critic -> single `verify_repair` -> `awaiting_approval` -> DB + MLflow + real `EventBus` (SSE); E2E tests S1–S6 + contract tests (`tests/test_e2e_m2.py`)
 
 ### Group G — Benchmark & Results (src/modelmedic/benchmark/)
 - [ ] D5. `benchmark/runner.py`, `benchmark/scaling.py`, `benchmark/report.py` — full benchmark harness (means + CIs, `benchmark_results` DB + CSV/Parquet + Markdown summary, LODO/LOFO, detector B5 scores, honest losses, scaling curve)
@@ -120,6 +120,14 @@ Last commit: 8c1233c Add Group E-b cached outcome grid, offline bandit replay, L
     - **`leave_one_family_out` (`n=150`):** `linucb` `+0.0014` [`+0.0000`, `+0.0035`] | raw `+0.0034` | regret `0.0006` | needless `0.760` (beat `fixed_playbook` `+0.0006` by `+0.0008` [`+0.0000`, `+0.0020`], beat `best_single_action` `+0.0010` by `+0.0004` [`-0.0013`, `+0.0025`], beat `random` `+0.0000` by `+0.0014`, lost to `try_everything` `+0.0018` and `oracle` `+0.0020`). `thompson_sampling` `+0.0000` | raw `+0.0054`.
   - **Plain takeaway:** `linucb` beats `fixed_playbook` on all 3 split modes (`+0.0016` random, `+0.0002` LODO, `+0.0008` LOFO), beats `best_single_action` on `random` and `LOFO` while slightly losing on `LODO` (`-0.0001`), and trails `try_everything` (`+0.0018`) on LODO/LOFO because `needless_repair_rate` on clean/non-materialized scenarios remains high (`0.760–0.844`, identical to `fixed_playbook`).
 
+- **Group F — End-to-End Pipeline (`pipeline/run_loop.py`, `tests/test_e2e_m2.py`, `n_rows=900`, `repair_max_attempts=2`, `fixed_playbook`):**
+  - **S1 (`subgroup_underrepresented`, refittable):** `NO_SAFE_REPAIR_ORIGINAL_KEPT`; attempts `threshold_postprocess` (`+0.0436`), `importance_reweight@clip10` (`+0.0357`); Verifier rejected (`targeted_gain=-0.0111`, 95% CI `[-0.0393, +0.0112]`, `harm_elsewhere=0.0248 > 0.0200`). *Flagged:* underrepresentation also triggered `DATA_SHIFT`, causing `FixedPlaybookBaseline` to prioritize shift repairs over `group_balance_oversample`.
+  - **S2 (`30% noisy_labels`):** `NO_SAFE_REPAIR_ORIGINAL_KEPT`; attempts `downweight_noise@0.2` (`-0.0143`), `downweight_noise@0.1` (`-0.0667`); Verifier rejected (`targeted_gain=+0.0000`, 95% CI `[-0.0577, +0.0582]`, `harm_elsewhere=0.0000`).
+  - **S3 (`data_shift_tilt`, `BLACK_BOX`):** `NO_SAFE_REPAIR_ORIGINAL_KEPT`; attempted only `threshold_postprocess` (`+0.0383`); Verifier rejected (`targeted_gain=-0.1739`, 95% CI `[-0.2899, -0.0286]`, `harm_elsewhere=0.2600`).
+  - **S4 (`clean`):** `NO_FAILURE_DETECTED`, `attempts=[]`, `ver=None`, `0` VAULT reads.
+  - **S5 (`subgroup_drop` flip `0.60`, unrecoverable):** `NO_SAFE_REPAIR_ORIGINAL_KEPT`; attempts `resample_subgroup` (`-0.1239`), `resample_subgroup@downweight` (`-0.0921`); nothing submitted (`ver=None`).
+  - **S6 (`fault_injection`):** crashing repair (`RuntimeError`, secret redacted to `***`) and timeout repair (`TimeoutError`) both returned `FAILED`; loop continued safely to `STOP`.
+
 - **Group E-b — Smart Chooser Offline Grid & Generalization (1,400-row / 10% VAULT baseline run):**
   - **`random` (45 held-out scenarios, 105 train scenarios):** `thompson_sampling` (`+0.0038` [`+0.0000`, `+0.0115`], `accept=0.022`, `regret=0.0000`, `needless=0.706`, `att=2.40`) and `supervised_ref` (`+0.0038`, `needless=0.412`, `att=0.98`) matched `oracle` (`+0.0038`, `accept=0.022`), outperforming `linucb`, `context_free_bandit`, `fixed_playbook`, `random`, `try_everything`, and `best_single_action` (all `+0.0000` on this split).
   - **`leave_one_dataset_out` (`150` scenarios across 3 dataset folds):** `linucb`, `supervised_ref`, `random`, and `try_everything` achieved `+0.0006` [`+0.0000`, `+0.0018`] (`accept=0.007`, `regret=0.0025`), beating `thompson_sampling`, `context_free_bandit`, `fixed_playbook`, and `best_single_action` (`+0.0000`); `oracle` reached `+0.0031` [`+0.0006`, `+0.0066`] (`accept=0.027`).
@@ -130,6 +138,7 @@ Last commit: 8c1233c Add Group E-b cached outcome grid, offline bandit replay, L
 
 ## Task log (newest first)
 
+- **2026-12-05 — Group F (End-to-End Pipeline):** Implemented `src/modelmedic/pipeline/run_loop.py` (`run_repair_pipeline` returning `PipelineResult` with S1–S6 stages, idempotent `run_id` cache, DB + MLflow + `EventBus` SSE persistence, smart/fallback/playbook/random/injected chooser support, and static VAULT guard), added `PipelineStatus`/`PipelineAttempt`/`PipelineResult` in `types.py`, `chooser_policy`/`chooser_weights_path` in `settings_loader.py`/`.env.example`, and `tests/test_e2e_m2.py` (S1–S6 + contract checks).
 - **2026-12-05 — Group E-c (50/15/20/15 split & 20k-row medium grid):** Updated `DEFAULT_RATIOS` and `AppSettings.split_ratios` to `(0.50, 0.15, 0.20, 0.15)` (`D-M2-09`), added `chooser_grid_rows` (`20,000`) and chunked `scenario_slice` support to `chooser/grid.py`, added raw VAULT gain, failure-family breakdown, power stats, and `best_single_action` comparisons to `chooser/offline_eval.py`, rebuilt the 150-scenario medium grid (`20,000` rows on synthetic datasets, `1,400` on `synth_credit_tabular`), re-ran `random`/`LODO`/`LOFO`, and shrank `small` test grid to `250` rows so `pytest -q` stays under 5 minutes.
 - **2026-12-05 — Group E-b (Grid builder & offline evaluation):** Cleared all 16 E-a `pyrefly` warnings in `src/modelmedic/chooser/`, added `chooser_grid_size` and `chooser_max_attempts` settings, added `Repository` `ChooserVersion` methods, implemented `src/modelmedic/chooser/grid.py` (`build_outcome_grid` with Half-A materialization, Half-B reward, Verifier per cell, per-cell JSONL+Parquet resume) and `src/modelmedic/chooser/offline_eval.py` (`evaluate_offline` for `random`, `leave_one_dataset_out`, `leave_one_family_out` with strict `ALLOWED_TRAINING_COLUMNS` vault-column guard), ran the 150-scenario / 1,697-cell medium grid + all 3 split modes, and recorded results + `D-M2-08`.
 - **2026-12-05 — Group E-a (Smart Chooser core):** Added `src/modelmedic/chooser/{interface.py, context.py, reward.py, bandit.py, baselines.py, __init__.py}` plus `AppSettings`/`.env.example` chooser knobs (`chooser_algorithm`, `chooser_ridge_lambda`, `chooser_thompson_noise_std`, `chooser_harm_weight`, `chooser_reward_clip`), static VAULT/verifier isolation guard in `tests/test_splits_harden.py`, and unit/bandit tests in `tests/test_chooser.py`. Recorded `D-M2-07` in `docs/DECISIONS.md`.

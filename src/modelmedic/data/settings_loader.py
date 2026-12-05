@@ -122,6 +122,8 @@ class AppSettings(BaseSettings):
     verifier_harm_mode: Literal["point", "upper_bound"] = Field(default="point")
 
     chooser_algorithm: Literal["linucb", "thompson_sampling"] = Field(default="linucb")
+    chooser_policy: Literal["smart", "fixed_playbook", "random"] = Field(default="smart")
+    chooser_weights_path: Path | None = Field(default=None)
     chooser_alpha: float = Field(default=1.0, gt=0.0)
     chooser_ridge_lambda: float = Field(default=1.0, gt=0.0)
     chooser_thompson_noise_std: float = Field(default=0.1, gt=0.0)

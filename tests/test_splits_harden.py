@@ -160,6 +160,17 @@ def test_public_manifest_omits_vault_and_static_source_guard() -> None:
         assert "vault_idx_path" not in txt
         assert "load_split_lazy" not in txt
 
+    pipeline_files = sorted((src_root / "pipeline").rglob("*.py"))
+    assert pipeline_files, "Expected src/modelmedic/pipeline/ files to exist."
+    for pf in pipeline_files:
+        raw_p = pf.read_text(encoding="utf-8")
+        stripped_p = _strip_docstrings_and_comments(raw_p)
+        assert "vault" not in raw_p.lower(), f"Found 'vault' reference in {pf.name}"
+        assert "VaultAccess" not in stripped_p
+        assert "SplitName.VAULT" not in stripped_p
+        assert "vault_idx_path" not in stripped_p
+        assert "load_split_lazy" not in stripped_p
+
     chooser_files = sorted((src_root / "chooser").rglob("*.py"))
     assert chooser_files, "Expected src/modelmedic/chooser/ files to exist."
     for chooser_file in chooser_files:

@@ -343,3 +343,46 @@ class ChooserDecision(BaseModel):
     masked_repairs: tuple[str, ...] = ()
     used_cold_start: bool = False
     chooser_version_id: int | None = None
+
+
+class PipelineStatus(StrEnum):
+    """Terminal status of `run_repair_pipeline`."""
+
+    ACCEPTED_AWAITING_APPROVAL = "ACCEPTED_AWAITING_APPROVAL"
+    NO_SAFE_REPAIR_ORIGINAL_KEPT = "NO_SAFE_REPAIR_ORIGINAL_KEPT"
+    NO_FAILURE_DETECTED = "NO_FAILURE_DETECTED"
+    CRITIC_VETO = "CRITIC_VETO"
+    FAILED = "FAILED"
+
+
+class PipelineAttempt(BaseModel):
+    """Summary of one repair attempt inside `run_repair_pipeline`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    action_id: str = Field(min_length=1)
+    repair_name: str = Field(min_length=1)
+    status: RepairStatus
+    time_cost_sec: float = Field(ge=0.0)
+    reward: float
+    val_targeted_delta: float = 0.0
+    val_overall_delta: float = 0.0
+    reason: str = ""
+
+
+class PipelineResult(BaseModel):
+    """Structured end-to-end outcome returned by `run_repair_pipeline`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: str = Field(min_length=1)
+    status: PipelineStatus
+    findings: tuple[Finding, ...] = ()
+    diagnosis_summary: dict[str, Any] = Field(default_factory=dict)
+    attempts: tuple[PipelineAttempt, ...] = ()
+    submitted_candidate_id: str | None = None
+    verification_result: VerificationResult | None = None
+    stop_reason: str = ""
+    total_time_sec: float = Field(ge=0.0)
+    chooser_used: str = ""
+    mlflow_run_id: str | None = None

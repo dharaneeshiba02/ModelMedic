@@ -340,8 +340,8 @@ def verify_repair(
     manifest: SplitManifest,
     settings: DatasetSettings,
     run_id: str | int,
-    vault_access: VaultAccess,
-    app_settings: AppSettings,
+    vault_access: VaultAccess | None = None,
+    app_settings: AppSettings | None = None,
     finding: Finding | None = None,
     *,
     secondary_metric: bool = False,
@@ -351,6 +351,7 @@ def verify_repair(
     repair_name: str | None = None,
     repair_parameters: dict[str, Any] | None = None,
     use_critic: bool = True,
+    verifier_token: VaultAccess | None = None,
 ) -> VerificationResult:
     """Evaluate `candidate_adapter` vs `original_adapter` once on the locked VAULT split.
 
@@ -365,6 +366,13 @@ def verify_repair(
     if settings.task_type != TaskType.CLASSIFICATION:
         raise ValueError(f"Unsupported task_type '{settings.task_type}'; only classification is supported.")
 
+    if app_settings is None:
+        raise ValueError("app_settings is required by verify_repair.")
+    resolved_vault = (
+        vault_access
+        if vault_access is not None
+        else (verifier_token if verifier_token is not None else VaultAccess())
+    )
     harm_mode = app_settings.verifier_harm_mode
     thresholds_used: dict[str, float] = {
         "verifier_min_gain_margin": float(app_settings.verifier_min_gain_margin),
@@ -384,7 +392,7 @@ def verify_repair(
 
     # 1. Fast path: already verified or claimed for this run_id -> check candidate binding.
     early = _check_ledger_before_read(
-        vault_access, run_key, cand_fp, thresholds_used, wait_if_pending=False
+        resolved_vault, run_key, cand_fp, thresholds_used, wait_if_pending=False
     )
     if early is not None:
         return early
@@ -418,7 +426,7 @@ def verify_repair(
 
     # 3. Coordinate atomically across threads and processes so only one caller reads VAULT for `run_key`.
     overrides = split_parquet_overrides or {}
-    claim_status, claim_fp, claim_json = vault_access.mark_verification_pending(run_key, cand_fp)
+    claim_status, claim_fp, claim_json = resolved_vault.mark_verification_pending(run_key, cand_fp)
     claimed_pending = claim_status == "acquired_pending"
 
     if not claimed_pending:
@@ -427,7 +435,7 @@ def verify_repair(
         if claim_status == "ready" and claim_json is not None:
             return VerificationResult.model_validate_json(claim_json).model_copy(update={"cached": True})
         waited = _check_ledger_before_read(
-            vault_access, run_key, cand_fp, thresholds_used, wait_if_pending=True, max_wait_sec=15.0
+            resolved_vault, run_key, cand_fp, thresholds_used, wait_if_pending=True, max_wait_sec=15.0
         )
         if waited is not None:
             return waited
@@ -439,7 +447,7 @@ def verify_repair(
             if SplitName.VAULT in overrides:
                 authorize_split_access(
                     split_name=SplitName.VAULT,
-                    vault_access=vault_access,
+                    vault_access=resolved_vault,
                     run_id=run_key,
                     row_count=manifest.row_counts.get(SplitName.VAULT.value, 0),
                     purpose="final_verification",
@@ -454,14 +462,14 @@ def verify_repair(
                 vault_lf = load_split_lazy(
                     manifest=manifest,
                     split_name=SplitName.VAULT,
-                    vault_access=vault_access,
+                    vault_access=resolved_vault,
                     run_id=run_key,
                     purpose="final_verification",
                 )
                 vault_df = vault_lf.sort(ROW_ID_COL).collect(engine="streaming").to_pandas()
         except VaultAlreadyUsedError:
             waited_after = _check_ledger_before_read(
-                vault_access, run_key, cand_fp, thresholds_used, wait_if_pending=True, max_wait_sec=15.0
+                resolved_vault, run_key, cand_fp, thresholds_used, wait_if_pending=True, max_wait_sec=15.0
             )
             if waited_after is not None:
                 return waited_after
@@ -710,7 +718,7 @@ def verify_repair(
             vault_after=vault_after,
             cached=False,
         )
-        vault_access.store_verification_result(
+        resolved_vault.store_verification_result(
             run_key,
             result.model_dump_json(),
             candidate_fingerprint=cand_fp,
@@ -719,4 +727,4 @@ def verify_repair(
         return result
     finally:
         if claimed_pending and not stored_ready:
-            vault_access.clear_verification_pending(run_key)
+            resolved_vault.clear_verification_pending(run_key)
