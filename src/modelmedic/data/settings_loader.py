@@ -136,6 +136,10 @@ class AppSettings(BaseSettings):
     chooser_grid_size: Literal["small", "medium", "full"] = Field(default="small")
     chooser_grid_rows: int = Field(default=20_000, ge=200)
     chooser_max_attempts: int = Field(default=3, ge=1)
+    chooser_min_expected_gain: float = Field(default=0.0, ge=0.0)
+    benchmark_quota_per_cell: int = Field(default=6, ge=1)
+    benchmark_clean_quota: int = Field(default=30, ge=1)
+    benchmark_max_seed_tries: int = Field(default=12, ge=1)
     split_ratios: tuple[float, float, float, float] = Field(default=(0.50, 0.15, 0.20, 0.15))
 
     stop_target_metric_value: float = Field(default=0.95, gt=0.0, le=1.0)

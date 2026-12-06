@@ -41,6 +41,18 @@ pytest -q -m slow
 pytest tests/test_data_splits.py -v
 ```
 
+### Long runs (End-to-End Benchmark)
+
+Run the powered end-to-end benchmark in chunks or full mode from PowerShell (resumable, `Ctrl+C` safe after the current scenario finishes, logs written to `data/benchmarks/benchmark_<size>.log`):
+
+```powershell
+# Start or resume medium benchmark (reuses finished scenarios in --out)
+.venv\Scripts\python.exe scripts\run_benchmark.py --size medium --out data
+
+# Run in chunks of 10 scenarios
+.venv\Scripts\python.exe scripts\run_benchmark.py --size medium --chunk 10 --out data
+```
+
 ## Linting & Type Checking
 
 ```bash

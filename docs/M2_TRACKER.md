@@ -1,6 +1,6 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-06 18:23 IST
-Current status: Completed Group F2 (S3 overfitting investigation & `repair_threshold_min_val_rows`, representation diagnosis & `CONTEXT_FEATURE_VERSION="1.1"`, 20k-row S1–S3 re-runs, and fast `pytest -q` < 5m). Ready for review before Group G.
+Last updated: 2026-12-06 19:35 IST
+Current status: Completed Group G1 (`src/modelmedic/benchmark/runner.py`, `tests/test_benchmark.py`, 99-scenario 20k-row medium E2E benchmark + `chooser_min_expected_gain` ablation). Ready for review before Group G2.
 Branch: Shiba-m2
 Last commit: 11d5779 Add Group F end-to-end repair pipeline, S1-S6 tests, and contracts
 
@@ -41,7 +41,8 @@ Last commit: 11d5779 Add Group F end-to-end repair pipeline, S1-S6 tests, and co
 - [x] A4. `pipeline/run_loop.py` — end-to-end loop: manifest integrity -> detectors -> diagnostics -> chooser (`smart` / `fixed_playbook` / `random` / injected `Chooser`) -> repair (`execute_repair`) -> stop rules -> Critic -> single `verify_repair` -> `awaiting_approval` -> DB + MLflow + real `EventBus` (SSE); E2E tests S1–S6 + contract tests (`tests/test_e2e_m2.py`)
 
 ### Group G — Benchmark & Results (src/modelmedic/benchmark/)
-- [ ] D5. `benchmark/runner.py`, `benchmark/scaling.py`, `benchmark/report.py` — full benchmark harness (means + CIs, `benchmark_results` DB + CSV/Parquet + Markdown summary, LODO/LOFO, detector B5 scores, honest losses, scaling curve)
+- [x] D5a / G1. `benchmark/runner.py` & `tests/test_benchmark.py` — materialization-aware E2E `run_repair_pipeline` benchmark (`99` scenarios at `20,000` rows on synthetic datasets / `1,400` on `synth_credit_tabular`, `50/15/20/15` split), held-out LODO+LOFO `SmartChooser` (`v1.1`), `chooser_min_expected_gain` ablation (`0.0` vs `0.01`), `TEST` reporting-only guard, resumable Parquet/JSONL, and static VAULT guard.
+- [ ] D5b / G2. `benchmark/scaling.py`, `benchmark/report.py` — scaling curve (`10k–10M` rows) & DB/Markdown report export.
 
 ### Group H — README & Final Checks
 - [ ] H1. `README.md` & `scripts/demo_m2.py` — plain-English README (honest claims, status table, Mermaid+ASCII diagram, 4-way split/vault, models/limits, quick start, demo, structure, config, limitations, team credits)
@@ -120,6 +121,32 @@ Last commit: 11d5779 Add Group F end-to-end repair pipeline, S1-S6 tests, and co
     - **`leave_one_family_out` (`n=150`):** `linucb` `+0.0014` [`+0.0000`, `+0.0035`] | raw `+0.0034` | regret `0.0006` | needless `0.760` (beat `fixed_playbook` `+0.0006` by `+0.0008` [`+0.0000`, `+0.0020`], beat `best_single_action` `+0.0010` by `+0.0004` [`-0.0013`, `+0.0025`], beat `random` `+0.0000` by `+0.0014`, lost to `try_everything` `+0.0018` and `oracle` `+0.0020`). `thompson_sampling` `+0.0000` | raw `+0.0054`.
   - **Plain takeaway:** `linucb` beats `fixed_playbook` on all 3 split modes (`+0.0016` random, `+0.0002` LODO, `+0.0008` LOFO), beats `best_single_action` on `random` and `LOFO` while slightly losing on `LODO` (`-0.0001`), and trails `try_everything` (`+0.0018`) on LODO/LOFO because `needless_repair_rate` on clean/non-materialized scenarios remains high (`0.760–0.844`, identical to `fixed_playbook`).
 
+- **Group G1 — Powered End-to-End Benchmark (`benchmark/runner.py`, `99` scenarios: `69` materialized + `30` clean; `20,000` rows on `synth_binary_subpop` & `synth_multiclass_subpop`, `1,400` natural rows on `synth_credit_tabular`; `50/15/20/15` split; `n=99` per policy):**
+  - **Materialization rates (generated -> materialized on VALIDATION Half A, cap `12` tries/cell, quota `6`):**
+    - `noise`: `logreg` `5/12` (`41.7%`), `random_forest` `5/12` (`41.7%`), `hist_gbm` `6/7` (`85.7%`), `xgboost` `6/9` (`66.7%`), `lightgbm` `6/12` (`50.0%`).
+    - `subgroup`: `logreg` `6/7` (`85.7%`), `random_forest` `3/12` (`25.0%`), `hist_gbm` `1/12` (`8.3%`), `xgboost` `2/12` (`16.7%`), `lightgbm` `1/12` (`8.3%`).
+    - `shift`: `logreg` `5/12` (`41.7%`), `random_forest` `6/12` (`50.0%`), `hist_gbm` `5/12` (`41.7%`), `xgboost` `6/12` (`50.0%`), `lightgbm` `6/11` (`54.5%`).
+  - **Overall Policy Comparison (`Accept Rate [95% CI]` | `Mean Final Gain [95% CI]` | `Accepted TEST+ Precision` (`Mean TEST Gain`) | `No-Safe-Repair` | `Clean Needless` | `Attempts` | `Time`):**
+    - `fixed_playbook`: `26/99 = 26.3%` [`18.2%`, `34.3%`] | `+0.0220` [`+0.0144`, `+0.0304`] | `84.6%` (`+0.0740`) | `46.5%` | `20.0%` | `2.23` | `2.98s`
+    - `try_everything`: `24/99 = 24.2%` [`16.2%`, `32.3%`] | `+0.0217` [`+0.0140`, `+0.0304`] | `95.8%` (`+0.0857`) | `50.5%` | `20.0%` | `2.24` | `2.65s`
+    - `smart` (`chooser_min_expected_gain=0.0`): `21/99 = 21.2%` [`12.1%`, `29.3%`] | `+0.0161` [`+0.0089`, `+0.0230`] | **`100.0%`** (`+0.0741`) | `51.5%` | `20.0%` | `2.24` | `2.82s`
+    - `smart@0.01` (`chooser_min_expected_gain=0.01`): `19/99 = 19.2%` [`12.1%`, `26.8%`] | `+0.0152` [`+0.0079`, `+0.0227`] | **`100.0%`** (`+0.0797`) | `53.5%` | `20.0%` | `2.24` | `2.67s`
+    - `random`: `15/99 = 15.2%` [`8.1%`, `22.2%`] | `+0.0093` [`+0.0046`, `+0.0150`] | `86.7%` (`+0.0457`) | `58.6%` | `20.0%` | `1.84` | `2.45s`
+    - `do_nothing`: `0.0%` | `+0.0000` | `—` | `0.0%` | `0.0%` | `0.00` | `0.00s`
+  - **By Failure Family (`Accept Rate` | `Mean Final Gain` | `Accepted TEST+ Precision`):**
+    - `shift` (`n=28`): `fixed_playbook` `57.1%` / `+0.0582` (`100%`), `try_everything` `53.6%` / `+0.0539` (`100%`), `smart` `50.0%` / `+0.0466` (`100%`), `smart@0.01` `46.4%` / `+0.0460` (`100%`), `random` `25.0%` / `+0.0188` (`100%`).
+    - `noise` (`n=28`): `try_everything` `32.1%` / `+0.0227` (`88.9%`), `fixed_playbook` `25.0%` / `+0.0171` (`85.7%`), `smart` `21.4%` / `+0.0095` (`100%`), `smart@0.01` `21.4%` / `+0.0076` (`100%`), `random` `21.4%` / `+0.0126` (`83.3%`).
+    - `subgroup` (`n=13`): `fixed_playbook` `15.4%` / `+0.0035` (`0.0%`), `random` `15.4%` / `+0.0032` (`50.0%`), `smart` `7.7%` / `+0.0016` (`100%`), `smart@0.01` `0.0%` / `+0.0000`, `try_everything` `0.0%` / `+0.0000`.
+    - `clean` (`n=30`): `fixed_playbook` `3.3%` (`1/30` false accept, `+0.0009`), all others `0/30` (`0.0%`). All 5 active policies hit `20.0%` (`6/30`) needless-repair rate when clean detectors fire.
+  - **By Model Family (`Accept Rate` | `Mean Final Gain`, `fixed_playbook` vs `smart` vs `try_everything`):**
+    - `xgboost` (`n=20`): `25.0% / +0.0322` (`playbook`) vs `30.0% / +0.0314` (`smart`) vs `30.0% / +0.0375` (`try_everything`)
+    - `logreg` (`n=22`): `36.4% / +0.0244` (`playbook`) vs `13.6% / +0.0065` (`smart`) vs `22.7% / +0.0171` (`try_everything`)
+    - `random_forest` (`n=20`): `25.0% / +0.0213` (`playbook`) vs `20.0% / +0.0161` (`smart`) vs `25.0% / +0.0213` (`try_everything`)
+    - `lightgbm` (`n=19`): `26.3% / +0.0170` (`playbook`) vs `31.6% / +0.0165` (`smart`) vs `26.3% / +0.0170` (`try_everything`)
+    - `hist_gbm` (`n=18`): `16.7% / +0.0140` (`playbook`) vs `11.1% / +0.0103` (`smart`) vs `16.7% / +0.0151` (`try_everything`)
+  - **Paired Comparisons (`n=99`):** `smart` **wins** vs `random` (`+0.0068` [`+0.0005`, `+0.0131`], TEST `+0.0087` [`+0.0017`, `+0.0166`]) and **loses** vs `fixed_playbook` (`-0.0059` [`-0.0106`, `-0.0015`]); `smart@0.01` **ties** `random` (`+0.0059` [`-0.0002`, `+0.0123`]) and **loses** vs `fixed_playbook` (`-0.0069` [`-0.0118`, `-0.0021`]).
+  - **Known Limitations:** (1) **S1-type misspecification:** a linear `logreg` model cannot simultaneously fit opposite slopes across subgroups without >2% majority-group harm, and ModelMedic has no model-family-switch repair yet. (2) **Offline-to-online bandit gap:** `SmartChooser` is trained on a 4k-row offline grid (`1`-step) without clean-scenario STOP reinforcement, so `alpha=1.0` UCB exploration still triggers `20.0%` needless attempts on clean data even with `chooser_min_expected_gain=0.01`. (3) **Subgroup materialization rarity on boosting models:** `hist_gbm`/`lightgbm`/`xgboost` materialized in only `1–2/12` subgroup runs, limiting subgroup statistical power.
+
 - **Group F2 — S3 Investigation, Representation Diagnosis & 20k S1–S3 Re-runs (`tests/test_e2e_m2.py`):**
   - **S3 discrepancy (`+0.038` VAL vs `-0.17` VAULT at `n=900`):** Confirmed **overfitting on tiny Half-A (`26` rows under `70%` tilt)** rather than a wrapper bug (`ThresholdAdjustedAdapter` class/column/argmax/identity verified consistent across VAL, TEST, and `verify_repair`). Across `5` seeds at `n=900` (`val_n=52`, `HalfA=26`), `HalfA` jumped `+0.0769` to `+0.1154` while `HalfB` was `-0.0385` to `0.0000` and `Test` was `-0.0769` to `+0.0192` (`VAULT` `-0.0870` to `+0.0725`). At `n=20,000` (`val_n=1,155`, `HalfA=577`), the `HalfA`-vs-`HalfB` gap shrank to `0.0000–0.0226` and `FullV` vs `Test`/`VAULT` discrepancy shrank to `0.0000–0.0331`. Added `repair_threshold_min_val_rows` (`0` = auto `50 * n_classes`), returning `SKIPPED` below it.
   - **Representation diagnosis:** `subgroup_detector` now records `train_share`, `val_share`, `representation_ratio`, and `underrepresented_in_training` (`< detector_subgroup_underrep_ratio=0.50`); `diagnostics` records `group_representation` and `"shift explained by group composition"` when shift `affected_columns` are a subset of subgroup `affected_columns`; `FixedPlaybookBaseline` routes underrepresented groups to `group_balance_oversample` -> `subgroup_reweight` before any shift repair; `CONTEXT_FEATURE_VERSION` bumped to `"1.1"` (`+3` features), rejecting old `"1.0"` artifacts cleanly.
@@ -145,6 +172,8 @@ Last commit: 11d5779 Add Group F end-to-end repair pipeline, S1-S6 tests, and co
 ---
 
 ## Task log (newest first)
+
+- **2026-12-06 — Group G1 (Powered End-to-End Benchmark):** Implemented `src/modelmedic/benchmark/runner.py` (`run_benchmark_grid`, `summarize_benchmark_results`) and `tests/test_benchmark.py` (fast E2E + `0.0/0.01` ablation + resume + `TEST` never-feeds-back + VAULT audit + static guard in `tests/test_splits_harden.py`), added `chooser_min_expected_gain` (`0.0` default) and `benchmark_*` settings, and ran the 99-scenario 20k-row medium benchmark (`smart` beat `random` `+0.0068` [`+0.0005`, `+0.0131`] with `100%` accepted TEST+ precision, and lost to `fixed_playbook` `-0.0059` [`-0.0106`, `-0.0015`]). Recorded `D-M2-11` in `docs/DECISIONS.md`.
 
 - **2026-12-06 — Group F2 (S3 Investigation, Representation Diagnosis, 20k S1–S3 & Fast Suite):** Confirmed S3 `+0.038` VAL vs `-0.17` VAULT discrepancy was Half-A overfitting (`26` rows at `n=900`), verified `ThresholdAdjustedAdapter` class/column/argmax/identity consistency, and added `repair_threshold_min_val_rows` (`0` = auto `50 * n_classes`). Added `train_share`/`val_share`/`representation_ratio`/`underrepresented_in_training` (`detector_subgroup_underrep_ratio=0.50`) to `subgroup_detector`, `group_representation` + `"shift explained by group composition"` to `diagnostics`, underrepresentation-first routing to `FixedPlaybookBaseline`, and `CONTEXT_FEATURE_VERSION="1.1"` (`+3` features) with `"1.0"` rejection in `SmartChooser.load_version`. Added `@pytest.mark.slow` 20k-row S1–S3 tests (`3` seeds × `2` policies) and moved heavy multi-seed/grid/chooser-arm checks to `@pytest.mark.slow` so `pytest -q` finishes under 5 minutes.
 

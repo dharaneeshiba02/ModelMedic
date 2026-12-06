@@ -54,6 +54,7 @@ class SmartChooser:
         alpha: float | None = None,
         ridge_lambda: float | None = None,
         thompson_noise_std: float | None = None,
+        min_expected_gain: float | None = None,
         seed: int | None = None,
         chooser_version_id: int | None = None,
         app_settings: AppSettings | None = None,
@@ -79,6 +80,11 @@ class SmartChooser:
             if thompson_noise_std is not None
             else (app_settings.chooser_thompson_noise_std if app_settings is not None else 0.1)
         )
+        resolved_min_gain = float(
+            min_expected_gain
+            if min_expected_gain is not None
+            else (app_settings.chooser_min_expected_gain if app_settings is not None else 0.0)
+        )
         resolved_seed = (
             seed if seed is not None else (app_settings.random_seed if app_settings is not None else 42)
         )
@@ -94,6 +100,7 @@ class SmartChooser:
         self.alpha = resolved_alpha
         self.ridge_lambda = resolved_lambda
         self.thompson_noise_std = resolved_ts_std
+        self.min_expected_gain = resolved_min_gain
         self.seed = resolved_seed
         self.chooser_version_id = chooser_version_id
         self.feature_dim = feature_dim if feature_dim is not None else len(CONTEXT_FEATURE_NAMES)
@@ -194,6 +201,13 @@ class SmartChooser:
                 best_id = aid
 
         available_ids = {s.action_id for s in available}
+        if (
+            best_id != STOP_ACTION_ID
+            and STOP_ACTION_ID in available_ids
+            and best_score <= self.min_expected_gain + 1e-12
+        ):
+            best_id = STOP_ACTION_ID
+
         masked_out = tuple(aid for aid in self.action_ids if aid not in available_ids)
         is_cold = self._counts.get(best_id, 0) == 0 if best_id != STOP_ACTION_ID else (self._total_updates == 0)
 
@@ -297,6 +311,7 @@ class SmartChooser:
             "alpha": self.alpha,
             "ridge_lambda": self.ridge_lambda,
             "thompson_noise_std": self.thompson_noise_std,
+            "min_expected_gain": self.min_expected_gain,
             "seed": self.seed,
             "rng_state": self._rng.bit_generator.state,
             "chooser_version_id": self.chooser_version_id,
@@ -353,6 +368,11 @@ class SmartChooser:
             alpha=float(raw["alpha"]),
             ridge_lambda=float(raw["ridge_lambda"]),
             thompson_noise_std=float(raw["thompson_noise_std"]),
+            min_expected_gain=(
+                None
+                if app_settings is not None
+                else float(raw.get("min_expected_gain", 0.0))
+            ),
             seed=int(raw["seed"]),
             chooser_version_id=raw.get("chooser_version_id"),
             app_settings=app_settings,
