@@ -43,8 +43,8 @@ def _read_fixed_playbook_accept_rate(benchmarks_dir: Path = Path("data/benchmark
     df = pl.read_parquet(pq_path).filter(pl.col("policy") == "fixed_playbook")
     if df.height == 0:
         return f"no fixed_playbook rows found in {pq_path.name}"
-    n_tot = int(df.height)
-    n_acc = int(df.filter(pl.col("accepted")).height)
+    n_tot = df.height
+    n_acc = df.filter(pl.col("accepted")).height
     return f"{n_acc / n_tot:.1%} ({n_acc}/{n_tot} scenarios in {pq_path.name})"
 
 
