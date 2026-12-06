@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pytest
 
 from modelmedic.data.io import ingest_to_parquet
 from modelmedic.data.splits import (
@@ -186,10 +187,8 @@ def test_shift_detector_injected_magnitudes_detection_precision_and_recall(tmp_p
     assert mean_rec >= 0.90
 
 
-def test_shift_detector_clean_false_positives_small_and_large_n(tmp_path: Path) -> None:
-    n_seeds = 20
-
-    # Small n = 1,000 rows across 20 seeds
+def _run_clean_fp_check(tmp_path: Path, n_seeds: int) -> None:
+    # Small n = 1,000 rows across n_seeds
     fp_small = 0
     for seed in range(400, 400 + n_seeds):
         sc_dir = tmp_path / f"small_{seed}"
@@ -199,7 +198,7 @@ def test_shift_detector_clean_false_positives_small_and_large_n(tmp_path: Path) 
         if detect_data_shift(manifest, settings, seed=seed) is not None:
             fp_small += 1
 
-    # Large n = 100,000 rows across 20 seeds using the sampler & resource limits
+    # Large n = 100,000 rows across n_seeds using the sampler & resource limits
     fp_large = 0
     saw_sampling = False
     for seed in range(500, 500 + n_seeds):
@@ -229,3 +228,12 @@ def test_shift_detector_clean_false_positives_small_and_large_n(tmp_path: Path) 
     )
     assert fp_rate_small <= 0.05
     assert fp_rate_large <= 0.05
+
+
+def test_shift_detector_clean_false_positives_small_and_large_n(tmp_path: Path) -> None:
+    _run_clean_fp_check(tmp_path, n_seeds=4)
+
+
+@pytest.mark.slow
+def test_shift_detector_clean_false_positives_20_seeds_slow(tmp_path: Path) -> None:
+    _run_clean_fp_check(tmp_path, n_seeds=20)

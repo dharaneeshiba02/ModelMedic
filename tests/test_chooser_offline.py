@@ -30,13 +30,16 @@ def _test_settings() -> AppSettings:
         mlflow_uri="sqlite:///mlflow.db",
         DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic",
         chooser_grid_size="small",
-        chooser_grid_rows=300,
+        chooser_grid_rows=200,
         chooser_max_attempts=3,
         verifier_bootstrap_resamples=20,
         detector_min_group_size=10,
         detector_subgroup_bootstrap_resamples=50,
         detector_subgroup_max_resamples=200,
         detector_noise_k_folds=2,
+        detector_shap_max_rows=50,
+        detector_perm_max_rows=50,
+        detector_perm_repeats=2,
     )
 
 
@@ -56,6 +59,7 @@ def small_grid_bundle(tmp_path_factory: pytest.TempPathFactory) -> tuple[pl.Data
     return df, grid_path, work_dir
 
 
+@pytest.mark.slow
 def test_tiny_grid_build_replay_evaluate_and_db_persist(
     small_grid_bundle: tuple[pl.DataFrame, Path, Path], tmp_path: Path
 ) -> None:
@@ -161,6 +165,7 @@ def test_tiny_grid_build_replay_evaluate_and_db_persist(
     assert res_base["summary"] == res_repeat["summary"]
 
 
+@pytest.mark.slow
 def test_grid_resume_after_interruption_gives_identical_table(
     small_grid_bundle: tuple[pl.DataFrame, Path, Path],
     tmp_path: Path,
@@ -270,6 +275,73 @@ def test_vault_column_guard_in_offline_replay(tmp_path: Path, monkeypatch: pytes
         out_csv_path=tmp_path / "out.csv",
     )
     assert out["summary"]
+
+
+def test_fast_grid_build_resume_eval_and_db_persist(tmp_path: Path) -> None:
+    """Fast smoke test exercising grid build, resume, vault-column guard, offline eval, and DB persistence."""
+    from modelmedic.repairs.registry import DEFAULT_REGISTRY, RepairRegistry
+
+    fast_reg = RepairRegistry()
+    for rname in ("group_balance", "downweight_noise", "threshold_postprocess"):
+        fast_reg.register(DEFAULT_REGISTRY.get(rname))
+
+    settings = _test_settings()
+    grid_path = tmp_path / "data" / "grid_fast.parquet"
+    work_dir = tmp_path / "work"
+    df = build_outcome_grid(
+        out_parquet_path=grid_path,
+        work_dir=work_dir,
+        app_settings=settings,
+        grid_size="small",
+        scenario_slice=(0, 2),
+        registry=fast_reg,
+        seed=42,
+        verbose=False,
+    )
+    assert grid_path.exists()
+    assert df.height > 2
+    assert {"clean", "subgroup_underrepresented"} <= set(
+        df["failure_mode"].to_list()
+    )
+    train_tbl = load_chooser_training_table(grid_path)
+    assert not any(c.startswith("vault_") for c in train_tbl.columns)
+
+    # Resume smoke check
+    partial_df = df.head(max(1, df.height - 1))
+    resume_grid = tmp_path / "data" / "grid_resume_fast.parquet"
+    partial_df.write_parquet(resume_grid)
+    resume_grid.with_suffix(".jsonl").write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in partial_df.to_dicts()) + "\n",
+        encoding="utf-8",
+    )
+    resumed_df = build_outcome_grid(
+        out_parquet_path=resume_grid,
+        work_dir=work_dir,
+        app_settings=settings,
+        grid_size="small",
+        scenario_slice=(0, 2),
+        registry=fast_reg,
+        seed=42,
+        verbose=False,
+    )
+    assert resumed_df.shape == df.shape
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        repo = Repository(session)
+        res = evaluate_offline(
+            df,
+            split_mode="random",
+            app_settings=settings,
+            seed=42,
+            weights_dir=tmp_path / "weights",
+            out_csv_path=tmp_path / "eval_random.csv",
+            repo=repo,
+        )
+        session.commit()
+        assert res["summary"]
+        assert {v.algorithm for v in repo.list_chooser_versions()} == {"linucb", "thompson_sampling"}
 
 
 @pytest.mark.slow

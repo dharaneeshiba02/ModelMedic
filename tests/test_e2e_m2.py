@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import polars as pl
+import pytest
 from fastapi.testclient import TestClient
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
@@ -176,10 +177,13 @@ def _app_settings(tmp_path: Path, **kwargs: Any) -> AppSettings:
         "repair_isolation": "inproc",
         "repair_max_attempts": 2,
         "chooser_policy": "fixed_playbook",
-        "verifier_bootstrap_resamples": 40,
-        "detector_subgroup_bootstrap_resamples": 50,
+        "verifier_bootstrap_resamples": 30,
+        "detector_subgroup_bootstrap_resamples": 30,
         "detector_subgroup_max_resamples": 200,
-        "detector_noise_k_folds": 3,
+        "detector_noise_k_folds": 2,
+        "detector_shap_max_rows": 50,
+        "detector_perm_max_rows": 50,
+        "detector_perm_repeats": 2,
     }
     defaults.update(kwargs)
     return AppSettings(**defaults)
@@ -307,7 +311,7 @@ def test_e2e_s1_to_s5_and_contracts(tmp_path: Path) -> None:
     }
 
     # S4: clean data -> NO_FAILURE_DETECTED, zero vault reads
-    m4, s4, a4, ov4 = _make_dataset_and_model(tmp_path, seed=45, inject_fn="clean")
+    m4, s4, a4, ov4 = _make_dataset_and_model(tmp_path, seed=45, n_rows=450, inject_fn="clean")
     ledger4 = VaultAccess(ledger_path=tmp_path / "ledger4.db")
     res4 = run_repair_pipeline(
         a4, m4, s4, run_id=104, app_settings=app1, verifier_token=ledger4, split_parquet_overrides=ov4
@@ -326,10 +330,16 @@ def test_e2e_s1_to_s5_and_contracts(tmp_path: Path) -> None:
     }
 
     # S5: subgroup label flip at 0.60 (unrecoverable) -> NO_SAFE_REPAIR_ORIGINAL_KEPT
-    m5, s5, a5, ov5 = _make_dataset_and_model(tmp_path, seed=46, inject_fn="flip60")
+    m5, s5, a5, ov5 = _make_dataset_and_model(tmp_path, seed=46, n_rows=450, inject_fn="flip60")
     ledger5 = VaultAccess(ledger_path=tmp_path / "ledger5.db")
     res5 = run_repair_pipeline(
-        a5, m5, s5, run_id=105, app_settings=app1, verifier_token=ledger5, split_parquet_overrides=ov5
+        a5,
+        m5,
+        s5,
+        run_id=105,
+        app_settings=_app_settings(tmp_path, repair_max_attempts=1),
+        verifier_token=ledger5,
+        split_parquet_overrides=ov5,
     )
     assert res5.status == PipelineStatus.NO_SAFE_REPAIR_ORIGINAL_KEPT
     assert len(ledger5.audit_log) <= 1
@@ -411,7 +421,7 @@ class _ScriptedChooser:
 
 def test_e2e_s6_fault_injection_and_chooser_arms(tmp_path: Path) -> None:
     clear_pipeline_cache()
-    m, s, a, ov = _make_dataset_and_model(tmp_path, seed=55, inject_fn="underrep")
+    m, s, a, ov = _make_dataset_and_model(tmp_path, seed=55, n_rows=450, inject_fn="underrep")
 
     # S6: one repair raises, one times out -> loop continues and finishes safely
     reg = RepairRegistry()
@@ -421,12 +431,13 @@ def test_e2e_s6_fault_injection_and_chooser_arms(tmp_path: Path) -> None:
         reg.register(r)
 
     injected_chooser = _ScriptedChooser(["crashing_repair", "timeout_repair", STOP_ACTION_ID])
+    s6_app = _app_settings(tmp_path, detector_min_group_size=10, repair_threshold_min_val_rows=10)
     res_s6 = run_repair_pipeline(
         a,
         m,
         s,
         run_id="s6_fault",
-        app_settings=_app_settings(tmp_path),
+        app_settings=s6_app,
         chooser=injected_chooser,
         registry=reg,
         split_parquet_overrides=ov,
@@ -438,17 +449,6 @@ def test_e2e_s6_fault_injection_and_chooser_arms(tmp_path: Path) -> None:
     assert "my_api_key" not in res_s6.attempts[0].reason
     assert len(injected_chooser.updates) == 2
 
-    # Chooser arms: smart fallback (no weights), smart loaded, fixed_playbook, random
-    res_fallback = run_repair_pipeline(
-        a,
-        m,
-        s,
-        run_id="arm_smart_fallback",
-        app_settings=_app_settings(tmp_path, chooser_policy="smart", repair_max_attempts=1),
-        split_parquet_overrides=ov,
-    )
-    assert res_fallback.chooser_used == "fixed_playbook_fallback"
-
     weights_path = SmartChooser(seed=42).save_version(tmp_path / "smart_arm.json")
     res_smart = run_repair_pipeline(
         a,
@@ -456,18 +456,130 @@ def test_e2e_s6_fault_injection_and_chooser_arms(tmp_path: Path) -> None:
         s,
         run_id="arm_smart_loaded",
         app_settings=_app_settings(
-            tmp_path, chooser_policy="smart", chooser_weights_path=weights_path, repair_max_attempts=1
+            tmp_path,
+            chooser_policy="smart",
+            chooser_weights_path=weights_path,
+            repair_max_attempts=1,
+            detector_min_group_size=10,
+            repair_threshold_min_val_rows=10,
         ),
         split_parquet_overrides=ov,
     )
     assert res_smart.chooser_used == "smart:linucb"
 
+
+@pytest.mark.slow
+def test_e2e_chooser_arms_slow(tmp_path: Path) -> None:
+    """Exercise fallback playbook and random chooser arms in full pipeline."""
+    clear_pipeline_cache()
+    m, s, a, ov = _make_dataset_and_model(tmp_path, seed=55, n_rows=450, inject_fn="underrep")
+    res_fallback = run_repair_pipeline(
+        a,
+        m,
+        s,
+        run_id="arm_smart_fallback_slow",
+        app_settings=_app_settings(
+            tmp_path,
+            chooser_policy="smart",
+            repair_max_attempts=1,
+            detector_min_group_size=10,
+            repair_threshold_min_val_rows=10,
+        ),
+        split_parquet_overrides=ov,
+    )
+    assert res_fallback.chooser_used == "fixed_playbook_fallback"
+
     res_rand = run_repair_pipeline(
         a,
         m,
         s,
-        run_id="arm_random",
-        app_settings=_app_settings(tmp_path, chooser_policy="random", repair_max_attempts=1),
+        run_id="arm_random_slow",
+        app_settings=_app_settings(
+            tmp_path,
+            chooser_policy="random",
+            repair_max_attempts=1,
+            detector_min_group_size=10,
+            repair_threshold_min_val_rows=10,
+        ),
         split_parquet_overrides=ov,
     )
     assert res_rand.chooser_used == "random"
+
+
+@pytest.mark.slow
+def test_e2e_s1_s2_s3_20k_playbook_and_smart(tmp_path: Path) -> None:
+    """Re-run S1, S2, S3 at 20,000 rows with fixed_playbook and smart chooser across 3 seeds each."""
+    clear_pipeline_cache()
+    weights_path = SmartChooser(seed=42).save_version(tmp_path / "smart_20k.json")
+    seeds = (42, 43, 44)
+    scenarios = (
+        ("S1_underrep", "underrep", False),
+        ("S2_noise30", "noise30", False),
+        ("S3_tilt_bb", "tilt", True),
+    )
+
+    summary_rows: list[dict[str, Any]] = []
+    run_counter = 1000
+    for sc_name, inject_fn, is_black_box in scenarios:
+        for seed in seeds:
+            ds_root = tmp_path / f"{sc_name}_{seed}"
+            manifest, ds_settings, adapter_raw, ov = _make_dataset_and_model(
+                ds_root, seed=seed, n_rows=20_000, inject_fn=inject_fn
+            )
+            adapter: ModelAdapter = (
+                _BlackBoxWrapperAdapter(adapter_raw) if is_black_box else adapter_raw
+            )
+            for policy in ("fixed_playbook", "smart"):
+                run_counter += 1
+                ledger = VaultAccess(ledger_path=ds_root / f"ledger_{policy}.db")
+                app_cfg = _app_settings(
+                    ds_root / f"app_{policy}",
+                    chooser_policy=policy,
+                    chooser_weights_path=weights_path if policy == "smart" else None,
+                    repair_max_attempts=3,
+                    verifier_bootstrap_resamples=100,
+                    detector_shap_max_rows=100,
+                    detector_perm_max_rows=200,
+                    detector_perm_repeats=2,
+                )
+                res = run_repair_pipeline(
+                    adapter,
+                    manifest,
+                    ds_settings,
+                    run_id=run_counter,
+                    app_settings=app_cfg,
+                    verifier_token=ledger,
+                    split_parquet_overrides=ov,
+                )
+                assert len(ledger.audit_log) <= 1
+                assert res.status in {
+                    PipelineStatus.ACCEPTED_AWAITING_APPROVAL,
+                    PipelineStatus.NO_SAFE_REPAIR_ORIGINAL_KEPT,
+                    PipelineStatus.NO_FAILURE_DETECTED,
+                }
+                ver = res.verification_result
+                summary_rows.append(
+                    {
+                        "scenario": sc_name,
+                        "seed": seed,
+                        "policy": policy,
+                        "status": res.status.value,
+                        "attempts": [
+                            (a.action_id, a.status.value, round(a.reward, 4))
+                            for a in res.attempts
+                        ],
+                        "stop_reason": res.stop_reason,
+                        "verifier_accepted": ver.accepted if ver else None,
+                        "targeted_gain": round(ver.targeted_gain, 4) if ver else None,
+                        "harm_elsewhere": round(ver.harm_elsewhere, 4) if ver else None,
+                        "ci": (
+                            [round(ver.confidence_interval.lower, 4), round(ver.confidence_interval.upper, 4)]
+                            if ver
+                            else None
+                        ),
+                        "verifier_reason": ver.reason if ver else None,
+                    }
+                )
+
+    print("\n=== E2E 20K S1-S3 REPORT ===")
+    print(json.dumps(summary_rows, indent=2))

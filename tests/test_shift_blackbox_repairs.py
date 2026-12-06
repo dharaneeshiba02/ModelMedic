@@ -1200,3 +1200,125 @@ def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
         f"{n_cl_flag}/{n_cl} ({n_cl_flag / n_cl:.1%}, Wilson [{cl_w[0]:.1%}, {cl_w[1]:.1%}])"
     )
     print("\n".join(lines))
+
+
+def test_f2_threshold_adapter_class_mapping_consistency_and_min_val_rows(tmp_path: Path) -> None:
+    """Verify ThresholdAdjustedAdapter class/column/argmax consistency and min-val-row SKIPPED guard."""
+    from modelmedic.data.settings_loader import AppSettings
+    from modelmedic.data.splits import load_split_lazy
+    from modelmedic.repairs.runner import execute_repair
+    from modelmedic.types import RepairAction
+    from modelmedic.verifier.evaluator import verify_repair
+
+    def _fit_lr(manifest: SplitManifest, settings: DatasetSettings, seed: int) -> SklearnAdapter:
+        tr = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect().to_pandas()
+        feat_cols = ["x0", "x1", "x2", "group"]
+        pre = ColumnTransformer(
+            [
+                ("num", StandardScaler(), ["x0", "x1", "x2"]),
+                ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["group"]),
+            ]
+        )
+        pipe = Pipeline([("pre", pre), ("model", LogisticRegression(max_iter=300, random_state=seed))])
+        pipe.fit(tr[feat_cols], tr[settings.target_column].to_numpy())
+        return SklearnAdapter(
+            pipe,
+            metadata=ModelMetadata(
+                model_family="sklearn",
+                adapter_level=AdapterLevel.REFITTABLE,
+                task_type=TaskType.CLASSIFICATION,
+                feature_names=feat_cols,
+            ),
+        )
+
+    # 1. Small dataset (< 100 binary val rows) -> threshold_postprocess returns SKIPPED with reason
+    rng = np.random.default_rng(101)
+    n_small = 400
+    df_small = pl.DataFrame(
+        {
+            "x0": rng.normal(size=n_small),
+            "x1": rng.normal(size=n_small),
+            "x2": rng.normal(size=n_small),
+            "group": rng.choice(["A", "B"], size=n_small, p=[0.65, 0.35]),
+            "target": rng.integers(0, 2, size=n_small),
+        }
+    )
+    sm_pq = tmp_path / "small_thr" / "raw.parquet"
+    sm_pq.parent.mkdir(parents=True, exist_ok=True)
+    df_small.write_parquet(sm_pq)
+    settings_small = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["group"],
+        task_type=TaskType.CLASSIFICATION,
+        positive_label=1,
+    )
+    ing_small_pq, _ = ingest_to_parquet(sm_pq, tmp_path / "small_thr" / "ingested", settings_small)
+    manifest_small = create_four_way_split(ing_small_pq, settings_small, tmp_path / "small_thr" / "splits", seed=101)
+    adapter_small = _fit_lr(manifest_small, settings_small, seed=101)
+    app_small = AppSettings(
+        data_dir=tmp_path / "app_small",
+        memory_limit_mb=512,
+        mlflow_uri=f"file:///{(tmp_path / 'mlruns_small').as_posix()}",
+        DATABASE_URL="mysql+pymysql://u:p@localhost:3306/modelmedic",
+        repair_isolation="inproc",
+    )
+    res_skip = execute_repair(
+        RepairAction(
+            repair_name="threshold_postprocess",
+            target_failure=FailureType.DATA_SHIFT,
+            required_model_level=AdapterLevel.BLACK_BOX,
+        ),
+        adapter_small,
+        manifest_small,
+        settings_small,
+        app_settings=app_small,
+        run_id=10101,
+        seed=101,
+    )
+    assert res_skip.status == RepairStatus.SKIPPED
+    assert "Insufficient validation rows" in res_skip.reason
+
+    # 2. Consistency of class order, column order, argmax rule & identity across VAL, TEST, and Verifier
+    manifest_ok, settings_ok = _build_c4_dataset("synth_multiclass_c4", seed=102, root_dir=tmp_path / "ok_thr")
+    adapter_ok = _fit_lr(manifest_ok, settings_ok, seed=102)
+    val_df = load_split_lazy(manifest_ok, SplitName.VALIDATION).sort(ROW_ID_COL).collect().to_pandas()
+    test_df = load_split_lazy(manifest_ok, SplitName.TEST).sort(ROW_ID_COL).collect().to_pandas()
+    feat_cols = ["x0", "x1", "x2", "group"]
+
+    id_wrap = ThresholdAdjustedAdapter(adapter_ok)
+    assert np.array_equal(id_wrap.classes_, adapter_ok.classes_)
+    for split_df in (val_df, test_df):
+        X = split_df[feat_cols]
+        assert np.allclose(id_wrap.predict_proba(X), adapter_ok.predict_proba(X))
+        assert np.array_equal(id_wrap.predict(X), adapter_ok.predict(X))
+
+    mult_wrap = ThresholdAdjustedAdapter(adapter_ok, multipliers=[1.4, 0.8, 1.0])
+    assert np.array_equal(mult_wrap.classes_, adapter_ok.classes_)
+    for split_df in (val_df, test_df):
+        X = split_df[feat_cols]
+        proba = mult_wrap.predict_proba(X)
+        assert proba.shape == (len(X), len(adapter_ok.classes_))
+        assert np.allclose(proba.sum(axis=1), 1.0)
+        assert np.array_equal(mult_wrap.predict(X), adapter_ok.classes_[np.argmax(proba, axis=1)])
+
+    # Verify identity wrapper inside verify_repair produces exact 0.0 gain and 0.0 harm on VAULT
+    app_ok = AppSettings(
+        data_dir=tmp_path / "app_ok",
+        memory_limit_mb=512,
+        mlflow_uri=f"file:///{(tmp_path / 'mlruns_ok').as_posix()}",
+        DATABASE_URL="mysql+pymysql://u:p@localhost:3306/modelmedic",
+        repair_isolation="inproc",
+        verifier_bootstrap_resamples=30,
+    )
+    ver_id = verify_repair(
+        adapter_ok,
+        id_wrap,
+        manifest_ok,
+        settings_ok,
+        run_id="f2_id_verify",
+        vault_access=VaultAccess(ledger_path=tmp_path / "ledger_f2.db"),
+        app_settings=app_ok,
+    )
+    assert ver_id.accepted is False
+    assert ver_id.targeted_gain == 0.0
+    assert ver_id.harm_elsewhere == 0.0

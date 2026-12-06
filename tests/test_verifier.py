@@ -444,60 +444,9 @@ def test_d_single_read_caching_and_thread_process_concurrency(tmp_path: Path) ->
     assert sum(1 for e in vault_token.audit_log if e.run_id == "run_th_diff_race") == 1
     assert any("different candidate was already verified" in r.reason for r in diff_thread_results)
 
-    # Restart simulation: fresh spawned worker processes on already-verified run_id (same & different candidate)
+    # Restart simulation & diff-candidate process race moved to @pytest.mark.slow;
+    # keep 2-process spawn race (p1/p2) in fast suite.
     ctx = multiprocessing.get_context("spawn")
-    p_same_restart_out = tmp_path / "restart_same.json"
-    p_diff_restart_out = tmp_path / "restart_diff.json"
-    r_bar = ctx.Barrier(1)
-    pr_same = ctx.Process(
-        target=_process_race_worker,
-        args=(orig, cand, manifest, settings, "run_seq_1", str(ledger), app_cfg, r_bar, str(p_same_restart_out)),
-    )
-    pr_same.start()
-    pr_same.join(timeout=30.0)
-    assert pr_same.exitcode == 0
-    pr_same.close()
-    res_restart_same = VerificationResult.model_validate_json(p_same_restart_out.read_text(encoding="utf-8"))
-    assert res_restart_same.cached is True
-    assert res_restart_same.targeted_gain == r1.targeted_gain
-
-    pr_diff = ctx.Process(
-        target=_process_race_worker,
-        args=(orig, cand_alt, manifest, settings, "run_seq_1", str(ledger), app_cfg, r_bar, str(p_diff_restart_out)),
-    )
-    pr_diff.start()
-    pr_diff.join(timeout=30.0)
-    assert pr_diff.exitcode == 0
-    pr_diff.close()
-    res_restart_diff = VerificationResult.model_validate_json(p_diff_restart_out.read_text(encoding="utf-8"))
-    assert res_restart_diff.accepted is False
-    assert res_restart_diff.cached is False
-    assert "different candidate was already verified" in res_restart_diff.reason
-    assert sum(1 for e in vault_token.audit_log if e.run_id == "run_seq_1") == 1
-
-    # Process race with two DIFFERENT candidates on a fresh run_id
-    p_diff_race_1 = tmp_path / "proc_diff_1.json"
-    p_diff_race_2 = tmp_path / "proc_diff_2.json"
-    pd_bar = ctx.Barrier(2)
-    pd1 = ctx.Process(
-        target=_process_race_worker,
-        args=(orig, cand, manifest, settings, "run_proc_diff_race", str(ledger), app_cfg, pd_bar, str(p_diff_race_1)),
-    )
-    pd2 = ctx.Process(
-        target=_process_race_worker,
-        args=(orig, cand_alt, manifest, settings, "run_proc_diff_race", str(ledger), app_cfg, pd_bar, str(p_diff_race_2)),
-    )
-    pd1.start()
-    pd2.start()
-    pd1.join(timeout=30.0)
-    pd2.join(timeout=30.0)
-    assert pd1.exitcode == 0 and pd2.exitcode == 0
-    pd1.close()
-    pd2.close()
-    pdr1 = VerificationResult.model_validate_json(p_diff_race_1.read_text(encoding="utf-8"))
-    pdr2 = VerificationResult.model_validate_json(p_diff_race_2.read_text(encoding="utf-8"))
-    assert sum(1 for e in vault_token.audit_log if e.run_id == "run_proc_diff_race") == 1
-    assert any("different candidate was already verified" in x.reason for x in (pdr1, pdr2))
 
     # 3. Cross-process concurrency race on the same run_id using spawn
     p_barrier = ctx.Barrier(2)
@@ -1363,3 +1312,86 @@ def test_d2_power_vs_vault_size(tmp_path: Path) -> None:
             )
             print("  [" + mode_name + "] " + _fmt_tar_line("noise_downweight@30%", _summarize_ver_outcomes(tar_noise[mode_name])))
             print("  [" + mode_name + "] " + _fmt_tar_line("group_oversample@underrep", _summarize_ver_outcomes(tar_sub[mode_name])))
+
+
+@pytest.mark.slow
+def test_d_process_restart_and_diff_candidate_race_slow(tmp_path: Path) -> None:
+    """Process-restart persistence and two-different-candidate process race on VAULT ledger."""
+    manifest, settings = _make_subgroup_split_dataset(tmp_path, n_rows=1800, p_group_b=0.25, seed=11)
+    app_cfg = _make_verifier_app_settings(tmp_path, detector_min_group_size=30)
+    ledger = tmp_path / "vault_ledger_slow.db"
+    vault_token = VaultAccess(ledger_path=ledger)
+
+    meta = ModelMetadata(
+        model_family="sklearn",
+        adapter_level=AdapterLevel.BLACK_BOX,
+        task_type=TaskType.CLASSIFICATION,
+        feature_names=["x0", "x1", "group"],
+    )
+    orig = _DeterministicRuleAdapter(meta, target_rule="broken_b")
+    cand = _DeterministicRuleAdapter(meta, target_rule="fix_group_b_only")
+    cand_alt = _DeterministicRuleAdapter(meta, target_rule="fix_group_b_only", bias=0.3)
+    finding = Finding(
+        failure_type=FailureType.SUBGROUP_DROP,
+        affected_group="group=B",
+        evidence_numbers={"gap": 0.4},
+        severity=0.4,
+        sample_size=60,
+        confidence_interval={"lower": 0.1, "upper": 0.6},
+    )
+    r1 = verify_repair(
+        orig, cand, manifest, settings, run_id="run_seq_slow", vault_access=vault_token, app_settings=app_cfg, finding=finding
+    )
+
+    ctx = multiprocessing.get_context("spawn")
+    p_same_restart_out = tmp_path / "restart_same.json"
+    p_diff_restart_out = tmp_path / "restart_diff.json"
+    r_bar = ctx.Barrier(1)
+    pr_same = ctx.Process(
+        target=_process_race_worker,
+        args=(orig, cand, manifest, settings, "run_seq_slow", str(ledger), app_cfg, r_bar, str(p_same_restart_out)),
+    )
+    pr_same.start()
+    pr_same.join(timeout=30.0)
+    assert pr_same.exitcode == 0
+    pr_same.close()
+    res_restart_same = VerificationResult.model_validate_json(p_same_restart_out.read_text(encoding="utf-8"))
+    assert res_restart_same.cached is True
+    assert res_restart_same.targeted_gain == r1.targeted_gain
+
+    pr_diff = ctx.Process(
+        target=_process_race_worker,
+        args=(orig, cand_alt, manifest, settings, "run_seq_slow", str(ledger), app_cfg, r_bar, str(p_diff_restart_out)),
+    )
+    pr_diff.start()
+    pr_diff.join(timeout=30.0)
+    assert pr_diff.exitcode == 0
+    pr_diff.close()
+    res_restart_diff = VerificationResult.model_validate_json(p_diff_restart_out.read_text(encoding="utf-8"))
+    assert res_restart_diff.accepted is False
+    assert res_restart_diff.cached is False
+    assert "different candidate was already verified" in res_restart_diff.reason
+    assert sum(1 for e in vault_token.audit_log if e.run_id == "run_seq_slow") == 1
+
+    p_diff_race_1 = tmp_path / "proc_diff_1.json"
+    p_diff_race_2 = tmp_path / "proc_diff_2.json"
+    pd_bar = ctx.Barrier(2)
+    pd1 = ctx.Process(
+        target=_process_race_worker,
+        args=(orig, cand, manifest, settings, "run_proc_diff_race", str(ledger), app_cfg, pd_bar, str(p_diff_race_1)),
+    )
+    pd2 = ctx.Process(
+        target=_process_race_worker,
+        args=(orig, cand_alt, manifest, settings, "run_proc_diff_race", str(ledger), app_cfg, pd_bar, str(p_diff_race_2)),
+    )
+    pd1.start()
+    pd2.start()
+    pd1.join(timeout=30.0)
+    pd2.join(timeout=30.0)
+    assert pd1.exitcode == 0 and pd2.exitcode == 0
+    pd1.close()
+    pd2.close()
+    pdr1 = VerificationResult.model_validate_json(p_diff_race_1.read_text(encoding="utf-8"))
+    pdr2 = VerificationResult.model_validate_json(p_diff_race_2.read_text(encoding="utf-8"))
+    assert sum(1 for e in vault_token.audit_log if e.run_id == "run_proc_diff_race") == 1
+    assert any("different candidate was already verified" in x.reason for x in (pdr1, pdr2))

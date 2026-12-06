@@ -232,6 +232,26 @@ class ThresholdPostProcessRepair(BaseRepair):
         classes = adapter.classes_
         n_classes = len(classes)
 
+        min_val_rows_cfg = app_settings.repair_threshold_min_val_rows if app_settings else 0
+        min_val_rows = min_val_rows_cfg if min_val_rows_cfg > 0 else 50 * n_classes
+        if len(val_df) < min_val_rows:
+            return RepairResult(
+                repair_name=self.name,
+                candidate_adapter=None,
+                time_cost_sec=round(time.perf_counter() - t0, 6),
+                status=RepairStatus.SKIPPED,
+                reason=(
+                    f"Insufficient validation rows for threshold tuning: "
+                    f"got {len(val_df)}, require at least {min_val_rows} "
+                    f"(n_classes={n_classes})."
+                ),
+                parameters_used={
+                    "mode": str(parameters["mode"]),
+                    "min_val_rows": min_val_rows,
+                    "val_rows": len(val_df),
+                },
+            )
+
         mode = str(parameters["mode"])
         min_tune_gain = float(parameters["min_tune_gain"])
         max_mult = float(parameters["max_multiplier"])

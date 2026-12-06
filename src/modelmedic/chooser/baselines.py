@@ -158,9 +158,18 @@ class FixedPlaybookBaseline:
             return _stop_decision(available)
 
         noise_conc = get_context_feature_value(context, "noise_suspect_concentration")
+        is_underrep = get_context_feature_value(context, "subgroup_underrepresented") > 0.5
 
         priority_ids: list[str]
-        if context.failure_type == FailureType.NOISY_LABELS:
+        if has_subgroup and is_underrep and not has_noise:
+            priority_ids = [
+                "group_balance_oversample",
+                "subgroup_reweight@2",
+                "subgroup_reweight@2.0",
+                "threshold_postprocess",
+                "importance_reweight@clip10",
+            ]
+        elif context.failure_type == FailureType.NOISY_LABELS:
             priority_ids = [
                 "downweight_noise@0.2",
                 "downweight_noise@0.1",

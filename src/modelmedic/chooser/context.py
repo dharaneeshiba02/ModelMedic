@@ -26,7 +26,7 @@ from modelmedic.types import (
     SplitName,
 )
 
-CONTEXT_FEATURE_VERSION = "1.0"
+CONTEXT_FEATURE_VERSION = "1.1"
 
 _MODEL_FAMILIES: tuple[str, ...] = (
     "sklearn",
@@ -48,6 +48,9 @@ CONTEXT_FEATURE_NAMES: tuple[str, ...] = (
     "flag_data_shift",
     "max_severity",
     "affected_group_size_frac",
+    "subgroup_underrepresented",
+    "min_representation_ratio_norm",
+    "shift_explained_by_group_composition",
     "estimated_noise_rate",
     "noise_suspect_concentration",
     "max_psi_norm",
@@ -132,6 +135,24 @@ def build_context_vector(
     affected_group_size = max(0, affected_group_size)
     affected_group_frac = _clamp01(affected_group_size / max(1, n_val))
 
+    subgroup_underrep = 0.0
+    min_rep_ratio = 1.0
+    if FailureType.SUBGROUP_DROP in findings_by_type:
+        ratios: list[float] = []
+        for sg_f in findings_by_type[FailureType.SUBGROUP_DROP]:
+            if float(sg_f.evidence_numbers.get("underrepresented_in_training", 0.0)) > 0.5:
+                subgroup_underrep = 1.0
+            if "representation_ratio" in sg_f.evidence_numbers:
+                ratios.append(float(sg_f.evidence_numbers["representation_ratio"]))
+        if ratios:
+            min_rep_ratio = min(ratios)
+    if diagnosis.structured_evidence.get("has_underrepresented_group"):
+        subgroup_underrep = 1.0
+    if "min_representation_ratio" in diagnosis.structured_evidence:
+        min_rep_ratio = float(diagnosis.structured_evidence["min_representation_ratio"])
+    min_rep_ratio_norm = _clamp01(min_rep_ratio / 2.0)
+    shift_explained = 1.0 if diagnosis.structured_evidence.get("shift_explained_by_group_composition") else 0.0
+
     est_noise_rate = 0.0
     noise_concentration = 0.0
     if FailureType.NOISY_LABELS in findings_by_type:
@@ -183,6 +204,9 @@ def build_context_vector(
         flag_shift,
         max_severity,
         affected_group_frac,
+        subgroup_underrep,
+        min_rep_ratio_norm,
+        shift_explained,
         est_noise_rate,
         noise_concentration,
         max_psi_norm,

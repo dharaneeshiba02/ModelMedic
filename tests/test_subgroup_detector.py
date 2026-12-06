@@ -513,8 +513,7 @@ def _wilson_interval(k: int, n: int, z: float = 1.959963984540054) -> tuple[floa
     return max(0.0, float(center - half)), min(1.0, float(center + half))
 
 
-def test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds(tmp_path: Path) -> None:
-    n_seeds = 50
+def _run_b1b_clean_fp(tmp_path: Path, n_seeds: int, min_capped: int) -> None:
     false_positives = 0
     capped_runs = 0
     for seed in range(600, 600 + n_seeds):
@@ -575,8 +574,17 @@ def test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds(tmp_path:
         f"\n[B1b-clean-50] FP rate={false_positives}/{n_seeds} ({fp_rate:.1%}), "
         f"95% Wilson CI=[{ci_low:.1%}, {ci_high:.1%}], cap_active_runs={capped_runs}/{n_seeds}"
     )
-    assert capped_runs >= 40
+    assert capped_runs >= min_capped
     assert fp_rate <= 0.15
+
+
+def test_b1b_clean_false_positive_rate_binned_and_capped_smoke(tmp_path: Path) -> None:
+    _run_b1b_clean_fp(tmp_path, n_seeds=6, min_capped=5)
+
+
+@pytest.mark.slow
+def test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds(tmp_path: Path) -> None:
+    _run_b1b_clean_fp(tmp_path, n_seeds=50, min_capped=40)
 
 
 def test_b1b_bootstrap_resolution_stable_across_seeds_with_40_eligible_groups(

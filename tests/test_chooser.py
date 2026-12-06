@@ -211,7 +211,7 @@ def test_build_context_vector_fixed_length_and_no_nan(tmp_path: Path) -> None:
         time_used=120.0,
         tried=("downweight_noise@0.2",),
     )
-    assert CONTEXT_FEATURE_VERSION == "1.0"
+    assert CONTEXT_FEATURE_VERSION == "1.1"
     assert len(ctx.feature_vector) == len(CONTEXT_FEATURE_NAMES)
     assert np.all(np.isfinite(np.asarray(ctx.feature_vector)))
     assert ctx.failure_type == FailureType.SUBGROUP_DROP
@@ -540,3 +540,61 @@ def test_baselines_and_playbook_and_llm_interface(tmp_path: Path) -> None:
         diagnosis=diag_shift,
     )
     assert h2.selected_repair in {s.action_id for s in avail_shift}
+
+
+def test_f2_representation_playbook_and_version_rejection(tmp_path: Path) -> None:
+    """Verify FixedPlaybook routes underrepresented group before shift, and v1.0 artifacts are rejected."""
+    from modelmedic.chooser.context import get_context_feature_value
+
+    manifest = _sample_manifest(tmp_path)
+    meta = _sample_metadata(family="sklearn", level=AdapterLevel.REFITTABLE)
+    catalog = build_action_catalog()
+    playbook = FixedPlaybookBaseline()
+
+    # Even when DATA_SHIFT has higher severity than SUBGROUP_DROP, underrepresented group
+    # routes to group_balance_oversample -> subgroup_reweight before any shift repair.
+    sf_high = _make_finding(FailureType.DATA_SHIFT, severity=0.8)
+    sg_underrep = _make_finding(
+        FailureType.SUBGROUP_DROP,
+        severity=0.4,
+        affected_group="group=B",
+        evidence_numbers={
+            "group_size": 80.0,
+            "train_share": 0.05,
+            "val_share": 0.35,
+            "representation_ratio": 0.142857,
+            "underrepresented_in_training": 1.0,
+        },
+    )
+    diag = Diagnosis(
+        findings=(sf_high, sg_underrep),
+        structured_evidence={
+            "has_underrepresented_group": True,
+            "min_representation_ratio": 0.142857,
+            "shift_explained_by_group_composition": True,
+        },
+    )
+    ctx = build_context_vector(diag, meta, manifest, 0.0, tried=())
+    assert get_context_feature_value(ctx, "subgroup_underrepresented") == 1.0
+    assert get_context_feature_value(ctx, "shift_explained_by_group_composition") == 1.0
+
+    avail1, _ = filter_available_actions(catalog, adapter_level=AdapterLevel.REFITTABLE, findings=[sf_high, sg_underrep])
+    assert playbook.select_action(ctx, avail1).selected_repair == "group_balance_oversample"
+
+    avail2, _ = filter_available_actions(
+        catalog,
+        adapter_level=AdapterLevel.REFITTABLE,
+        findings=[sf_high, sg_underrep],
+        tried_actions=["group_balance_oversample"],
+    )
+    assert playbook.select_action(ctx, avail2).selected_repair.startswith("subgroup_reweight")
+
+    # Old v1.0 saved artifact with mismatched feature_version / feature_dim is clearly rejected
+    v1_path = SmartChooser(seed=7).save_version(tmp_path / "v1_old.json")
+    raw = json.loads(v1_path.read_text(encoding="utf-8"))
+    raw["feature_version"] = "1.0"
+    raw["feature_dim"] = len(raw["feature_names"]) - 3
+    raw["feature_names"] = raw["feature_names"][:-3]
+    v1_path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ValueError, match="incompatible with current '1.1'"):
+        SmartChooser.load_version(v1_path)

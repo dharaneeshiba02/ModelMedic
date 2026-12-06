@@ -403,6 +403,12 @@ def inspect_subgroups(
     overall_acc, overall_f1, overall_rec = _group_classification_metrics(y_true, y_pred, all_labels)
     correct = (y_true == y_pred).astype(np.float64)
     n_val = len(y_true)
+    n_train = len(next(iter(raw_train_sens.values()))) if raw_train_sens else 0
+    underrep_thr = (
+        float(app_settings.detector_subgroup_underrep_ratio)
+        if app_settings is not None
+        else 0.50
+    )
     overall_metrics: dict[str, float] = {
         "accuracy": round(overall_acc, 6),
         "macro_f1": round(overall_f1, 6),
@@ -554,13 +560,24 @@ def inspect_subgroups(
         )
 
         if flagged:
+            train_share = float(c.train_size) / float(n_train) if n_train > 0 else 0.0
+            val_share = float(c.val_size) / float(n_val) if n_val > 0 else 0.0
+            rep_ratio = float(train_share / val_share) if val_share > 0.0 else 1.0
+            is_underrep = n_train > 0 and rep_ratio < underrep_thr
             severity = float(min(1.0, max(0.0, gap / max(overall_acc, 1e-6))))
+            underrep_note = (
+                f" Group is underrepresented in training "
+                f"(train share {train_share:.1%} vs validation share {val_share:.1%}, "
+                f"ratio {rep_ratio:.2f} < {underrep_thr:.2f})."
+                if is_underrep
+                else ""
+            )
             note = (
                 f"Subgroup '{c.group_key}' ({c.val_size} validation rows) has accuracy {g_acc:.1%} "
                 f"compared to overall accuracy {overall_acc:.1%}, a drop of {gap:.1%} "
                 f"({adj_level:.2%} Bonferroni CI [{ci.lower:.1%}, {ci.upper:.1%}] over "
                 f"{n_eligible} eligible / {n_tested} tested groups, {n_dropped} dropped by cap, "
-                f"threshold {resolved_gap_thr:.1%})."
+                f"threshold {resolved_gap_thr:.1%}).{underrep_note}"
             )
             findings.append(
                 Finding(
@@ -578,6 +595,11 @@ def inspect_subgroups(
                         "group_macro_recall": round(g_rec, 6),
                         "group_size": float(c.val_size),
                         "train_group_size": float(c.train_size),
+                        "train_share": round(train_share, 6),
+                        "val_share": round(val_share, 6),
+                        "representation_ratio": round(rep_ratio, 6),
+                        "underrepresented_in_training": 1.0 if is_underrep else 0.0,
+                        "underrep_ratio_threshold": float(underrep_thr),
                         "threshold": float(resolved_gap_thr),
                         "n_groups_eligible": float(n_eligible),
                         "n_groups_tested": float(n_tested),

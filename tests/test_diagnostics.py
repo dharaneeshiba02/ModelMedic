@@ -358,3 +358,106 @@ def test_diagnostics_large_dataset_sampling_and_runtime_cap(tmp_path: Path) -> N
         f"\n[B4-scale] 100k dataset -> sampled n_val={diag.structured_evidence['n_val_rows']}, "
         f"elapsed={elapsed:.2f}s, top_feature={diag.structured_evidence['top_features'][0]}"
     )
+
+
+def test_f2_representation_diagnosis_and_shift_group_composition(tmp_path: Path) -> None:
+    """Verify representation_ratio, underrepresented flag, and shift-explained-by-group-composition."""
+    from sklearn.compose import ColumnTransformer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+    from modelmedic.adapters.sklearn_adapter import SklearnAdapter
+    from modelmedic.data.io import ingest_to_parquet
+    from modelmedic.data.splits import create_four_way_split
+    from modelmedic.detectors.subgroup_detector import inspect_subgroups
+    from modelmedic.injectors.subgroup_drop import inject_subgroup_underrepresented
+    from modelmedic.types import (
+        AdapterLevel,
+        ConfidenceInterval,
+        FailureType,
+        Finding,
+        ModelMetadata,
+        TaskType,
+    )
+
+    rng = np.random.default_rng(81)
+    n_rows = 1200
+    x0 = rng.normal(size=n_rows)
+    x1 = rng.normal(size=n_rows)
+    x2 = rng.normal(size=n_rows)
+    group = rng.choice(["A", "B"], size=n_rows, p=[0.65, 0.35])
+    logit = np.where(group == "A", x0 + 0.9 * x1 + 0.2 * x2, -1.2 * x0 + 0.9 * x1 + 0.2 * x2)
+    y = (logit > 0.0).astype(int)
+    csv_path = tmp_path / "rep_ds" / "data.csv"
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y}).write_csv(csv_path)
+    settings = DatasetSettings(
+        target_column="target",
+        sensitive_columns=["group"],
+        task_type=TaskType.CLASSIFICATION,
+        positive_label=1,
+    )
+    pq_path, _ = ingest_to_parquet(csv_path, tmp_path / "rep_ds" / "ingested", settings)
+    manifest = create_four_way_split(pq_path, settings, tmp_path / "rep_ds" / "splits", seed=81)
+    inj = inject_subgroup_underrepresented(
+        manifest, settings, severity=0.85, seed=81, out_dir=tmp_path / "rep_inj", target_group="B"
+    )
+    overrides = inj.split_parquet_overrides
+    tr_df = pl.read_parquet(overrides[SplitName.TRAIN]).sort(ROW_ID_COL).to_pandas()
+    feat_cols = ["x0", "x1", "x2", "group"]
+    pre = ColumnTransformer(
+        [
+            ("num", StandardScaler(), ["x0", "x1", "x2"]),
+            ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["group"]),
+        ]
+    )
+    pipe = Pipeline([("pre", pre), ("model", LogisticRegression(max_iter=300, random_state=81))])
+    pipe.fit(tr_df[feat_cols], tr_df["target"].to_numpy())
+    adapter = SklearnAdapter(
+        pipe,
+        metadata=ModelMetadata(
+            model_family="sklearn",
+            adapter_level=AdapterLevel.REFITTABLE,
+            task_type=TaskType.CLASSIFICATION,
+            feature_names=feat_cols,
+        ),
+    )
+
+    sg_res = inspect_subgroups(adapter, manifest, settings, split_parquet_overrides=overrides, seed=81)
+    assert sg_res.findings
+    sg_f = sg_res.findings[0]
+    assert "train_share" in sg_f.evidence_numbers
+    assert "val_share" in sg_f.evidence_numbers
+    assert "representation_ratio" in sg_f.evidence_numbers
+    assert sg_f.evidence_numbers["representation_ratio"] < 0.50
+    assert sg_f.evidence_numbers["underrepresented_in_training"] == 1.0
+    assert "underrepresented in training" in sg_f.notes.lower()
+
+    # Synthetic shift finding whose affected_columns is just the subgroup column ("group")
+    shift_f = Finding(
+        failure_type=FailureType.DATA_SHIFT,
+        affected_group="group",
+        affected_columns=("group",),
+        evidence_numbers={"max_psi": 0.4, "domain_auc": 0.68},
+        severity=0.4,
+        sample_size=180,
+        confidence_interval=ConfidenceInterval(lower=0.60, upper=0.76),
+    )
+    diag = run_diagnostics(
+        adapter,
+        manifest,
+        settings,
+        findings=(sg_f, shift_f),
+        split_parquet_overrides=overrides,
+        shap_max_rows=50,
+        perm_max_rows=100,
+        perm_repeats=2,
+        seed=81,
+    )
+    assert diag.structured_evidence["has_underrepresented_group"] is True
+    assert diag.structured_evidence["shift_explained_by_group_composition"] is True
+    assert diag.structured_evidence["shift_explanation"] == "shift explained by group composition"
+    rep_map = diag.structured_evidence["group_representation"]
+    assert sg_f.affected_group in rep_map
+    assert rep_map[sg_f.affected_group]["underrepresented_in_training"] is True

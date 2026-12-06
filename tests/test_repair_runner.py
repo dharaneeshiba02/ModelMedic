@@ -280,6 +280,7 @@ def _make_test_app_settings(tmp_path: Path, **overrides: Any) -> AppSettings:
                 f"REPAIR_TIME_LIMIT_SEC={overrides.get('repair_time_limit_sec', 120.0)}",
                 f"REPAIR_MAX_ATTEMPTS={overrides.get('repair_max_attempts', 10)}",
                 f"REPAIR_ISOLATION={overrides.get('repair_isolation', 'process')}",
+                f"REPAIR_THRESHOLD_MIN_VAL_ROWS={overrides.get('repair_threshold_min_val_rows', 0)}",
                 f"DETECTOR_SUBGROUP_GAP_THRESHOLD={overrides.get('detector_subgroup_gap_threshold', 0.05)}",
                 f"DETECTOR_MIN_GROUP_SIZE={overrides.get('detector_min_group_size', 15)}",
                 f"DETECTOR_NOISE_CONF_THRESHOLD={overrides.get('detector_noise_conf_threshold', 0.60)}",
@@ -484,7 +485,9 @@ def test_c5_budget_baseline_cache_sqlite_steps_and_mlflow(
     clear_run_state()
     manifest, settings = _make_tiny_dataset(tmp_path)
     adapter = _fit_tiny_logreg(manifest, settings)
-    app_cfg = _make_test_app_settings(tmp_path, repair_max_attempts=3)
+    app_cfg = _make_test_app_settings(
+        tmp_path, repair_max_attempts=3, repair_threshold_min_val_rows=10
+    )
     assert app_cfg.repair_max_attempts == 3
     assert app_cfg.repair_time_limit_sec == 120.0
 

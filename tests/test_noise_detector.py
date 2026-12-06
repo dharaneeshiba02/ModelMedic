@@ -296,8 +296,7 @@ def test_noise_detector_levels_detection_rate_error_and_top_k_precision(tmp_path
     assert mean_prec >= 0.70
 
 
-def test_noise_detector_false_positive_rate_across_20_clean_seeds(tmp_path: Path) -> None:
-    n_seeds = 20
+def _run_noise_clean_fp(tmp_path: Path, n_seeds: int, k_folds: int) -> None:
     false_positives = 0
     for seed in range(300, 300 + n_seeds):
         sc_dir = tmp_path / f"clean_{seed}"
@@ -311,7 +310,7 @@ def test_noise_detector_false_positive_rate_across_20_clean_seeds(tmp_path: Path
             adapter,
             manifest,
             settings,
-            k_folds=5,
+            k_folds=k_folds,
             noise_rate_threshold=0.025,
             seed=seed,
         )
@@ -319,8 +318,17 @@ def test_noise_detector_false_positive_rate_across_20_clean_seeds(tmp_path: Path
             false_positives += 1
 
     fp_rate = false_positives / n_seeds
-    print(f"\n[B2] Clean data false-positive rate (20 seeds): {false_positives}/{n_seeds} ({fp_rate:.1%})")
+    print(f"\n[B2] Clean data false-positive rate ({n_seeds} seeds): {false_positives}/{n_seeds} ({fp_rate:.1%})")
     assert fp_rate <= 0.05
+
+
+def test_noise_detector_false_positive_rate_clean_smoke(tmp_path: Path) -> None:
+    _run_noise_clean_fp(tmp_path, n_seeds=4, k_folds=3)
+
+
+@pytest.mark.slow
+def test_noise_detector_false_positive_rate_across_20_clean_seeds(tmp_path: Path) -> None:
+    _run_noise_clean_fp(tmp_path, n_seeds=20, k_folds=5)
 
 
 def test_noise_detector_suspect_group_concentration_separates_subgroup_drop_from_uniform_noise(

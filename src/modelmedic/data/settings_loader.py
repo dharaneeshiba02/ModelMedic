@@ -91,6 +91,7 @@ class AppSettings(BaseSettings):
     detector_subgroup_n_bins: int = Field(default=4, ge=2, le=20)
     detector_subgroup_pairwise: bool = Field(default=False)
     detector_subgroup_max_resamples: int = Field(default=2000, ge=200, le=50_000)
+    detector_subgroup_underrep_ratio: float = Field(default=0.50, gt=0.0, le=1.0)
     detector_noise_conf_threshold: float = Field(default=0.75, gt=0.5, lt=1.0)
     detector_noise_kfold: int = Field(default=5, ge=2, le=20)
     detector_noise_rate_threshold: float = Field(default=0.025, ge=0.0, lt=1.0)
@@ -115,6 +116,7 @@ class AppSettings(BaseSettings):
     repair_time_limit_sec: float = Field(default=120.0, gt=0.0)
     repair_max_attempts: int = Field(default=10, ge=1)
     repair_isolation: Literal["process", "inproc"] = Field(default="process")
+    repair_threshold_min_val_rows: int = Field(default=0, ge=0)
 
     verifier_min_gain_margin: float = Field(default=0.01, ge=0.0)
     verifier_max_harm_tolerance: float = Field(default=0.02, ge=0.0, le=1.0)

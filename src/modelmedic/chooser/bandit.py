@@ -334,9 +334,16 @@ class SmartChooser:
 
         feature_dim = int(raw["feature_dim"])
         saved_names = raw.get("feature_names") or []
-        if saved_names and len(saved_names) == len(CONTEXT_FEATURE_NAMES) and tuple(saved_names) != CONTEXT_FEATURE_NAMES:
+        saved_feature_version = str(raw.get("feature_version", "1.0"))
+        if saved_names and (
+            saved_feature_version != CONTEXT_FEATURE_VERSION
+            or feature_dim != len(CONTEXT_FEATURE_NAMES)
+            or tuple(saved_names) != CONTEXT_FEATURE_NAMES
+        ):
             raise ValueError(
-                "Saved SmartChooser feature_names do not match current CONTEXT_FEATURE_NAMES."
+                f"Saved SmartChooser feature_version={saved_feature_version!r} (feature_dim={feature_dim}) "
+                f"is incompatible with current {CONTEXT_FEATURE_VERSION!r} (feature_dim={len(CONTEXT_FEATURE_NAMES)}); "
+                f"retrain chooser."
             )
 
         instance = cls(

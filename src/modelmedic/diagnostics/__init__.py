@@ -296,6 +296,36 @@ def run_diagnostics(
         for f in ranked_findings
     ]
 
+    group_representation: dict[str, dict[str, Any]] = {}
+    subgroup_cols: set[str] = set()
+    shift_cols: set[str] = set()
+    for f in ranked_findings:
+        if f.failure_type == FailureType.SUBGROUP_DROP:
+            subgroup_cols.update(f.affected_columns)
+            if f.affected_group:
+                ev = f.evidence_numbers
+                rep_entry = {
+                    "train_share": float(ev.get("train_share", 0.0)),
+                    "val_share": float(ev.get("val_share", 0.0)),
+                    "representation_ratio": float(ev.get("representation_ratio", 1.0)),
+                    "underrepresented_in_training": ev.get("underrepresented_in_training", 0.0) > 0.5,
+                }
+                group_representation[f.affected_group] = rep_entry
+                pg_entry = per_group_metrics.setdefault(f.affected_group, {})
+                pg_entry["train_share"] = rep_entry["train_share"]
+                pg_entry["val_share"] = rep_entry["val_share"]
+                pg_entry["representation_ratio"] = rep_entry["representation_ratio"]
+                pg_entry["underrepresented_in_training"] = 1.0 if rep_entry["underrepresented_in_training"] else 0.0
+        elif f.failure_type == FailureType.DATA_SHIFT:
+            shift_cols.update(f.affected_columns)
+
+    shift_explained_by_group = bool(subgroup_cols and shift_cols and shift_cols.issubset(subgroup_cols))
+    shift_explanation = (
+        "shift explained by group composition"
+        if shift_explained_by_group
+        else ("independent shift" if shift_cols else "none")
+    )
+
     structured_evidence: dict[str, Any] = {
         "n_val_rows": len(X_val),
         "used_sampling": used_sampling,
@@ -308,6 +338,16 @@ def run_diagnostics(
         "shap": shap_res.model_dump(),
         "diagnostics_skipped": diagnostics_skipped,
         "ranked_finding_evidence": ranked_evidence,
+        "group_representation": group_representation,
+        "has_underrepresented_group": any(
+            v["underrepresented_in_training"] for v in group_representation.values()
+        ),
+        "min_representation_ratio": min(
+            (v["representation_ratio"] for v in group_representation.values()),
+            default=1.0,
+        ),
+        "shift_explained_by_group_composition": shift_explained_by_group,
+        "shift_explanation": shift_explanation,
     }
 
     return Diagnosis(
