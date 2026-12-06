@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+from modelmedic.benchmark.report import BenchmarkReportResult, export_benchmark_report
 from modelmedic.benchmark.runner import (
     BenchmarkSummary,
     run_benchmark_grid,
     summarize_benchmark_results,
 )
+from modelmedic.benchmark.scaling import ScalingSummary, run_scaling_benchmark
 
 __all__ = [
+    "BenchmarkReportResult",
     "BenchmarkSummary",
+    "ScalingSummary",
+    "export_benchmark_report",
     "run_benchmark_grid",
+    "run_scaling_benchmark",
     "summarize_benchmark_results",
 ]

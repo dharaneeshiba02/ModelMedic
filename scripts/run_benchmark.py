@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 from modelmedic.benchmark.runner import run_benchmark_grid
-from modelmedic.data.settings_loader import AppSettings, redact_sensitive_text
+from modelmedic.data.settings_loader import AppSettings
+from modelmedic.repairs.runner import redact_sensitive_text
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:

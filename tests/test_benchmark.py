@@ -274,3 +274,144 @@ def test_benchmark_full_slow() -> None:
         verbose=True,
     )
     assert summary.results_df.height > 0
+
+
+def test_g2_report_export_synthetic_and_no_matplotlib(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Build report from tiny synthetic table (with & without matplotlib) with zero secrets/vault rows."""
+    from modelmedic.benchmark import export_benchmark_report
+
+    synth_df = pl.DataFrame(
+        [
+            {
+                "scenario_id": f"sc_{i}",
+                "dataset_name": "synth_binary_subpop",
+                "model_family": "logreg",
+                "failure_family": "clean" if i == 0 else "shift",
+                "failure_mode": "clean" if i == 0 else "data_shift_tilt",
+                "severity": 0.0 if i == 0 else 0.55,
+                "seed": 42 + i,
+                "materialized": i > 0,
+                "materialized_drop": 0.0 if i == 0 else 0.08,
+                "policy": pol,
+                "chooser_min_expected_gain": 0.0,
+                "run_id": f"r_{i}_{pol}",
+                "final_status": "no_failure_detected" if i == 0 else "accepted_awaiting_approval",
+                "accepted": i > 0 and pol in ("smart", "fixed_playbook"),
+                "verifier_gain": 0.05 if (i > 0 and pol in ("smart", "fixed_playbook")) else 0.0,
+                "verifier_harm": 0.0,
+                "final_gain": 0.05 if (i > 0 and pol in ("smart", "fixed_playbook")) else 0.0,
+                "attempts_count": 0 if i == 0 else 1,
+                "attempts_json": "[]",
+                "time_sec": 0.5,
+                "stop_reason": "ok",
+                "test_overall_gain": 0.04 if (i > 0 and pol in ("smart", "fixed_playbook")) else 0.0,
+                "test_weak_group_gain": 0.04 if (i > 0 and pol in ("smart", "fixed_playbook")) else 0.0,
+            }
+            for i in range(3)
+            for pol in ("smart", "fixed_playbook", "random", "do_nothing")
+        ]
+    )
+
+    # 1. With matplotlib disabled -> skips charts cleanly
+    monkeypatch.setattr("modelmedic.benchmark.report._try_import_matplotlib", lambda: None)
+    res_no_mpl = export_benchmark_report(
+        benchmark_df=synth_df,
+        scaling_parquet_path=tmp_path / "missing_scale.parquet",
+        markdown_path=tmp_path / "rep_nompl.md",
+        data_export_dir=tmp_path / "exp_nompl",
+        charts_dir=tmp_path / "charts_nompl",
+        bootstrap_resamples=30,
+    )
+    assert res_no_mpl.markdown_path.exists()
+    assert res_no_mpl.charts_generated == ()
+    assert res_no_mpl.scaling_included is False
+    md_text = res_no_mpl.markdown_path.read_text(encoding="utf-8")
+    assert "Where It Did Not Work" in md_text
+    assert "Scaling curves skipped" in md_text
+    assert "mysql+pymysql://" not in md_text
+    assert "vault_row_ids" not in md_text
+    assert (tmp_path / "exp_nompl" / "g1_overall.csv").exists()
+
+
+def test_g2_scaling_benchmark_tiny_sizes_and_resume(tmp_path: Path) -> None:
+    """Run scaling benchmark at two tiny sizes and verify slopes & resume."""
+    from modelmedic.benchmark import run_scaling_benchmark
+
+    settings = _tiny_bench_settings(tmp_path).model_copy(
+        update={"repair_threshold_min_val_rows": 10}
+    )
+    out_pq = tmp_path / "bench" / "scaling_tiny.parquet"
+    res = run_scaling_benchmark(
+        sizes=(200, 350),
+        out_parquet_path=out_pq,
+        work_dir=tmp_path / "scale_work",
+        app_settings=settings,
+        seed=42,
+        verbose=False,
+    )
+    assert out_pq.exists()
+    assert res.results_df.height == 20  # 10 stages x 2 sizes
+    assert "full_pipeline" in res.slopes
+    assert res.summary_json_path.exists()
+
+    # Resume check
+    res2 = run_scaling_benchmark(
+        sizes=(200, 350),
+        out_parquet_path=out_pq,
+        work_dir=tmp_path / "scale_work",
+        app_settings=settings,
+        resume=True,
+        seed=42,
+        verbose=False,
+    )
+    assert res2.results_df.shape == res.results_df.shape
+
+
+def test_g2_benchmark_run_results_sqlite_migration_and_roundtrip(tmp_path: Path) -> None:
+    """Verify Alembic single head, benchmark_run_results table on SQLite, and idempotent CRUD."""
+    from alembic.script import ScriptDirectory
+    from sqlalchemy.orm import Session
+
+    from alembic import command
+    from modelmedic.db.engine import build_alembic_config, get_engine
+    from modelmedic.db.repository import Repository
+
+    db_url = f"sqlite:///{(tmp_path / 'bench_db.db').as_posix()}"
+    cfg = build_alembic_config(db_url)
+    heads = ScriptDirectory.from_config(cfg).get_heads()
+    assert len(heads) == 1
+    command.upgrade(cfg, "head")
+    eng = get_engine(db_url=db_url)
+
+    sample_rows = [
+        {
+            "scenario_id": "sc_sqlite_1",
+            "failure_family": "noise",
+            "model_family": "logreg",
+            "dataset_name": "synth_binary_subpop",
+            "policy": "smart",
+            "final_status": "accepted_awaiting_approval",
+            "accepted": True,
+            "verifier_gain": 0.04,
+            "verifier_harm": 0.0,
+            "final_gain": 0.04,
+            "test_overall_gain": 0.03,
+            "test_weak_group_gain": 0.03,
+            "attempts_count": 1,
+            "time_sec": 1.2,
+        }
+    ]
+    with Session(eng) as session:
+        repo = Repository(session)
+        n1 = repo.save_benchmark_run_results(benchmark_id="g1_test", rows=sample_rows)
+        n2 = repo.save_benchmark_run_results(benchmark_id="g1_test", rows=sample_rows)
+        session.commit()
+        assert n1 == 1
+        assert n2 == 0
+        loaded = repo.list_benchmark_run_results(benchmark_id="g1_test")
+        assert len(loaded) == 1
+        assert loaded[0].accepted is True
+        assert loaded[0].final_gain == 0.04
+    eng.dispose()

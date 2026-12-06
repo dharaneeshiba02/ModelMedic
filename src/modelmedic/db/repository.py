@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from modelmedic.db.models import (
     Approval,
     AuditLog,
+    BenchmarkRunResult,
     ChooserVersion,
     Dataset,
     ModelRecord,
@@ -268,4 +269,54 @@ class Repository:
         stmt = select(ChooserVersion).order_by(ChooserVersion.id.asc())
         if algorithm is not None:
             stmt = stmt.where(ChooserVersion.algorithm == algorithm)
+        return list(self.session.scalars(stmt))
+
+    def save_benchmark_run_results(
+        self,
+        *,
+        benchmark_id: str,
+        rows: list[dict[str, Any]],
+    ) -> int:
+        """Persist aggregate benchmark run records (idempotent per benchmark_id+scenario_id+policy)."""
+        existing = {
+            (r.scenario_id, r.policy)
+            for r in self.session.scalars(
+                select(BenchmarkRunResult).where(BenchmarkRunResult.benchmark_id == benchmark_id)
+            )
+        }
+        inserted = 0
+        for row in rows:
+            sc_id = str(row["scenario_id"])
+            pol = str(row["policy"])
+            if (sc_id, pol) in existing:
+                continue
+            rec = BenchmarkRunResult(
+                benchmark_id=benchmark_id,
+                scenario_id=sc_id,
+                family=str(row.get("failure_family", row.get("family", ""))),
+                model=str(row.get("model_family", row.get("model", ""))),
+                dataset=str(row.get("dataset_name", row.get("dataset", ""))),
+                policy=pol,
+                status=str(row.get("final_status", row.get("status", ""))),
+                accepted=bool(row.get("accepted", False)),
+                verifier_gain=float(row.get("verifier_gain", 0.0)),
+                verifier_harm=float(row.get("verifier_harm", 0.0)),
+                final_gain=float(row.get("final_gain", 0.0)),
+                test_overall_gain=float(row.get("test_overall_gain", 0.0)),
+                test_weak_group_gain=float(row.get("test_weak_group_gain", 0.0)),
+                attempts_count=int(row.get("attempts_count", 0)),
+                time_sec=float(row.get("time_sec", 0.0)),
+            )
+            self.session.add(rec)
+            existing.add((sc_id, pol))
+            inserted += 1
+        self.session.flush()
+        return inserted
+
+    def list_benchmark_run_results(
+        self, *, benchmark_id: str | None = None
+    ) -> list[BenchmarkRunResult]:
+        stmt = select(BenchmarkRunResult).order_by(BenchmarkRunResult.id.asc())
+        if benchmark_id is not None:
+            stmt = stmt.where(BenchmarkRunResult.benchmark_id == benchmark_id)
         return list(self.session.scalars(stmt))

@@ -377,3 +377,40 @@ def test_mysql_alembic_single_head_and_downgrade_upgrade_roundtrip(
 
     command.upgrade(cfg, "head")
     assert expected.issubset(set(inspect(mysql_clean_engine).get_table_names()))
+
+
+@pytest.mark.mysql
+def test_mysql_benchmark_run_results_roundtrip(mysql_clean_engine: Engine) -> None:
+    """Persist and read back G1 benchmark_run_results on live MySQL 8."""
+    pq_path = Path("data/benchmark_runs_medium.parquet")
+    if pq_path.exists():
+        rows = pl.read_parquet(pq_path).to_dicts()
+    else:
+        rows = [
+            {
+                "scenario_id": "sc_mysql_fallback",
+                "failure_family": "shift",
+                "model_family": "logreg",
+                "dataset_name": "synth_binary_subpop",
+                "policy": "smart",
+                "final_status": "accepted_awaiting_approval",
+                "accepted": True,
+                "verifier_gain": 0.05,
+                "verifier_harm": 0.0,
+                "final_gain": 0.05,
+                "test_overall_gain": 0.04,
+                "test_weak_group_gain": 0.04,
+                "attempts_count": 1,
+                "time_sec": 1.5,
+            }
+        ]
+
+    with Session(mysql_clean_engine) as session:
+        repo = Repository(session)
+        inserted = repo.save_benchmark_run_results(benchmark_id="g1_medium", rows=rows)
+        dup_inserted = repo.save_benchmark_run_results(benchmark_id="g1_medium", rows=rows)
+        session.commit()
+        assert inserted == len(rows)
+        assert dup_inserted == 0
+        loaded = repo.list_benchmark_run_results(benchmark_id="g1_medium")
+        assert len(loaded) == len(rows)

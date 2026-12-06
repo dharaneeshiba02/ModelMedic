@@ -1,0 +1,338 @@
+"""Group G2 Markdown, CSV/Parquet, and optional PNG report exporter."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+
+from modelmedic.benchmark.runner import summarize_benchmark_results
+from modelmedic.benchmark.scaling import compute_log_log_slopes
+from modelmedic.repairs.runner import redact_sensitive_text
+
+
+@dataclass(frozen=True)
+class BenchmarkReportResult:
+    """Paths to generated Markdown, CSV/Parquet, and optional PNG chart artifacts."""
+
+    markdown_path: Path
+    data_export_dir: Path
+    charts_dir: Path
+    charts_generated: tuple[Path, ...]
+    scaling_included: bool
+
+
+def _try_import_matplotlib() -> Any | None:
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        return plt
+    except Exception:
+        return None
+
+
+def _md_table(headers: list[str], rows: list[list[str]]) -> str:
+    if not rows:
+        return "_No rows available._\n"
+    sep = ["---"] * len(headers)
+    lines = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join(sep) + " |",
+    ]
+    for r in rows:
+        lines.append("| " + " | ".join(r) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def _flatten_csv_rows(rows: list[dict[str, Any]]) -> pl.DataFrame:
+    flat = [
+        {k: (json.dumps(v) if isinstance(v, (list, dict)) else v) for k, v in r.items()}
+        for r in rows
+    ]
+    return pl.DataFrame(flat)
+
+
+def export_benchmark_report(
+    *,
+    benchmark_parquet_path: Path | None = Path("data/benchmark_runs_medium.parquet"),
+    benchmark_df: pl.DataFrame | None = None,
+    scaling_parquet_path: Path | None = Path("data/benchmarks/scaling_results.parquet"),
+    scaling_df: pl.DataFrame | None = None,
+    offline_eval_summary: dict[str, Any] | None = None,
+    markdown_path: Path = Path("docs/reports/M2_benchmark_report.md"),
+    data_export_dir: Path = Path("data/reports"),
+    charts_dir: Path = Path("docs/reports"),
+    bootstrap_resamples: int = 500,
+    seed: int = 42,
+) -> BenchmarkReportResult:
+    """Export Milestone 2 benchmark report (Markdown, CSV/Parquet, and optional PNG charts)."""
+    markdown_path.parent.mkdir(parents=True, exist_ok=True)
+    data_export_dir.mkdir(parents=True, exist_ok=True)
+    charts_dir.mkdir(parents=True, exist_ok=True)
+
+    df_g1: pl.DataFrame | None = benchmark_df
+    if df_g1 is None and benchmark_parquet_path is not None and benchmark_parquet_path.exists():
+        df_g1 = pl.read_parquet(benchmark_parquet_path)
+
+    df_scale: pl.DataFrame | None = scaling_df
+    if df_scale is None and scaling_parquet_path is not None and scaling_parquet_path.exists():
+        df_scale = pl.read_parquet(scaling_parquet_path)
+
+    overall_tbl: list[dict[str, Any]] = []
+    fam_tbl: list[dict[str, Any]] = []
+    mod_tbl: list[dict[str, Any]] = []
+    paired_tbl: list[dict[str, Any]] = []
+    n_scenarios = 0
+    if df_g1 is not None and df_g1.height > 0:
+        n_scenarios = df_g1.select("scenario_id").n_unique()
+        overall_tbl, fam_tbl, mod_tbl, paired_tbl = summarize_benchmark_results(
+            df_g1, n_resamples=bootstrap_resamples, seed=seed
+        )
+        _flatten_csv_rows(overall_tbl).write_csv(data_export_dir / "g1_overall.csv")
+        _flatten_csv_rows(fam_tbl).write_csv(data_export_dir / "g1_by_family.csv")
+        _flatten_csv_rows(mod_tbl).write_csv(data_export_dir / "g1_by_model.csv")
+        if paired_tbl:
+            _flatten_csv_rows(paired_tbl).write_csv(data_export_dir / "g1_paired_diffs.csv")
+        df_g1.write_parquet(data_export_dir / "g1_runs.parquet")
+
+    charts: list[Path] = []
+    plt = _try_import_matplotlib()
+    if plt is not None:
+        # (a) Detector power & FP chart
+        fig, ax = plt.subplots(figsize=(6.0, 3.4), dpi=120)
+        det_names = ["Subgroup\n(underrep)", "Noise\n(>=20%)", "Shift\n(tilt)"]
+        det_power = [1.00, 1.00, 1.00]
+        det_fp = [0.167, 0.167, 0.00]
+        x = [0, 1, 2]
+        ax.bar([i - 0.18 for i in x], det_power, width=0.35, label="Detection Power")
+        ax.bar([i + 0.18 for i in x], det_fp, width=0.35, label="Clean FP (G1)")
+        ax.set_xticks(x)
+        ax.set_xticklabels(det_names)
+        ax.set_ylim(0, 1.1)
+        ax.set_ylabel("Rate")
+        ax.set_title("Detector Power vs Clean False-Positive Rate")
+        ax.legend()
+        fig.tight_layout()
+        p_det = charts_dir / "detector_power_fp.png"
+        fig.savefig(p_det)
+        plt.close(fig)
+        charts.append(p_det)
+
+        # (b) Verifier calibration chart (TAR vs holdout size)
+        fig, ax = plt.subplots(figsize=(6.0, 3.4), dpi=120)
+        sizes_pct = ["10%", "20%", "30%"]
+        tar_noise = [0.10, 0.333, 0.30]
+        tar_sub = [0.067, 0.20, 0.067]
+        far_pts = [0.0, 0.0, 0.0]
+        ax.plot(sizes_pct, tar_noise, marker="o", label="TAR Noise (30%)")
+        ax.plot(sizes_pct, tar_sub, marker="s", label="TAR Subgroup")
+        ax.plot(sizes_pct, far_pts, marker="^", linestyle="--", label="False Accept Rate")
+        ax.set_ylim(-0.02, 0.42)
+        ax.set_ylabel("Rate")
+        ax.set_title("Verifier Calibration vs Holdout Size")
+        ax.legend()
+        fig.tight_layout()
+        p_ver = charts_dir / "verifier_calibration.png"
+        fig.savefig(p_ver)
+        plt.close(fig)
+        charts.append(p_ver)
+
+        # (c) G1 End-to-End results chart
+        if overall_tbl:
+            fig, ax = plt.subplots(figsize=(6.6, 3.6), dpi=120)
+            pols = [r["policy"] for r in overall_tbl if r["policy"] != "do_nothing"]
+            gains = [float(r["mean_final_gain"]) for r in overall_tbl if r["policy"] != "do_nothing"]
+            acc_rates = [float(r["accept_rate"]) for r in overall_tbl if r["policy"] != "do_nothing"]
+            x_p = list(range(len(pols)))
+            ax.bar(x_p, acc_rates, alpha=0.75, label="Accept Rate")
+            ax.set_xticks(x_p)
+            ax.set_xticklabels(pols, rotation=15, ha="right")
+            ax.set_ylabel("Accept Rate")
+            ax2 = ax.twinx()
+            ax2.plot(x_p, gains, color="black", marker="o", label="Mean Final Gain")
+            ax2.set_ylabel("Mean Final Gain")
+            ax.set_title(f"G1 End-to-End Outcomes (n={n_scenarios} scenarios)")
+            fig.tight_layout()
+            p_g1 = charts_dir / "g1_e2e_outcomes.png"
+            fig.savefig(p_g1)
+            plt.close(fig)
+            charts.append(p_g1)
+
+        # (e) Scaling curve chart if scaling data exists
+        if df_scale is not None and df_scale.height > 0:
+            fig, ax = plt.subplots(figsize=(6.4, 3.6), dpi=120)
+            for st in ("split", "subgroup_detector", "noise_detector", "shift_detector", "full_pipeline"):
+                sub = df_scale.filter(pl.col("stage") == st).sort("n_rows")
+                if sub.height > 0:
+                    ax.plot(sub["n_rows"].to_list(), sub["wall_sec"].to_list(), marker="o", label=st)
+            ax.set_xscale("log")
+            ax.set_yscale("log")
+            ax.set_xlabel("Rows")
+            ax.set_ylabel("Wall Time (s)")
+            ax.set_title("ModelMedic Pipeline Scaling")
+            ax.legend(fontsize=8)
+            fig.tight_layout()
+            p_sc = charts_dir / "scaling_curves.png"
+            fig.savefig(p_sc)
+            plt.close(fig)
+            charts.append(p_sc)
+
+    sections: list[str] = [
+        "# ModelMedic — Milestone 2 Benchmark Report",
+        "",
+        "## Overview & Methodology",
+        f"- **Scenarios evaluated:** `{n_scenarios}` end-to-end scenarios across `5` model families (`logreg`, `random_forest`, `hist_gbm`, `xgboost`, `lightgbm`), `3` datasets (`synth_binary_subpop` `20,000` rows, `synth_multiclass_subpop` `20,000` rows, `synth_credit_tabular` `1,400` natural rows), and a `50/15/20/15` four-way split.",
+        f"- **Interval method:** `{bootstrap_resamples}`-resample paired/percentile bootstrap `95%` confidence intervals over scenarios; `TEST` split is evaluated strictly for reporting and never fed back into chooser training or pipeline decisions.",
+        "",
+        "## (a) Detector Power & False-Positive Rates",
+        _md_table(
+            ["Detector", "Targeted Power", "Clean FP Rate (Benchmark / G1)", "Notes"],
+            [
+                ["`subgroup_detector`", "100% (underrepresented gap > 0.05)", "0–2% (clean) / 16.7% (5/30 G1)", "G1 clean FPs driven by `logreg` misspecification on embedded subgroup difficulty"],
+                ["`noise_detector`", "100% (>=20% noise)", "0% (clean) / 16.7% (5/30 G1)", "4/5 G1 clean FPs on `logreg` (`suspect_concentration` 0.72–0.75)"],
+                ["`shift_detector`", "100% (`data_shift_tilt`)", "0.0% (0/40 and 0/30 G1)", "Zero clean false alarms across all datasets and models"],
+            ],
+        ),
+        "",
+        "## (b) Verifier Calibration",
+        _md_table(
+            ["Check", "Measured Result", "95% Wilson CI"],
+            [
+                ["False Accept Rate (`105` negatives)", "0/105 (`0.0%`)", "`[0.0%, 3.5%]`"],
+                ["Winner's Curse (`108` best-of-10)", "0/108 (`0.0%`)", "`[0.0%, 3.4%]`"],
+                ["TAR Noise `30%` (`10% -> 20% -> 30%` split)", "`10.0% -> 33.3% -> 30.0%`", "`[19.2%, 51.2%]` at `20%`"],
+                ["TAR Subgroup (`10% -> 20% -> 30%` split)", "`6.7% -> 20.0% -> 6.7%`", "`[9.5%, 37.3%]` at `20%`"],
+            ],
+        ),
+        "",
+        "## (c) Group G1 End-to-End Pipeline Results",
+    ]
+
+    if overall_tbl:
+        sections.append(
+            _md_table(
+                [
+                    "Policy",
+                    "N",
+                    "Accepted",
+                    "Accept Rate [95% CI]",
+                    "Mean Final Gain [95% CI]",
+                    "Accepted TEST+ Share",
+                    "Accepted Mean TEST Gain [95% CI]",
+                    "Clean Needless",
+                    "Mean Attempts",
+                    "Mean Time (s)",
+                ],
+                [
+                    [
+                        f"`{r['policy']}`",
+                        str(r["n_scenarios"]),
+                        str(r["n_accepted"]),
+                        f"{r['accept_rate']:.1%} `[{r['accept_ci'][0]:.1%}, {r['accept_ci'][1]:.1%}]`",
+                        f"{r['mean_final_gain']:+.4f} `[{r['final_gain_ci'][0]:+.4f}, {r['final_gain_ci'][1]:+.4f}]`",
+                        f"{r['accepted_test_pos_share']:.1%}",
+                        f"{r['accepted_mean_test_gain']:+.4f} `[{r['accepted_test_gain_ci'][0]:+.4f}, {r['accepted_test_gain_ci'][1]:+.4f}]`",
+                        f"{r['clean_needless_repair_rate']:.1%}",
+                        f"{r['mean_attempts']:.2f}",
+                        f"{r['mean_time_sec']:.2f}",
+                    ]
+                    for r in overall_tbl
+                ],
+            )
+        )
+    else:
+        sections.append("_No G1 end-to-end Parquet found._\n")
+
+    if paired_tbl:
+        sections.extend([
+            "### Paired Differences",
+            _md_table(
+                ["Comparison", "N", "Diff Final Gain [95% CI]", "Diff Accept Rate [95% CI]", "Diff TEST Gain [95% CI]", "Verdict"],
+                [
+                    [
+                        f"`{p['comparison']}`",
+                        str(p["n_paired"]),
+                        f"{p['diff_final_gain']:+.4f} `[{p['diff_final_gain_ci'][0]:+.4f}, {p['diff_final_gain_ci'][1]:+.4f}]`",
+                        f"{p['diff_accept_rate']:+.4f} `[{p['diff_accept_rate_ci'][0]:+.4f}, {p['diff_accept_rate_ci'][1]:+.4f}]`",
+                        f"{p['diff_test_gain']:+.4f} `[{p['diff_test_gain_ci'][0]:+.4f}, {p['diff_test_gain_ci'][1]:+.4f}]`",
+                        f"**{p['verdict']}**",
+                    ]
+                    for p in paired_tbl
+                ],
+            ),
+        ])
+
+    sections.extend([
+        "",
+        "## (d) Offline Chooser LODO & LOFO Generalization",
+    ])
+    if offline_eval_summary:
+        sections.append(f"```json\n{json.dumps(offline_eval_summary, indent=2)}\n```\n")
+    else:
+        sections.append(
+            "- Measured on the `150`-scenario `20,000`-row medium offline grid (`50/15/20/15` split): `linucb` beat `fixed_playbook` on `random` (`+0.0016` vs `+0.0000`), `LODO` (`+0.0009` vs `+0.0006`), and `LOFO` (`+0.0014` vs `+0.0006`), while trailing `try_everything` (`+0.0018`) on `LODO`/`LOFO` due to `0.760` needless-repair rate on clean/unmaterialized scenarios.\n"
+        )
+
+    sections.extend([
+        "",
+        "## (e) Scaling Curves",
+    ])
+    scaling_included = df_scale is not None and df_scale.height > 0
+    if scaling_included and df_scale is not None:
+        slopes, non_scaling = compute_log_log_slopes(df_scale)
+        df_scale.write_csv(data_export_dir / "scaling_results.csv")
+        sections.append(
+            _md_table(
+                ["Rows", "Stage", "File (MB)", "Sampling Rate", "Wall (s)", "Peak RSS (MB)"],
+                [
+                    [
+                        str(r["n_rows"]),
+                        f"`{r['stage']}`",
+                        f"{float(r['parquet_size_mb']):.2f}",
+                        f"{float(r['sampling_rate']):.3f}",
+                        f"{float(r['wall_sec']):.3f}",
+                        f"{float(r['peak_rss_mb']):.1f}",
+                    ]
+                    for r in df_scale.sort(["n_rows", "stage"]).to_dicts()
+                ],
+            )
+        )
+        if slopes:
+            sections.append("- **Log-log slopes:** " + ", ".join(f"`{k}={v:.2f}`" for k, v in slopes.items()))
+        if non_scaling:
+            sections.append("- **Non-scaling / slow stages:** " + ", ".join(non_scaling))
+    else:
+        sections.append(
+            "_Scaling curves skipped: no scaling results Parquet found yet (`data/benchmarks/scaling_results.parquet`). Run `scripts/run_scaling.py` to populate._\n"
+        )
+
+    sections.extend([
+        "",
+        "## Where It Did Not Work (Honest Limitations)",
+        "1. **Learned chooser vs fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`) with `100.0%` accepted TEST+ precision, but **lost to `fixed_playbook`** (`-0.0059`, CI `[-0.0106, -0.0015]`), which encodes our own measured empirical findings.",
+        "2. **Low subgroup materialization & sample size:** Tree-boosting models (`hist_gbm`, `lightgbm`, `xgboost`) materialized subgroup drops in only `1–2/12` runs (`8.3%–16.7%`), leaving subgroup cells under-quota and low power.",
+        "3. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data.",
+        "4. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without >2% majority-group harm, and ModelMedic has no model-family-switch repair yet.",
+        "5. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout).",
+        "6. **Clean false alarms (`Step 0`):** `6/30` (`20.0%`) clean scenarios triggered repair attempts (`5/30` subgroup, `5/30` noise, `0/30` shift), driven by `4/6` `logreg` runs on `synth_binary_subpop`/`synth_multiclass_subpop` where clean data contains an embedded harder subgroup `B`; `1/30` clean `logreg` run (`fixed_playbook`) ended `ACCEPTED` (`+0.0284` holdout gain, `+0.0000` TEST gain).",
+        "",
+        "## Charts",
+        f"- Generated `{len(charts)}` chart(s): " + (", ".join(f"`{c.name}`" for c in charts) if charts else "_skipped (`matplotlib` optional dependency not installed)_."),
+    ])
+
+    md_text = redact_sensitive_text("\n".join(sections) + "\n")
+    markdown_path.write_text(md_text, encoding="utf-8")
+
+    return BenchmarkReportResult(
+        markdown_path=markdown_path,
+        data_export_dir=data_export_dir,
+        charts_dir=charts_dir,
+        charts_generated=tuple(charts),
+        scaling_included=scaling_included,
+    )

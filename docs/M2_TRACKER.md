@@ -1,8 +1,16 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-06 19:35 IST
-Current status: Completed Group G1 (`src/modelmedic/benchmark/runner.py`, `tests/test_benchmark.py`, 99-scenario 20k-row medium E2E benchmark + `chooser_min_expected_gain` ablation). Ready for review before Group G2.
+Last updated: 2026-12-06 19:59 IST
+Current status: Completed Group G1 + Group G2 (`benchmark_run_results` Alembic `0002` migration + SQLite/MySQL round-trip, `benchmark/scaling.py` + `scripts/run_scaling.py`, `benchmark/report.py` + `scripts/build_report.py`, `docs/reports/M2_benchmark_report.md`, and Step 0 analysis). Ready for Group H.
 Branch: Shiba-m2
-Last commit: 11d5779 Add Group F end-to-end repair pipeline, S1-S6 tests, and contracts
+Last commit: 804e586 feat(m2): Group G1 powered E2E benchmark runner, CLI script, and 99-scenario medium results
+
+### How to resume
+- Re-run or extend G1 medium benchmark (reuses `99` completed scenarios in `data/benchmark_runs_medium.parquet`):
+  `.venv\Scripts\python.exe scripts\run_benchmark.py --size medium --out data`
+- Run scaling benchmark (`1k`, `10k`, `100k` rows) from PowerShell:
+  `.venv\Scripts\python.exe scripts\run_scaling.py --sizes 1000 10000 100000 | Tee-Object -FilePath data\benchmarks\scaling_ps.log`
+- Rebuild Markdown/CSV/PNG report after scaling completes:
+  `.venv\Scripts\python.exe scripts\build_report.py`
 
 ---
 
@@ -42,7 +50,7 @@ Last commit: 11d5779 Add Group F end-to-end repair pipeline, S1-S6 tests, and co
 
 ### Group G — Benchmark & Results (src/modelmedic/benchmark/)
 - [x] D5a / G1. `benchmark/runner.py` & `tests/test_benchmark.py` — materialization-aware E2E `run_repair_pipeline` benchmark (`99` scenarios at `20,000` rows on synthetic datasets / `1,400` on `synth_credit_tabular`, `50/15/20/15` split), held-out LODO+LOFO `SmartChooser` (`v1.1`), `chooser_min_expected_gain` ablation (`0.0` vs `0.01`), `TEST` reporting-only guard, resumable Parquet/JSONL, and static VAULT guard.
-- [ ] D5b / G2. `benchmark/scaling.py`, `benchmark/report.py` — scaling curve (`10k–10M` rows) & DB/Markdown report export.
+- [x] D5b / G2. `benchmark/scaling.py`, `benchmark/report.py`, `alembic/versions/0002_benchmark_run_results.py`, `scripts/run_scaling.py`, `scripts/build_report.py` — `benchmark_run_results` DB table & MySQL/SQLite persistence, `psutil` RSS + log-log slope scaling harness (tiny tests only; 100k/1M ready for terminal), and `docs/reports/M2_benchmark_report.md` + optional PNG charts + CSV/Parquet exports.
 
 ### Group H — README & Final Checks
 - [ ] H1. `README.md` & `scripts/demo_m2.py` — plain-English README (honest claims, status table, Mermaid+ASCII diagram, 4-way split/vault, models/limits, quick start, demo, structure, config, limitations, team credits)
@@ -172,6 +180,8 @@ Last commit: 11d5779 Add Group F end-to-end repair pipeline, S1-S6 tests, and co
 ---
 
 ## Task log (newest first)
+
+- **2026-12-06 — Step 0 + Group G2 (`benchmark/scaling.py`, `benchmark/report.py`, `0002_benchmark_run_results.py`):** Analyzed G1 `30` clean scenarios (`6/30` false alarms: `5` subgroup, `5` noise, `0` shift — `4/6` on `logreg` due to embedded subgroup difficulty in `synth_binary_subpop`/`synth_multiclass_subpop`, `1/30` clean accepted under `fixed_playbook`) and `7/105` accepted runs with `test_overall_gain <= 0` (`2` small `synth_credit_tabular` `-0.0048` 1-row test noise vs `+0.0928` vault gain; `5` `synth_multiclass_subpop` `logreg` `+0.0207–+0.0284` targeted vault gain with `+0.0000` net overall TEST change). Added `0002_benchmark_run_results` single-head Alembic migration + `BenchmarkRunResult` + MySQL/SQLite round-trip (`594` G1 rows), `scaling.py` + `scripts/run_scaling.py`, `report.py` + `scripts/build_report.py` generating `docs/reports/M2_benchmark_report.md` + 3 PNG charts (`matplotlib` optional), and recorded `D-M2-12`.
 
 - **2026-12-06 — Group G1 (Powered End-to-End Benchmark):** Implemented `src/modelmedic/benchmark/runner.py` (`run_benchmark_grid`, `summarize_benchmark_results`) and `tests/test_benchmark.py` (fast E2E + `0.0/0.01` ablation + resume + `TEST` never-feeds-back + VAULT audit + static guard in `tests/test_splits_harden.py`), added `chooser_min_expected_gain` (`0.0` default) and `benchmark_*` settings, and ran the 99-scenario 20k-row medium benchmark (`smart` beat `random` `+0.0068` [`+0.0005`, `+0.0131`] with `100%` accepted TEST+ precision, and lost to `fixed_playbook` `-0.0059` [`-0.0106`, `-0.0015`]). Recorded `D-M2-11` in `docs/DECISIONS.md`.
 

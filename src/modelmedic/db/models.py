@@ -229,6 +229,35 @@ class BenchmarkResult(Base):
     )
 
 
+class BenchmarkRunResult(Base):
+    __tablename__ = "benchmark_run_results"
+    __table_args__ = (
+        UniqueConstraint("benchmark_id", "scenario_id", "policy", name="uq_bench_run_key"),
+        Index("idx_bench_run_id", "benchmark_id"),
+        Index("idx_bench_run_pol", "policy", "family", "model"),
+    )
+
+    id: Mapped[int] = mapped_column(PKBigInt, primary_key=True, autoincrement=True)
+    benchmark_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    scenario_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    family: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(32), nullable=False)
+    dataset: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(48), nullable=False)
+    accepted: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    verifier_gain: Mapped[float] = mapped_column(Float, nullable=False)
+    verifier_harm: Mapped[float] = mapped_column(Float, nullable=False)
+    final_gain: Mapped[float] = mapped_column(Float, nullable=False)
+    test_overall_gain: Mapped[float] = mapped_column(Float, nullable=False)
+    test_weak_group_gain: Mapped[float] = mapped_column(Float, nullable=False)
+    attempts_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    time_sec: Mapped[float] = mapped_column(Float, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
 class ChooserVersion(Base):
     __tablename__ = "chooser_versions"
 
