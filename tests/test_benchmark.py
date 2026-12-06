@@ -338,8 +338,10 @@ def test_g2_report_export_synthetic_and_no_matplotlib(
 
 
 def test_g2_scaling_benchmark_tiny_sizes_and_resume(tmp_path: Path) -> None:
-    """Run scaling benchmark at two tiny sizes and verify slopes & resume."""
-    from modelmedic.benchmark import run_scaling_benchmark
+    """Run scaling benchmark at two tiny sizes with warm-up excluded, 3 repeats, caps, and resume."""
+    import json
+
+    from modelmedic.benchmark import export_benchmark_report, run_scaling_benchmark
 
     settings = _tiny_bench_settings(tmp_path).model_copy(
         update={"repair_threshold_min_val_rows": 10}
@@ -347,6 +349,8 @@ def test_g2_scaling_benchmark_tiny_sizes_and_resume(tmp_path: Path) -> None:
     out_pq = tmp_path / "bench" / "scaling_tiny.parquet"
     res = run_scaling_benchmark(
         sizes=(200, 350),
+        repeats=3,
+        warmup=True,
         out_parquet_path=out_pq,
         work_dir=tmp_path / "scale_work",
         app_settings=settings,
@@ -354,13 +358,43 @@ def test_g2_scaling_benchmark_tiny_sizes_and_resume(tmp_path: Path) -> None:
         verbose=False,
     )
     assert out_pq.exists()
-    assert res.results_df.height == 20  # 10 stages x 2 sizes
-    assert "full_pipeline" in res.slopes
+    assert res.results_df.height == 20  # 10 stages x 2 sizes (warm-up excluded)
+    assert res.warmup_excluded is True
+    assert res.repeats == 3
+    assert set(res.results_df["n_rows"].to_list()) == {200, 350}
+    for row in res.results_df.to_dicts():
+        assert row["repeats"] == 3
+        assert row["wall_min_sec"] <= row["wall_median_sec"] <= row["wall_max_sec"]
+        reps = json.loads(row["wall_repeats_sec"])
+        assert len(reps) == 3
+
     assert res.summary_json_path.exists()
+    summary_data = json.loads(res.summary_json_path.read_text(encoding="utf-8"))
+    assert summary_data["warmup_excluded"] is True
+    assert summary_data["repeats"] == 3
+    assert summary_data["includes_1m"] is False
+    assert "cpu" in summary_data["machine_info"]
+    assert "ram_total_gb" in summary_data["machine_info"]
+    assert "run_appeared_idle" in summary_data["machine_info"]
+    assert len(summary_data["stage_caps"]) >= 6
+
+    rep_res = export_benchmark_report(
+        benchmark_parquet_path=None,
+        scaling_parquet_path=out_pq,
+        markdown_path=tmp_path / "scale_rep.md",
+        data_export_dir=tmp_path / "scale_exp",
+        charts_dir=tmp_path / "scale_charts",
+    )
+    rep_md = rep_res.markdown_path.read_text(encoding="utf-8")
+    assert "Several stages are capped, so this does not show how the system scales beyond 100k." in rep_md
+    assert "Row & Sample Caps per Stage" in rep_md
+    assert "Log-log slopes" not in rep_md
 
     # Resume check
     res2 = run_scaling_benchmark(
         sizes=(200, 350),
+        repeats=3,
+        warmup=True,
         out_parquet_path=out_pq,
         work_dir=tmp_path / "scale_work",
         app_settings=settings,

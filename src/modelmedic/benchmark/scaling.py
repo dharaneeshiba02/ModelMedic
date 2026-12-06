@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import platform
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -42,13 +43,94 @@ from modelmedic.verifier.evaluator import verify_repair
 
 @dataclass(frozen=True)
 class ScalingSummary:
-    """Outputs and per-stage log-log scaling slopes from `run_scaling_benchmark`."""
+    """Outputs, machine metadata, and stage caps from `run_scaling_benchmark`."""
 
     results_df: pl.DataFrame
     slopes: dict[str, float]
     non_scaling_stages: list[str]
     results_parquet_path: Path
     summary_json_path: Path
+    machine_info: dict[str, Any]
+    stage_caps: list[dict[str, str]]
+    repeats: int = 3
+    warmup_excluded: bool = True
+
+
+def collect_machine_info() -> dict[str, Any]:
+    """Collect CPU, RAM, and pre-run CPU load to check whether the machine was idle."""
+    vm = psutil.virtual_memory()
+    cpu_busy = float(psutil.cpu_percent(interval=0.2))
+    phys = psutil.cpu_count(logical=False)
+    logical = psutil.cpu_count(logical=True)
+    proc_name = platform.processor() or platform.machine() or "unknown"
+    return {
+        "cpu": f"{proc_name} ({phys or '?'} physical / {logical or '?'} logical cores)",
+        "ram_total_gb": round(vm.total / (1024.0 ** 3), 2),
+        "ram_available_gb": round(vm.available / (1024.0 ** 3), 2),
+        "pre_run_cpu_percent": round(cpu_busy, 1),
+        "run_appeared_idle": cpu_busy < 25.0,
+    }
+
+
+def stage_row_caps(settings: AppSettings) -> list[dict[str, str]]:
+    """Return the exact row and sample caps governing each scaling stage."""
+    return [
+        {
+            "stage": "split",
+            "caps": "Uncapped (streams full dataset to 4-way Parquet splits)",
+        },
+        {
+            "stage": "subgroup_detector",
+            "caps": (
+                f"detector_sample_rows={settings.detector_sample_rows:,}, "
+                f"detector_max_groups={settings.detector_max_groups}, "
+                f"verifier_bootstrap_resamples={settings.verifier_bootstrap_resamples}, "
+                f"detector_subgroup_max_resamples={settings.detector_subgroup_max_resamples}"
+            ),
+        },
+        {
+            "stage": "noise_detector",
+            "caps": (
+                f"detector_sample_rows={settings.detector_sample_rows:,}, "
+                f"detector_noise_kfold={settings.detector_noise_kfold}, "
+                f"detector_noise_max_suspects={settings.detector_noise_max_suspects:,}, "
+                f"verifier_bootstrap_resamples={settings.verifier_bootstrap_resamples}"
+            ),
+        },
+        {
+            "stage": "shift_detector",
+            "caps": (
+                f"detector_sample_rows={settings.detector_sample_rows:,}, "
+                f"_MAX_DOMAIN_ROWS_PER_SPLIT=3,000, "
+                f"verifier_bootstrap_resamples={settings.verifier_bootstrap_resamples}"
+            ),
+        },
+        {
+            "stage": "diagnostics",
+            "caps": (
+                f"detector_sample_rows={settings.detector_sample_rows:,}, "
+                f"detector_shap_max_rows={settings.detector_shap_max_rows:,} (SHAP bg=100), "
+                f"detector_perm_max_rows={settings.detector_perm_max_rows:,} "
+                f"(repeats={settings.detector_perm_repeats}), "
+                f"verifier_bootstrap_resamples={settings.verifier_bootstrap_resamples}"
+            ),
+        },
+        {
+            "stage": "refit_repair / noise_repair / threshold_repair",
+            "caps": f"repair_sample_rows={settings.repair_sample_rows:,}",
+        },
+        {
+            "stage": "verifier",
+            "caps": (
+                f"holdout split ({settings.split_ratios[2]:.0%} of rows), "
+                f"verifier_bootstrap_resamples={settings.verifier_bootstrap_resamples}"
+            ),
+        },
+        {
+            "stage": "full_pipeline",
+            "caps": f"All stage caps above + chooser_max_attempts={settings.chooser_max_attempts}",
+        },
+    ]
 
 
 def _measure_stage(fn: Callable[[], Any]) -> tuple[Any, float, float, float]:
@@ -126,12 +208,12 @@ def _run_single_scaling_size(
     *,
     resolved_work: Path,
     resolved_app: AppSettings,
-    rows_by_key: dict[tuple[int, str], dict[str, Any]],
-    journal_path: Path,
-    emit: Callable[[str], None],
     seed: int,
-) -> None:
-    sc_dir = resolved_work / f"n_{n_rows}"
+    repeat_idx: int = 0,
+    emit: Callable[[str], None] | None = None,
+) -> list[dict[str, Any]]:
+    tag = f"n_{n_rows}_r{repeat_idx}" if repeat_idx >= 0 else f"warmup_{n_rows}"
+    sc_dir = resolved_work / tag
     pq_path, ds_settings, pq_mb = _generate_scaling_parquet(
         sc_dir / "raw.csv", sc_dir / "ingested", n_rows, seed=seed
     )
@@ -168,6 +250,7 @@ def _run_single_scaling_size(
         ),
     )
     pub = to_public_manifest(manifest)
+    stage_records: list[dict[str, Any]] = []
 
     def _record(stage_name: str, wall: float, peak: float, delta: float) -> None:
         rec = {
@@ -179,10 +262,12 @@ def _run_single_scaling_size(
             "peak_rss_mb": peak,
             "delta_rss_mb": delta,
         }
-        rows_by_key[(n_rows, stage_name)] = rec
-        with journal_path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec, sort_keys=True) + "\n")
-        emit(f"[scaling n={n_rows}] {stage_name:<18} wall={wall:.3f}s peak_rss={peak:.1f}MB file={pq_mb:.2f}MB")
+        stage_records.append(rec)
+        if emit is not None:
+            emit(
+                f"[scaling n={n_rows} r={repeat_idx + 1}] {stage_name:<18} "
+                f"wall={wall:.3f}s peak_rss={peak:.1f}MB file={pq_mb:.2f}MB"
+            )
 
     _record("split", t_s, p_rss, d_rss)
 
@@ -260,6 +345,7 @@ def _run_single_scaling_size(
     )
     _record("threshold_repair", t_tr, p_tr, d_tr)
 
+    run_tag = f"{n_rows}_r{repeat_idx}" if repeat_idx >= 0 else f"warmup_{n_rows}"
     cand = rep_ref.candidate_adapter or adapter
     _, t_vr, p_vr, d_vr = _measure_stage(
         lambda: verify_repair(
@@ -267,7 +353,7 @@ def _run_single_scaling_size(
             cand,
             manifest,
             ds_settings,
-            run_id=f"scale_ver_{n_rows}_{seed}",
+            run_id=f"scale_ver_{run_tag}_{seed}",
             app_settings=resolved_app,
         )
     )
@@ -278,17 +364,20 @@ def _run_single_scaling_size(
             adapter,
             manifest,
             ds_settings,
-            run_id=f"scale_pipe_{n_rows}_{seed}",
+            run_id=f"scale_pipe_{run_tag}_{seed}",
             app_settings=resolved_app,
             seed=seed,
         )
     )
     _record("full_pipeline", t_fp, p_fp, d_fp)
+    return stage_records
 
 
 def run_scaling_benchmark(
     *,
     sizes: Sequence[int] = (1_000, 10_000, 100_000),
+    repeats: int = 3,
+    warmup: bool = True,
     out_parquet_path: Path | None = None,
     work_dir: Path | None = None,
     app_settings: AppSettings | None = None,
@@ -298,7 +387,10 @@ def run_scaling_benchmark(
     seed: int = 42,
     verbose: bool = True,
 ) -> ScalingSummary:
-    """Measure wall-clock time and peak RSS across dataset sizes and pipeline stages."""
+    """Measure wall-clock time (median/min/max over repeats after warm-up) and peak RSS."""
+    if repeats < 1:
+        raise ValueError("repeats must be >= 1")
+
     resolved_app = (app_settings or AppSettings(
         data_dir=Path("data"),
         memory_limit_mb=512,
@@ -348,6 +440,30 @@ def run_scaling_benchmark(
         "full_pipeline",
     )
 
+    machine_info = collect_machine_info()
+    caps = stage_row_caps(resolved_app)
+    _emit(
+        f"[scaling] machine: {machine_info['cpu']} | RAM={machine_info['ram_total_gb']:.1f}GB "
+        f"(avail={machine_info['ram_available_gb']:.1f}GB) | "
+        f"pre_run_cpu={machine_info['pre_run_cpu_percent']:.1f}% "
+        f"({'idle' if machine_info['run_appeared_idle'] else 'busy'})"
+    )
+
+    needs_work = any(
+        not all((n_rows, st) in rows_by_key for st in expected_stages) for n_rows in sizes
+    )
+    if warmup and needs_work and sizes:
+        warmup_rows = min(300, min(sizes))
+        _emit(f"[scaling] running untimed warm-up pass (n={warmup_rows}) to exclude one-time imports...")
+        _run_single_scaling_size(
+            warmup_rows,
+            resolved_work=resolved_work,
+            resolved_app=resolved_app,
+            seed=seed + 9999,
+            repeat_idx=-1,
+            emit=None,
+        )
+
     for n_rows in sizes:
         if stop_requested is not None and stop_requested():
             _emit(f"[scaling] Stop requested cleanly before size={n_rows}.")
@@ -356,15 +472,47 @@ def run_scaling_benchmark(
             _emit(f"[scaling] size={n_rows} already cached, skipping.")
             continue
 
-        _run_single_scaling_size(
-            n_rows,
-            resolved_work=resolved_work,
-            resolved_app=resolved_app,
-            rows_by_key=rows_by_key,
-            journal_path=journal_path,
-            emit=_emit,
-            seed=seed,
-        )
+        per_stage: dict[str, list[dict[str, Any]]] = {st: [] for st in expected_stages}
+        for r_idx in range(repeats):
+            recs = _run_single_scaling_size(
+                n_rows,
+                resolved_work=resolved_work,
+                resolved_app=resolved_app,
+                seed=seed + r_idx,
+                repeat_idx=r_idx,
+                emit=_emit,
+            )
+            for rec in recs:
+                per_stage[str(rec["stage"])].append(rec)
+
+        for st in expected_stages:
+            reps = per_stage[st]
+            walls = [float(x["wall_sec"]) for x in reps]
+            peaks = [float(x["peak_rss_mb"]) for x in reps]
+            deltas = [float(x["delta_rss_mb"]) for x in reps]
+            agg = {
+                "n_rows": n_rows,
+                "stage": st,
+                "parquet_size_mb": round(float(np.median([float(x["parquet_size_mb"]) for x in reps])), 4),
+                "sampling_rate": float(reps[0]["sampling_rate"]),
+                "repeats": repeats,
+                "wall_sec": round(float(np.median(walls)), 4),
+                "wall_median_sec": round(float(np.median(walls)), 4),
+                "wall_min_sec": round(float(min(walls)), 4),
+                "wall_max_sec": round(float(max(walls)), 4),
+                "wall_repeats_sec": json.dumps([round(w, 4) for w in walls]),
+                "peak_rss_mb": round(float(np.median(peaks)), 2),
+                "peak_rss_max_mb": round(float(max(peaks)), 2),
+                "delta_rss_mb": round(float(np.median(deltas)), 2),
+            }
+            rows_by_key[(n_rows, st)] = agg
+            with journal_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(agg, sort_keys=True) + "\n")
+            _emit(
+                f"[scaling n={n_rows} summary/{repeats}x] {st:<18} "
+                f"median={agg['wall_median_sec']:.3f}s [{agg['wall_min_sec']:.3f}, {agg['wall_max_sec']:.3f}] "
+                f"peak_rss={agg['peak_rss_mb']:.1f}MB"
+            )
 
     all_rows = list(rows_by_key.values())
     if all_rows:
@@ -373,14 +521,26 @@ def run_scaling_benchmark(
         tmp_pq.replace(resolved_out)
     results_df = pl.read_parquet(resolved_out) if resolved_out.exists() else pl.DataFrame()
     slopes, non_scaling = compute_log_log_slopes(results_df) if results_df.height > 0 else ({}, [])
-    summary_path.write_text(
-        json.dumps({"slopes": slopes, "non_scaling_stages": non_scaling}, indent=2),
-        encoding="utf-8",
-    )
+    sizes_measured = sorted({int(x) for x in results_df["n_rows"].to_list()}) if results_df.height > 0 else []
+    summary_payload = {
+        "machine_info": machine_info,
+        "stage_caps": caps,
+        "repeats": repeats,
+        "warmup_excluded": warmup,
+        "sizes_measured": sizes_measured,
+        "includes_1m": 1_000_000 in sizes_measured,
+        "descriptive_slopes_only": slopes,
+        "non_scaling_stages": non_scaling,
+    }
+    summary_path.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
     return ScalingSummary(
         results_df=results_df,
         slopes=slopes,
         non_scaling_stages=non_scaling,
         results_parquet_path=resolved_out,
         summary_json_path=summary_path,
+        machine_info=machine_info,
+        stage_caps=caps,
+        repeats=repeats,
+        warmup_excluded=warmup,
     )

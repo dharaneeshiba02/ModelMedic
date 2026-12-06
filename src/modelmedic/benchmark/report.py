@@ -10,7 +10,8 @@ from typing import Any
 import polars as pl
 
 from modelmedic.benchmark.runner import summarize_benchmark_results
-from modelmedic.benchmark.scaling import compute_log_log_slopes
+from modelmedic.benchmark.scaling import stage_row_caps
+from modelmedic.data.settings_loader import AppSettings
 from modelmedic.repairs.runner import redact_sensitive_text
 
 
@@ -329,28 +330,78 @@ def export_benchmark_report(
     ])
     scaling_included = df_scale is not None and df_scale.height > 0
     if scaling_included and df_scale is not None:
-        slopes, non_scaling = compute_log_log_slopes(df_scale)
         df_scale.write_csv(data_export_dir / "scaling_results.csv")
+        scale_summary: dict[str, Any] = {}
+        if scaling_parquet_path is not None:
+            s_json = scaling_parquet_path.with_suffix(".summary.json")
+            if s_json.exists():
+                scale_summary = json.loads(s_json.read_text(encoding="utf-8"))
+
+        fp_rows = df_scale.filter(pl.col("stage") == "full_pipeline")
+        wall_src = fp_rows if fp_rows.height > 0 else df_scale
+        x_s = float(wall_src["wall_sec"].min())  # type: ignore[arg-type]
+        y_s = float(wall_src["wall_sec"].max())  # type: ignore[arg-type]
+        a_mb = float(df_scale["peak_rss_mb"].min())  # type: ignore[arg-type]
+        b_mb = float(df_scale["peak_rss_mb"].max())  # type: ignore[arg-type]
+        sizes_list = sorted({int(v) for v in df_scale["n_rows"].to_list()})
+        size_labels = ", ".join(f"{s // 1000}k" if s >= 1000 and s % 1000 == 0 else str(s) for s in sizes_list)
+        sections.append(
+            f"Measured at {size_labels} rows on one laptop: wall time stayed within {x_s:.2f}-{y_s:.2f} s "
+            f"and peak memory rose from {a_mb:.1f} to {b_mb:.1f} MB. "
+            "Several stages are capped, so this does not show how the system scales beyond 100k."
+        )
+        if 1_000_000 not in sizes_list:
+            sections.append("- Optional `1,000,000`-row run (`--include-1m`) was not run.")
+
+        mi = scale_summary.get("machine_info")
+        if isinstance(mi, dict) and mi:
+            sections.append(
+                f"- **Machine:** {mi.get('cpu', 'unknown')} | RAM `{mi.get('ram_total_gb', '?')} GB` | "
+                f"pre-run CPU `{mi.get('pre_run_cpu_percent', '?')}%` "
+                f"(`{'idle' if mi.get('run_appeared_idle') else 'busy'}`) | "
+                f"repeats=`{scale_summary.get('repeats', 3)}`, warm-up excluded=`{scale_summary.get('warmup_excluded', True)}`"
+            )
+
+        has_minmax = "wall_min_sec" in df_scale.columns and "wall_max_sec" in df_scale.columns
         sections.append(
             _md_table(
-                ["Rows", "Stage", "File (MB)", "Sampling Rate", "Wall (s)", "Peak RSS (MB)"],
+                ["Rows", "Stage", "File (MB)", "Sampling Rate", "Median Wall (s)", "Min–Max Wall (s)", "Peak RSS (MB)"],
                 [
                     [
                         str(r["n_rows"]),
                         f"`{r['stage']}`",
                         f"{float(r['parquet_size_mb']):.2f}",
                         f"{float(r['sampling_rate']):.3f}",
-                        f"{float(r['wall_sec']):.3f}",
+                        f"{float(r.get('wall_median_sec', r['wall_sec'])):.3f}",
+                        (
+                            f"[{float(r['wall_min_sec']):.3f}, {float(r['wall_max_sec']):.3f}]"
+                            if has_minmax
+                            else f"{float(r['wall_sec']):.3f}"
+                        ),
                         f"{float(r['peak_rss_mb']):.1f}",
                     ]
                     for r in df_scale.sort(["n_rows", "stage"]).to_dicts()
                 ],
             )
         )
-        if slopes:
-            sections.append("- **Log-log slopes:** " + ", ".join(f"`{k}={v:.2f}`" for k, v in slopes.items()))
-        if non_scaling:
-            sections.append("- **Non-scaling / slow stages:** " + ", ".join(non_scaling))
+
+        caps = scale_summary.get("stage_caps")
+        if not isinstance(caps, list) or not caps:
+            caps = stage_row_caps(
+                AppSettings(
+                    data_dir=Path("data"),
+                    memory_limit_mb=512,
+                    mlflow_uri="sqlite:///mlflow.db",
+                    DATABASE_URL="mysql+pymysql://local:local@localhost:3306/modelmedic",
+                )
+            )
+        sections.extend([
+            "### Row & Sample Caps per Stage (Explaining Flat Runtimes)",
+            _md_table(
+                ["Stage", "Configured Caps"],
+                [[f"`{c['stage']}`", str(c["caps"])] for c in caps],
+            ),
+        ])
     else:
         sections.append(
             "_Scaling curves skipped: no scaling results Parquet found yet (`data/benchmarks/scaling_results.parquet`). Run `scripts/run_scaling.py` to populate._\n"

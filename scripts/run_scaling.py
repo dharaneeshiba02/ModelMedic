@@ -26,7 +26,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--include-1m",
         action="store_true",
-        help="Append 1,000,000 rows to --sizes.",
+        help="Optional: append 1,000,000 rows to --sizes (not run by default).",
+    )
+    parser.add_argument(
+        "--repeats",
+        type=int,
+        default=3,
+        help="Number of timed repeats per size after an untimed warm-up pass (default: 3).",
     )
     parser.add_argument(
         "--resume",
@@ -83,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     summary = run_scaling_benchmark(
         sizes=sizes,
+        repeats=int(args.repeats),
+        warmup=True,
         out_parquet_path=out_dir / "scaling_results.parquet",
         work_dir=out_dir / ".scaling_work",
         app_settings=settings,
@@ -92,12 +100,17 @@ def main(argv: list[str] | None = None) -> int:
         seed=42,
         verbose=True,
     )
-    _emit("\n=== Scaling Log-Log Slopes ===")
-    for stage, slope in summary.slopes.items():
-        _emit(f"  {stage:<18}: slope={slope:.3f}")
-    if summary.non_scaling_stages:
-        _emit("Non-scaling / slow stages: " + ", ".join(summary.non_scaling_stages))
+    _emit("\n=== Scaling Summary (median [min, max] over repeats; warm-up excluded) ===")
+    mi = summary.machine_info
+    _emit(
+        f"Machine: {mi.get('cpu')} | RAM={mi.get('ram_total_gb')}GB | "
+        f"pre_run_cpu={mi.get('pre_run_cpu_percent')}% "
+        f"(idle={mi.get('run_appeared_idle')})"
+    )
+    if not args.include_1m and 1_000_000 not in sizes:
+        _emit("Note: 1,000,000 rows (--include-1m) was not run.")
     _emit(f"Results: {summary.results_parquet_path}")
+    _emit(f"Metadata: {summary.summary_json_path}")
     _emit(f"Log:     {log_path}")
     return 0
 
