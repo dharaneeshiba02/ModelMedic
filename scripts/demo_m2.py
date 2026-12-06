@@ -156,6 +156,7 @@ def main(argv: list[str] | None = None) -> int:
             command.upgrade(cfg, "head")
             app_settings = AppSettings(
                 data_dir=work_dir / "data",
+                memory_limit_mb=512,
                 mlflow_uri=f"sqlite:///{(work_dir / 'mlflow.db').as_posix()}",
                 DATABASE_URL="mysql+pymysql://demo:demo@localhost:3306/modelmedic",
                 llm_enabled=False,
