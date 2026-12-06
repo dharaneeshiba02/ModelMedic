@@ -14,10 +14,12 @@ import time
 from pathlib import Path
 from typing import Literal
 
+import polars as pl
 from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 
 from alembic import command
+from modelmedic.benchmark.report import find_latest_benchmark_parquet
 from modelmedic.chooser.grid import _fit_family_adapter, _make_grid_dataset
 from modelmedic.data.io import ROW_ID_COL
 from modelmedic.data.settings_loader import AppSettings, load_app_settings
@@ -28,7 +30,22 @@ from modelmedic.pipeline import run_repair_pipeline
 from modelmedic.repairs.base import load_repair_splits
 from modelmedic.types import PipelineResult, PipelineStatus, SplitName
 
-BENCHMARK_FIXED_PLAYBOOK_ACCEPT_RATE = "26.3% (26/99 scenarios on the M2 medium benchmark)"
+
+def _read_fixed_playbook_accept_rate(benchmarks_dir: Path = Path("data/benchmarks")) -> str:
+    """Read the fixed_playbook accept rate from the newest benchmark Parquet, if present."""
+    try:
+        pq_path = find_latest_benchmark_parquet(benchmarks_dir)
+    except FileNotFoundError:
+        return (
+            "not yet measured locally (no benchmark_runs_*.parquet found in data/benchmarks/; "
+            "run scripts/run_benchmark.py first)"
+        )
+    df = pl.read_parquet(pq_path).filter(pl.col("policy") == "fixed_playbook")
+    if df.height == 0:
+        return f"no fixed_playbook rows found in {pq_path.name}"
+    n_tot = int(df.height)
+    n_acc = int(df.filter(pl.col("accepted")).height)
+    return f"{n_acc / n_tot:.1%} ({n_acc}/{n_tot} scenarios in {pq_path.name})"
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -199,9 +216,10 @@ def main(argv: list[str] | None = None) -> int:
                     repo=repo,
                     run_id=base_id + 1,
                 )
+                accept_summary = _read_fixed_playbook_accept_rate()
                 print(
                     f"  Note: Example 1 is ONE successful case; overall fixed_playbook accept rate "
-                    f"is {BENCHMARK_FIXED_PLAYBOOK_ACCEPT_RATE}."
+                    f"is {accept_summary}."
                 )
 
                 res2 = _run_case(

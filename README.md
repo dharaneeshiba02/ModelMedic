@@ -81,18 +81,18 @@ Headline measurements from the **99-scenario powered end-to-end benchmark** (`20
 | Policy | N | Accepted | Accept Rate [95% CI] | Mean Final Gain [95% CI] | Targeted TEST+ Share [Wilson 95% CI] | Accepted Targeted TEST Gain [95% CI] |
 | --- | ---: | ---: | --- | --- | --- | --- |
 | `do_nothing` | 99 | 0 | 0.0% `[0.0%, 0.0%]` | +0.0000 `[+0.0000, +0.0000]` | 0.0% `[0.0%, 0.0%]` | +0.0000 `[+0.0000, +0.0000]` |
-| `fixed_playbook` | 99 | 26 | **26.3%** `[18.2%, 34.3%]` | **+0.0220** `[+0.0144, +0.0304]` | 96.2% `[81.1%, 99.3%]` | +0.0765 `[+0.0562, +0.0954]` |
-| `smart` | 99 | 21 | 21.2% `[12.1%, 29.3%]` | +0.0161 `[+0.0089, +0.0230]` | 100.0% `[84.5%, 100.0%]` | +0.0741 `[+0.0545, +0.1000]` |
-| `smart@0.01` | 99 | 19 | 19.2% `[12.1%, 26.8%]` | +0.0152 `[+0.0079, +0.0227]` | 100.0% `[83.2%, 100.0%]` | +0.0797 `[+0.0580, +0.1068]` |
-| `try_everything` | 99 | 24 | 24.2% `[16.2%, 32.3%]` | +0.0217 `[+0.0140, +0.0304]` | 95.8% `[79.8%, 99.3%]` | +0.0857 `[+0.0668, +0.1021]` |
-| `random` | 99 | 15 | 15.2% `[8.1%, 22.2%]` | +0.0093 `[+0.0046, +0.0150]` | 100.0% `[79.6%, 100.0%]` | +0.0491 `[+0.0309, +0.0710]` |
+| `fixed_playbook` | 99 | 25 | **25.2%** `[17.2%, 33.3%]` | **+0.0214** `[+0.0135, +0.0299]` | 96.0% `[80.5%, 99.3%]` | +0.0766 `[+0.0600, +0.0958]` |
+| `smart` | 99 | 21 | 21.2% `[12.1%, 29.3%]` | +0.0161 `[+0.0089, +0.0230]` | 100.0% `[84.5%, 100.0%]` | +0.0744 `[+0.0551, +0.1000]` |
+| `smart@0.01` | 99 | 19 | 19.2% `[12.1%, 26.8%]` | +0.0152 `[+0.0079, +0.0227]` | 100.0% `[83.2%, 100.0%]` | +0.0800 `[+0.0585, +0.1070]` |
+| `try_everything` | 99 | 24 | 24.2% `[16.2%, 32.3%]` | +0.0217 `[+0.0140, +0.0304]` | 95.8% `[79.8%, 99.3%]` | +0.0862 `[+0.0687, +0.1029]` |
+| `random` | 99 | 15 | 15.2% `[8.1%, 22.2%]` | +0.0093 `[+0.0046, +0.0150]` | 100.0% `[79.6%, 100.0%]` | +0.0498 `[+0.0327, +0.0720]` |
 
 - **Detector power & false positives:** Targeted power reached `100%` on materialized subgroup drops (`gap > 0.05`), `>=20%` label noise, and `data_shift_tilt`. On the `30` G1 clean scenarios: `shift_detector` had `0/30` (`0.0%`) false positives; on `clean, well-specified` runs (`n=24`), `subgroup_detector` and `noise_detector` each had `1/24` (`4.2%`, Wilson `[0.7%, 20.2%]`), whereas on `clean, misspecified` runs (`n=6`, `logreg` on nonlinear subgroup data), both fired `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`).
 - **Verifier calibration:** `0/105` (`0.0%`, Wilson `[0.0%, 3.5%]`) false accepts and `0/108` (`0.0%`, `[0.0%, 3.4%]`) Winner's Curse false accepts. Increasing VAULT allocation from `10%` to `20%` increased True Accept Rate from `10.0% -> 33.3%` on `30%` noise and `6.7% -> 20.0%` on subgroup underrepresentation.
-- **Scaling:** `docs/reports/M2_benchmark_report.md` currently marks scaling curves as skipped until `scripts/run_scaling.py` is run to produce `data/benchmarks/scaling_results.parquet`.
+- **Scaling:** Measured at 1k, 10k, 100k rows on one laptop (3 repeats after an untimed warm-up): wall time stayed within 1.49-3.16 s (`full_pipeline` median `1.494 s` at 1k, `1.762 s` at 10k, `3.162 s` at 100k) and peak memory rose from 382.1 to 727.7 MB. Several stages are capped, so this does not show how the system scales beyond 100k (`--include-1m` was not run).
 
 ### Where It Did Not Work / Limitations
-1. **Learned chooser vs. fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`), but **lost to `fixed_playbook`** (`-0.0059`, CI `[-0.0106, -0.0015]`), which encodes our own measured empirical findings.
+1. **Learned chooser vs. fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`), but **lost to `fixed_playbook`** (`-0.0053`, CI `[-0.0098, -0.0009]`), which encodes our own measured empirical findings.
 2. **Noise detector confuses model misspecification with label noise:** On `clean, misspecified` runs (`logreg` on `synth_binary_subpop`/`synth_multiclass_subpop`), `noise_detector` fired on `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`) at `10.1%–18.7%` estimated noise with `0.72–0.75` group concentration, vs `1/24` (`4.2%`, `[0.7%, 20.2%]`) on `clean, well-specified` runs.
 3. **Subgroup scenarios rarely materialize for boosted models:** `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), and `random_forest` (`3/12 = 25.0%`) rarely materialized subgroup drops vs `logreg` (`6/7 = 85.7%`).
 4. **Quota shortfalls (`6` per `family x model`):** `noise` (`logreg` `5/6`, `random_forest` `5/6`), `subgroup` (`random_forest` `3/6`, `xgboost` `2/6`, `hist_gbm` `1/6`, `lightgbm` `1/6`), and `shift` (`logreg` `5/6`, `hist_gbm` `5/6`) fell below quota within `12` tries.
