@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from modelmedic.benchmark.report import export_benchmark_report
+from modelmedic.benchmark.report import export_benchmark_report, find_latest_benchmark_parquet
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -14,8 +14,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--benchmark",
         type=Path,
-        default=Path("data/benchmark_runs_medium.parquet"),
-        help="Path to G1 benchmark Parquet.",
+        default=None,
+        help=(
+            "Path to G1 benchmark Parquet. Defaults to newest benchmark_runs_*.parquet in "
+            "data/benchmarks/ (does not auto-select the earlier patched data/benchmark_runs_medium.parquet)."
+        ),
     )
     parser.add_argument(
         "--scaling",
@@ -34,11 +37,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+    bench_path = args.benchmark if args.benchmark is not None else find_latest_benchmark_parquet()
     res = export_benchmark_report(
-        benchmark_parquet_path=args.benchmark,
+        benchmark_parquet_path=bench_path,
         scaling_parquet_path=args.scaling,
         markdown_path=args.out_md,
     )
+    print(f"Benchmark input: {bench_path}")
     print(f"Markdown report: {res.markdown_path}")
     print(f"CSV/Parquet dir: {res.data_export_dir}")
     print(f"Charts:          {[str(p) for p in res.charts_generated]}")

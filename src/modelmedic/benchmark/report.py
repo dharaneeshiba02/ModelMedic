@@ -58,9 +58,25 @@ def _flatten_csv_rows(rows: list[dict[str, Any]]) -> pl.DataFrame:
     return pl.DataFrame(flat)
 
 
+def find_latest_benchmark_parquet(benchmarks_dir: Path = Path("data/benchmarks")) -> Path:
+    """Return the newest benchmark_runs_*.parquet under benchmarks_dir, or raise loudly."""
+    candidates = sorted(
+        benchmarks_dir.glob("benchmark_runs_*.parquet"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    if not candidates:
+        raise FileNotFoundError(
+            f"No benchmark_runs_*.parquet found in {benchmarks_dir}. "
+            "Run `scripts/run_benchmark.py` first, or pass `--benchmark <path>` explicitly "
+            "(note: the earlier patched `data/benchmark_runs_medium.parquet` is not auto-selected)."
+        )
+    return candidates[0]
+
+
 def export_benchmark_report(
     *,
-    benchmark_parquet_path: Path | None = Path("data/benchmark_runs_medium.parquet"),
+    benchmark_parquet_path: Path | None = None,
     benchmark_df: pl.DataFrame | None = None,
     scaling_parquet_path: Path | None = Path("data/benchmarks/scaling_results.parquet"),
     scaling_df: pl.DataFrame | None = None,
@@ -77,8 +93,24 @@ def export_benchmark_report(
     charts_dir.mkdir(parents=True, exist_ok=True)
 
     df_g1: pl.DataFrame | None = benchmark_df
-    if df_g1 is None and benchmark_parquet_path is not None and benchmark_parquet_path.exists():
+    if df_g1 is None and benchmark_parquet_path is not None:
+        if not benchmark_parquet_path.exists():
+            raise FileNotFoundError(f"Benchmark Parquet not found: {benchmark_parquet_path}")
         df_g1 = pl.read_parquet(benchmark_parquet_path)
+
+    if df_g1 is not None and df_g1.height > 0:
+        required_g2b = ("test_targeted_gain", "model_well_specified")
+        missing = [c for c in required_g2b if c not in df_g1.columns]
+        if missing:
+            raise ValueError(
+                f"Benchmark data is missing required G2b column(s): {missing}. "
+                "Re-run the benchmark with current code before building the report."
+            )
+        null_cols = [c for c in required_g2b if df_g1[c].null_count() > 0]
+        if null_cols:
+            raise ValueError(
+                f"Benchmark data has null values in required G2b column(s): {null_cols}."
+            )
 
     df_scale: pl.DataFrame | None = scaling_df
     if df_scale is None and scaling_parquet_path is not None and scaling_parquet_path.exists():

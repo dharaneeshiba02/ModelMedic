@@ -308,6 +308,8 @@ def test_g2_report_export_synthetic_and_no_matplotlib(
                 "stop_reason": "ok",
                 "test_overall_gain": 0.04 if (i > 0 and pol in ("smart", "fixed_playbook")) else 0.0,
                 "test_weak_group_gain": 0.04 if (i > 0 and pol in ("smart", "fixed_playbook")) else 0.0,
+                "test_targeted_gain": 0.04 if (i > 0 and pol in ("smart", "fixed_playbook")) else 0.0,
+                "model_well_specified": False,
             }
             for i in range(3)
             for pol in ("smart", "fixed_playbook", "random", "do_nothing")
@@ -464,3 +466,36 @@ def test_g2b_candidate_predictions_differ_and_yield_nonzero_test_gain(tmp_path: 
             base, res.best_candidate_adapter, manifest, ds_settings, ov, target_group=tg, n_bins=4
         )
         assert ov_g != 0.0 or wk_g != 0.0
+
+
+def test_build_report_requires_g2b_columns_and_finds_newest(tmp_path: Path) -> None:
+    """Verify report builder reads newest data/benchmarks/*.parquet and fails loudly without G2b fields."""
+    import os
+    import time
+
+    import polars as pl
+    import pytest
+
+    from modelmedic.benchmark import export_benchmark_report, find_latest_benchmark_parquet
+
+    with pytest.raises(FileNotFoundError):
+        find_latest_benchmark_parquet(tmp_path)
+
+    older = tmp_path / "benchmark_runs_small.parquet"
+    newer = tmp_path / "benchmark_runs_medium.parquet"
+    df_bad = pl.DataFrame({"scenario_id": ["s1"], "policy": ["smart"]})
+    df_bad.write_parquet(older)
+    df_bad.write_parquet(newer)
+    now = time.time()
+    os.utime(older, (now - 10, now - 10))
+    os.utime(newer, (now, now))
+    assert find_latest_benchmark_parquet(tmp_path) == newer
+
+    with pytest.raises(ValueError, match="test_targeted_gain"):
+        export_benchmark_report(
+            benchmark_parquet_path=newer,
+            scaling_parquet_path=None,
+            markdown_path=tmp_path / "out.md",
+            data_export_dir=tmp_path / "exports",
+            charts_dir=tmp_path / "charts",
+        )

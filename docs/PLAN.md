@@ -706,7 +706,18 @@ Every event persisted in `steps` and streamed via `GET /api/runs/{run_id}/events
 
 ---
 
-## 10. Milestone 4 (Optional Extension): Image-Model Support via Embeddings
+## 10. Milestone 3 Scope (Next)
+
+- **LLM Chooser Arms & Playbook Comparison:** Evaluate `LLMOnlySlot` and hybrid bandit+LLM arms (`llm_shortlist_then_bandit`, `bandit_propose_then_llm_rerank`) head-to-head against `fixed_playbook` and `SmartChooser` on the powered benchmark (without ever giving the LLM access to VAULT or Verifier decisions).
+- **Multi-Provider LLM Grounding & Number Checker:** Complete `llm/grounding.py` and `llm/number_checker.py` using the provider-agnostic OpenAI-compatible client (`llm/client.py`, retry-once + `template`/`fake` fallback), ensuring every generated explanation cites only verified numbers from MySQL run logs.
+- **Agent Orchestration, API & React Dashboard Integration:** Wire `agents/` (`Inspector`, `Investigator`, `Strategist`, `Fixer`, `Verifier`, `Chat Assistant`), complete FastAPI endpoints (`api/`), and build the React + Vite + TypeScript + Recharts dashboard driven strictly by real SSE/polling `steps` events.
+- **New M3 Repair Ideas (from M2 Failure Analysis):**
+  - **Model-family-switch repair:** Escalate from misspecified linear models (e.g., `logreg` on nonlinear subgroup boundaries) to tree/boosted families when `clean, misspecified` or cross-group trade-off errors occur.
+  - **Labeled recent-data shift repair:** Support optional labeled recent-slice adaptation/retraining to handle out-of-support feature shifts (`mean_scale`), which importance reweighting and threshold tuning cannot fix without labeled shifted examples.
+
+---
+
+## 11. Milestone 4 (Optional Extension): Image-Model Support via Embeddings
 
 > **Gate (D-M4-01):** Do NOT start Milestone 4 until: (1) the tabular pipeline works end-to-end, (2) full benchmark results exist, (3) the dashboard and grounded chatbot run, and (4) the RECLAIM report draft is complete.
 

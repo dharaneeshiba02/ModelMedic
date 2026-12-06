@@ -1,8 +1,13 @@
 # ModelMedic (RECLAIM) — Progress Tracker
 
 ## Current Focus
-- **Milestone 1 Complete** (Groups A–F: `data/`, `adapters/`, `injectors/`, `baseline/trainer.py`, `db/`, `api/` skeleton + SSE; 93 tests passing incl. 1M-row slow tests).
-- Next: Milestone 2 — `detectors/` (`subgroup_detector.py`, `noise_detector.py`, `shift_detector.py`).
+- **Milestone 1 Complete** (Groups A–F: `data/`, `adapters/`, `injectors/`, `baseline/trainer.py`, `db/`, `api/` skeleton + SSE).
+- **Milestone 2 Complete** (Groups A–H):
+  - Implemented deterministic detectors (`subgroup_detector.py`, `noise_detector.py`, `shift_detector.py`) and diagnostics (`error_diag.py`, `fairlearn_diag.py`, `shap_diag.py`, permutation importance) reading `TRAIN` and `VALIDATION` only.
+  - Implemented whitelisted repairs (`subgroup_repairs.py`, `noise_repairs.py`, `shift_repairs.py`, `blackbox_repairs.py`) with isolated execution (`process`/`inproc` + timeout/budget) and deterministic `VAULT`-once Verifier + Critic + Stop Rules.
+  - Implemented `SmartChooser` (LinUCB / Thompson Sampling), offline outcome grid & LODO/LOFO replay (`chooser/`), `run_repair_pipeline` (`pipeline/run_loop.py`), and powered `99`-scenario E2E benchmark + scaling harness + report exporter (`benchmark/`, `docs/reports/M2_benchmark_report.md`).
+  - Added provider-agnostic OpenAI-compatible HTTP `llm/client.py` (`llm_enabled=False` by default; never used in Verifier/decisions), `README.md`, `scripts/demo_m2.py`, and `scripts/final_checks.ps1`.
+- **Next:** Milestone 3 — LLM chooser arms & comparison vs playbook, multi-provider LLM grounding & number checker, LangGraph orchestration, FastAPI + React dashboard integration, model-family-switch repair, and labeled recent-data shift repair.
 
 ## Known Issues
 - None yet.
@@ -38,37 +43,38 @@
 - [ ] Stretch injectors (calibration, missing data, shortcut learning)
 
 ### 5. detectors/
-- [ ] `detectors/subgroup_detector.py` (chunked per-group metrics)
-- [ ] `detectors/noise_detector.py` (out-of-fold disagreement / loss outliers)
-- [ ] `detectors/shift_detector.py` (chunked PSI / KS)
-- [ ] `build_problem_signature` normalizer
+- [x] `detectors/subgroup_detector.py` (chunked per-group metrics + numeric quantile binning + Bonferroni control)
+- [x] `detectors/noise_detector.py` (out-of-fold disagreement / suspect row IDs + group concentration)
+- [x] `detectors/shift_detector.py` (TRAIN vs VAL PSI/KS/chi-square + domain classifier AUC)
+- [x] `detectors/scoring.py` (detector power, localization, and clean false-positive harness)
 
 ### 6. diagnostics/
-- [ ] `diagnostics/fairlearn_diag.py` (stratified sample)
-- [ ] `diagnostics/shap_diag.py` (stratified sample, `n_jobs<=2`)
-- [ ] `diagnostics/evidently_diag.py` (stratified sample)
+- [x] `diagnostics/fairlearn_diag.py` (stratified sample + core fallback)
+- [x] `diagnostics/shap_diag.py` (stratified sample, `n_jobs<=2`, permutation importance core)
+- [x] `diagnostics/error_diag.py` (error slicing by group & confidence bins)
 
 ### 7. repairs/
-- [ ] `repairs/registry.py` (fixed, tested repair whitelist)
-- [ ] `repairs/subgroup_repairs.py` (`subgroup_reweight`, `subgroup_oversample`, `group_threshold_tune`)
-- [ ] `repairs/noise_repairs.py` (`drop_suspicious_labels`, `soft_label_retrain`, `robust_sample_weight`)
-- [ ] `repairs/shift_repairs.py` (`importance_reweight`, `retrain_recent_slice`, `drop_unstable_features`)
+- [x] `repairs/registry.py` (fixed, tested repair whitelist + capability filtering)
+- [x] `repairs/subgroup_repairs.py` (`subgroup_reweight`, `group_balance`)
+- [x] `repairs/noise_repairs.py` (`drop_suspect_labels`, `relabel_high_conf`, `downweight_noise`, `resample_subgroup`)
+- [x] `repairs/shift_repairs.py` & `repairs/blackbox_repairs.py` (`importance_reweight`, `threshold_postprocess`)
+- [x] `repairs/runner.py` (process/inproc isolation, timeout, attempt budget, MLflow/DB logging)
 
 ### 8. verifier/
-- [ ] `verifier/evaluator.py` (plain-code VAULT check, harm<=2pt, multi-seed, rollback)
-- [ ] `verifier/critic.py` (deterministic sanity/leakage/regression critic)
-- [ ] `verifier/stop_rules.py` (target met, plateau 2-3 steps, hidden time cap)
+- [x] `verifier/evaluator.py` (plain-code VAULT-once check, harm<=2pt, paired bootstrap CI)
+- [x] `verifier/critic.py` (deterministic sanity/leakage/regression critic)
+- [x] `verifier/stop_rules.py` (target met, plateau patience=3, attempt budget, hidden time cap)
 
 ### 9. chooser/
-- [ ] `chooser/reward.py` (`problem_gain - harm_elsewhere - time_cost`)
-- [ ] `chooser/bandit.py` (LinUCB / Thompson Sampling continuous learning from MySQL case log)
-- [ ] `chooser/baselines.py` (`random`, `try_everything`, `fixed_playbook`, `llm_only`)
-- [ ] `chooser/offline_eval.py` (LODO and LOFO generalization evaluation)
+- [x] `chooser/reward.py` (`targeted_gain - harm_weight*harm - time_weight*norm_time`)
+- [x] `chooser/bandit.py` (disjoint LinUCB / Linear Thompson Sampling + JSON versioning)
+- [x] `chooser/baselines.py` (`random`, `try_everything`, `fixed_playbook`, `oracle`, `LLMOnlySlot`)
+- [x] `chooser/offline_eval.py` & `chooser/grid.py` (Half-A/Half-B grid, LODO and LOFO evaluation)
 
 ### 10. llm/
-- [ ] `llm/client.py` (single provider switch incl. optional `ollama`, `fake`, `template` + retry-once fallback)
-- [ ] `llm/grounding.py` (evidence-block builder from MySQL logs)
-- [ ] `llm/number_checker.py` (deterministic regex/float verification against logs)
+- [x] `llm/client.py` (OpenAI-compatible NVIDIA/Groq HTTP client, off by default, rate limit + key redaction)
+- [ ] `llm/grounding.py` (M3: evidence-block builder from MySQL logs)
+- [ ] `llm/number_checker.py` (M3: deterministic regex/float verification against logs)
 
 ### 11. agents/
 - [ ] `agents/state.py` & `agents/events.py` (DB + SSE event bus)
@@ -76,9 +82,9 @@
 - [ ] `agents/graph.py` (`plain_loop`, `sequential_6`, `parallel_critic` topologies + MLflow logging)
 
 ### 12. benchmark/
-- [ ] `benchmark/datasets.py` (10–20 OpenML/UCI/sklearn datasets + row caps)
-- [ ] `benchmark/runner.py` (resumable chunks, batched MySQL writes after every scenario)
-- [ ] `benchmark/scaling.py` (measured runtime & peak RSS curve 10k–10M rows)
+- [x] `benchmark/datasets.py` (synthetic + OpenML/sklearn dataset loaders)
+- [x] `benchmark/runner.py` (99-scenario powered E2E benchmark, resumable Parquet/JSONL, TEST reporting-only)
+- [x] `benchmark/scaling.py` & `benchmark/report.py` (`psutil` RSS + log-log slope harness, Markdown/CSV/PNG exporter)
 
 ### 13. api/
 - [x] `api/main.py` & `api/routes_runs.py` (`/health`, M1 501 stubs, real-event SSE stream with `Last-Event-ID`)

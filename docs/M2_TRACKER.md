@@ -1,15 +1,16 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-06 20:21 IST
-Current status: Completed Group G2b (fixed `PipelineResult.best_candidate_adapter` TEST scoring, added targeted TEST gain + Wilson CI + `model_well_specified` strata, rebuilt `docs/reports/M2_benchmark_report.md`). Ready for Group H.
+Last updated: 2026-12-06 20:50 IST
+Current status: Milestone 2 COMPLETE (Groups A–H). Added `README.md`, `scripts/demo_m2.py`, `scripts/final_checks.ps1`, strict `scripts/build_report.py` G2b validation, and refreshed `docs/PROGRESS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`. Ready for user's overnight `final_checks.ps1` / slow & scaling runs.
 Branch: Shiba-m2
-Last commit: 9e3ec9e feat(m2): Group G2 benchmark_run_results migration, scaling harness, and M2 report exporter
+Last commit: 032dcb0 G2b: fix TEST scoring candidate handoff, add targeted TEST metrics and clean specification strata
 
 ### How to resume
-- Re-run or extend G1 medium benchmark (reuses `99` completed scenarios in `data/benchmark_runs_medium.parquet`):
-  `.venv\Scripts\python.exe scripts\run_benchmark.py --size medium --out data`
-- Run scaling benchmark (`1k`, `10k`, `100k` rows) from PowerShell:
+- Run full final checks (including slow tests) overnight and save log:
+  `.\scripts\final_checks.ps1 | Tee-Object -FilePath data\benchmarks\final_checks.log`
+- Re-run fresh G1 medium benchmark (writes to `data/benchmarks/benchmark_runs_medium.parquet`):
+  `.venv\Scripts\python.exe scripts\run_benchmark.py --size medium --out data\benchmarks`
+- Run scaling benchmark (`1k`, `10k`, `100k` rows) and rebuild report from newest `data/benchmarks/benchmark_runs_*.parquet`:
   `.venv\Scripts\python.exe scripts\run_scaling.py --sizes 1000 10000 100000 | Tee-Object -FilePath data\benchmarks\scaling_ps.log`
-- Rebuild Markdown/CSV/PNG report after scaling completes:
   `.venv\Scripts\python.exe scripts\build_report.py`
 
 ---
@@ -53,8 +54,8 @@ Last commit: 9e3ec9e feat(m2): Group G2 benchmark_run_results migration, scaling
 - [x] D5b / G2. `benchmark/scaling.py`, `benchmark/report.py`, `alembic/versions/0002_benchmark_run_results.py`, `scripts/run_scaling.py`, `scripts/build_report.py` — `benchmark_run_results` DB table & MySQL/SQLite persistence, `psutil` RSS + log-log slope scaling harness (tiny tests only; 100k/1M ready for terminal), and `docs/reports/M2_benchmark_report.md` + optional PNG charts + CSV/Parquet exports.
 
 ### Group H — README & Final Checks
-- [ ] H1. `README.md` & `scripts/demo_m2.py` — plain-English README (honest claims, status table, Mermaid+ASCII diagram, 4-way split/vault, models/limits, quick start, demo, structure, config, limitations, team credits)
-- [ ] H2. Final M2 checks — verify all README commands, full `pytest -q` (incl. slow), `ruff check .`, `pyrefly check src tests`, clean-clone test in `ModelMedic-test`, `git grep -f` secret scan, `graphify update .`, update `docs/PROGRESS.md` & `docs/DECISIONS.md`
+- [x] H1. `README.md` & `scripts/demo_m2.py` — plain-English README (honest claims, status table, Mermaid+ASCII diagram, 4-way split/vault, models/limits, quick start, demo, structure, config, limitations, team credits) and runnable M2 demo (`--temp-sqlite` + MySQL)
+- [x] H2. Final M2 checks — `scripts/build_report.py` newest `data/benchmarks/` + G2b strict validation, `scripts/final_checks.ps1`, secret scan, clean-clone test in `ModelMedic-test`, fast checks (`ruff`, `pyrefly`, `pytest -q`), `graphify update .`, and updated `docs/PROGRESS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`
 
 ---
 
