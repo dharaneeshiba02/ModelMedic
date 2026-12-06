@@ -386,3 +386,4 @@ class PipelineResult(BaseModel):
     total_time_sec: float = Field(ge=0.0)
     chooser_used: str = ""
     mlflow_run_id: str | None = None
+    best_candidate_adapter: Any = Field(default=None, exclude=True)

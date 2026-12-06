@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-06 19:59 IST
-Current status: Completed Group G1 + Group G2 (`benchmark_run_results` Alembic `0002` migration + SQLite/MySQL round-trip, `benchmark/scaling.py` + `scripts/run_scaling.py`, `benchmark/report.py` + `scripts/build_report.py`, `docs/reports/M2_benchmark_report.md`, and Step 0 analysis). Ready for Group H.
+Last updated: 2026-12-06 20:21 IST
+Current status: Completed Group G2b (fixed `PipelineResult.best_candidate_adapter` TEST scoring, added targeted TEST gain + Wilson CI + `model_well_specified` strata, rebuilt `docs/reports/M2_benchmark_report.md`). Ready for Group H.
 Branch: Shiba-m2
-Last commit: 804e586 feat(m2): Group G1 powered E2E benchmark runner, CLI script, and 99-scenario medium results
+Last commit: 9e3ec9e feat(m2): Group G2 benchmark_run_results migration, scaling harness, and M2 report exporter
 
 ### How to resume
 - Re-run or extend G1 medium benchmark (reuses `99` completed scenarios in `data/benchmark_runs_medium.parquet`):
@@ -134,13 +134,16 @@ Last commit: 804e586 feat(m2): Group G1 powered E2E benchmark runner, CLI script
     - `noise`: `logreg` `5/12` (`41.7%`), `random_forest` `5/12` (`41.7%`), `hist_gbm` `6/7` (`85.7%`), `xgboost` `6/9` (`66.7%`), `lightgbm` `6/12` (`50.0%`).
     - `subgroup`: `logreg` `6/7` (`85.7%`), `random_forest` `3/12` (`25.0%`), `hist_gbm` `1/12` (`8.3%`), `xgboost` `2/12` (`16.7%`), `lightgbm` `1/12` (`8.3%`).
     - `shift`: `logreg` `5/12` (`41.7%`), `random_forest` `6/12` (`50.0%`), `hist_gbm` `5/12` (`41.7%`), `xgboost` `6/12` (`50.0%`), `lightgbm` `6/11` (`54.5%`).
-  - **Overall Policy Comparison (`Accept Rate [95% CI]` | `Mean Final Gain [95% CI]` | `Accepted TEST+ Precision` (`Mean TEST Gain`) | `No-Safe-Repair` | `Clean Needless` | `Attempts` | `Time`):**
-    - `fixed_playbook`: `26/99 = 26.3%` [`18.2%`, `34.3%`] | `+0.0220` [`+0.0144`, `+0.0304`] | `84.6%` (`+0.0740`) | `46.5%` | `20.0%` | `2.23` | `2.98s`
-    - `try_everything`: `24/99 = 24.2%` [`16.2%`, `32.3%`] | `+0.0217` [`+0.0140`, `+0.0304`] | `95.8%` (`+0.0857`) | `50.5%` | `20.0%` | `2.24` | `2.65s`
-    - `smart` (`chooser_min_expected_gain=0.0`): `21/99 = 21.2%` [`12.1%`, `29.3%`] | `+0.0161` [`+0.0089`, `+0.0230`] | **`100.0%`** (`+0.0741`) | `51.5%` | `20.0%` | `2.24` | `2.82s`
-    - `smart@0.01` (`chooser_min_expected_gain=0.01`): `19/99 = 19.2%` [`12.1%`, `26.8%`] | `+0.0152` [`+0.0079`, `+0.0227`] | **`100.0%`** (`+0.0797`) | `53.5%` | `20.0%` | `2.24` | `2.67s`
-    - `random`: `15/99 = 15.2%` [`8.1%`, `22.2%`] | `+0.0093` [`+0.0046`, `+0.0150`] | `86.7%` (`+0.0457`) | `58.6%` | `20.0%` | `1.84` | `2.45s`
-    - `do_nothing`: `0.0%` | `+0.0000` | `—` | `0.0%` | `0.0%` | `0.00` | `0.00s`
+  - **Overall Policy Comparison (`Accept Rate [95% CI]` | `Mean Final Gain [95% CI]` | `Targeted TEST+ [Wilson 95% CI]` | `Targeted TEST Gain [95% CI]` | `Overall TEST Gain [95% CI]` | `Clean Needless` | `Attempts` | `Time`):**
+    - `fixed_playbook`: `26/99 = 26.3%` [`18.2%`, `34.3%`] | `+0.0220` [`+0.0144`, `+0.0304`] | `96.2%` [`81.1%`, `99.3%`] | `+0.0765` [`+0.0562`, `+0.0954`] | `+0.0750` [`+0.0567`, `+0.0942`] | `20.0%` | `2.23` | `2.98s`
+    - `try_everything`: `24/99 = 24.2%` [`16.2%`, `32.3%`] | `+0.0217` [`+0.0140`, `+0.0304`] | `95.8%` [`79.8%`, `99.3%`] | `+0.0857` [`+0.0668`, `+0.1021`] | `+0.0857` [`+0.0672`, `+0.1034`] | `20.0%` | `2.24` | `2.65s`
+    - `smart` (`chooser_min_expected_gain=0.0`): `21/99 = 21.2%` [`12.1%`, `29.3%`] | `+0.0161` [`+0.0089`, `+0.0230`] | `100.0%` [`84.5%`, `100.0%`] | `+0.0741` [`+0.0545`, `+0.1000`] | `+0.0741` [`+0.0526`, `+0.0974`] | `20.0%` | `2.24` | `2.82s`
+    - `smart@0.01` (`chooser_min_expected_gain=0.01`): `19/99 = 19.2%` [`12.1%`, `26.8%`] | `+0.0152` [`+0.0079`, `+0.0227`] | `100.0%` [`83.2%`, `100.0%`] | `+0.0797` [`+0.0580`, `+0.1068`] | `+0.0797` [`+0.0557`, `+0.1038`] | `20.0%` | `2.24` | `2.67s`
+    - `random`: `15/99 = 15.2%` [`8.1%`, `22.2%`] | `+0.0093` [`+0.0046`, `+0.0150`] | `100.0%` [`79.6%`, `100.0%`] | `+0.0491` [`+0.0309`, `+0.0710`] | `+0.0471` [`+0.0273`, `+0.0698`] | `20.0%` | `1.84` | `2.45s`
+    - `do_nothing`: `0.0%` | `+0.0000` | `0.0%` [`0.0%`, `0.0%`] | `+0.0000` | `+0.0000` | `0.0%` | `0.00` | `0.00s`
+  - **Clean False-Alarm Rate by Model Specification (`n=30` clean):**
+    - `clean, well-specified` (`n=24`): `subgroup` `1/24 (4.2%)` `[0.7%, 20.2%]`, `noise` `1/24 (4.2%)` `[0.7%, 20.2%]`, `shift` `0/24 (0.0%)` `[0.0%, 13.8%]`.
+    - `clean, misspecified` (`n=6`, `logreg` on subpop): `subgroup` `4/6 (66.7%)` `[30.0%, 90.3%]`, `noise` `4/6 (66.7%)` `[30.0%, 90.3%]`, `shift` `0/6 (0.0%)` `[0.0%, 39.0%]`.
   - **By Failure Family (`Accept Rate` | `Mean Final Gain` | `Accepted TEST+ Precision`):**
     - `shift` (`n=28`): `fixed_playbook` `57.1%` / `+0.0582` (`100%`), `try_everything` `53.6%` / `+0.0539` (`100%`), `smart` `50.0%` / `+0.0466` (`100%`), `smart@0.01` `46.4%` / `+0.0460` (`100%`), `random` `25.0%` / `+0.0188` (`100%`).
     - `noise` (`n=28`): `try_everything` `32.1%` / `+0.0227` (`88.9%`), `fixed_playbook` `25.0%` / `+0.0171` (`85.7%`), `smart` `21.4%` / `+0.0095` (`100%`), `smart@0.01` `21.4%` / `+0.0076` (`100%`), `random` `21.4%` / `+0.0126` (`83.3%`).
@@ -180,6 +183,8 @@ Last commit: 804e586 feat(m2): Group G1 powered E2E benchmark runner, CLI script
 ---
 
 ## Task log (newest first)
+
+- **2026-12-06 — Group G2b (TEST Scoring Fix, Targeted TEST Metrics & Honest Strata):** Found and fixed a bug in `benchmark/runner.py` where `resample_subgroup` was reconstructed without `diagnosis`/`finding` and returned `cand=None` (`+0.0000` on 5 `logreg`/`synth_multiclass_subpop` runs); added `PipelineResult.best_candidate_adapter` (`exclude=True`) so TEST scoring uses the exact verified candidate object, added regression test `test_g2b_candidate_predictions_differ_and_yield_nonzero_test_gain`, patched the 5 rows in `data/benchmark_runs_medium.parquet`, added `test_targeted_gain` + Wilson 95% CIs + `model_well_specified` strata, and rebuilt `docs/reports/M2_benchmark_report.md`.
 
 - **2026-12-06 — Step 0 + Group G2 (`benchmark/scaling.py`, `benchmark/report.py`, `0002_benchmark_run_results.py`):** Analyzed G1 `30` clean scenarios (`6/30` false alarms: `5` subgroup, `5` noise, `0` shift — `4/6` on `logreg` due to embedded subgroup difficulty in `synth_binary_subpop`/`synth_multiclass_subpop`, `1/30` clean accepted under `fixed_playbook`) and `7/105` accepted runs with `test_overall_gain <= 0` (`2` small `synth_credit_tabular` `-0.0048` 1-row test noise vs `+0.0928` vault gain; `5` `synth_multiclass_subpop` `logreg` `+0.0207–+0.0284` targeted vault gain with `+0.0000` net overall TEST change). Added `0002_benchmark_run_results` single-head Alembic migration + `BenchmarkRunResult` + MySQL/SQLite round-trip (`594` G1 rows), `scaling.py` + `scripts/run_scaling.py`, `report.py` + `scripts/build_report.py` generating `docs/reports/M2_benchmark_report.md` + 3 PNG charts (`matplotlib` optional), and recorded `D-M2-12`.
 

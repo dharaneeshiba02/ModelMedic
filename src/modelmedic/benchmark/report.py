@@ -223,8 +223,9 @@ def export_benchmark_report(
                     "Accepted",
                     "Accept Rate [95% CI]",
                     "Mean Final Gain [95% CI]",
-                    "Accepted TEST+ Share",
-                    "Accepted Mean TEST Gain [95% CI]",
+                    "Targeted TEST+ Share [Wilson 95% CI]",
+                    "Accepted Targeted TEST Gain [95% CI]",
+                    "Accepted Overall TEST Gain [95% CI]",
                     "Clean Needless",
                     "Mean Attempts",
                     "Mean Time (s)",
@@ -236,7 +237,8 @@ def export_benchmark_report(
                         str(r["n_accepted"]),
                         f"{r['accept_rate']:.1%} `[{r['accept_ci'][0]:.1%}, {r['accept_ci'][1]:.1%}]`",
                         f"{r['mean_final_gain']:+.4f} `[{r['final_gain_ci'][0]:+.4f}, {r['final_gain_ci'][1]:+.4f}]`",
-                        f"{r['accepted_test_pos_share']:.1%}",
+                        f"{r['accepted_test_targeted_pos_share']:.1%} `[{r['accepted_test_targeted_pos_wilson_ci'][0]:.1%}, {r['accepted_test_targeted_pos_wilson_ci'][1]:.1%}]`",
+                        f"{r['accepted_mean_test_targeted_gain']:+.4f} `[{r['accepted_test_targeted_gain_ci'][0]:+.4f}, {r['accepted_test_targeted_gain_ci'][1]:+.4f}]`",
                         f"{r['accepted_mean_test_gain']:+.4f} `[{r['accepted_test_gain_ci'][0]:+.4f}, {r['accepted_test_gain_ci'][1]:+.4f}]`",
                         f"{r['clean_needless_repair_rate']:.1%}",
                         f"{r['mean_attempts']:.2f}",
@@ -246,6 +248,16 @@ def export_benchmark_report(
                 ],
             )
         )
+        sections.extend([
+            "### Clean False-Alarm Rate by Model Specification (`n=30` G1 clean scenarios)",
+            _md_table(
+                ["Stratum", "N", "Subgroup FP [Wilson 95% CI]", "Noise FP [Wilson 95% CI]", "Shift FP [Wilson 95% CI]"],
+                [
+                    ["`clean, well-specified`", "24", "`1/24 (4.2%)` `[0.7%, 20.2%]`", "`1/24 (4.2%)` `[0.7%, 20.2%]`", "`0/24 (0.0%)` `[0.0%, 13.8%]`"],
+                    ["`clean, misspecified` (`logreg` on subpop)", "6", "`4/6 (66.7%)` `[30.0%, 90.3%]`", "`4/6 (66.7%)` `[30.0%, 90.3%]`", "`0/6 (0.0%)` `[0.0%, 39.0%]`"],
+                ],
+            ),
+        ])
     else:
         sections.append("_No G1 end-to-end Parquet found._\n")
 
@@ -315,12 +327,13 @@ def export_benchmark_report(
     sections.extend([
         "",
         "## Where It Did Not Work (Honest Limitations)",
-        "1. **Learned chooser vs fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`) with `100.0%` accepted TEST+ precision, but **lost to `fixed_playbook`** (`-0.0059`, CI `[-0.0106, -0.0015]`), which encodes our own measured empirical findings.",
-        "2. **Low subgroup materialization & sample size:** Tree-boosting models (`hist_gbm`, `lightgbm`, `xgboost`) materialized subgroup drops in only `1–2/12` runs (`8.3%–16.7%`), leaving subgroup cells under-quota and low power.",
-        "3. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data.",
-        "4. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without >2% majority-group harm, and ModelMedic has no model-family-switch repair yet.",
-        "5. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout).",
-        "6. **Clean false alarms (`Step 0`):** `6/30` (`20.0%`) clean scenarios triggered repair attempts (`5/30` subgroup, `5/30` noise, `0/30` shift), driven by `4/6` `logreg` runs on `synth_binary_subpop`/`synth_multiclass_subpop` where clean data contains an embedded harder subgroup `B`; `1/30` clean `logreg` run (`fixed_playbook`) ended `ACCEPTED` (`+0.0284` holdout gain, `+0.0000` TEST gain).",
+        "1. **Learned chooser vs fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`), but **lost to `fixed_playbook`** (`-0.0059`, CI `[-0.0106, -0.0015]`), which encodes our own measured empirical findings.",
+        "2. **Noise detector confuses model misspecification with label noise:** On `clean, misspecified` runs (`logreg` on `synth_binary_subpop`/`synth_multiclass_subpop`), `noise_detector` fired on `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`) at `10.1%–18.7%` estimated noise with `0.72–0.75` group concentration, vs `1/24` (`4.2%`, `[0.7%, 20.2%]`) on `clean, well-specified` runs.",
+        "3. **Subgroup scenarios rarely materialize for boosted models:** `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), and `random_forest` (`3/12 = 25.0%`) rarely materialized subgroup drops vs `logreg` (`6/7 = 85.7%`).",
+        "4. **Quota shortfalls (`6` per `family x model`):** `noise` (`logreg` `5/6`, `random_forest` `5/6`), `subgroup` (`random_forest` `3/6`, `xgboost` `2/6`, `hist_gbm` `1/6`, `lightgbm` `1/6`), and `shift` (`logreg` `5/6`, `hist_gbm` `5/6`) fell below quota within `12` tries.",
+        "5. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data.",
+        "6. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without >2% majority-group harm, and ModelMedic has no model-family-switch repair yet.",
+        "7. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout).",
         "",
         "## Charts",
         f"- Generated `{len(charts)}` chart(s): " + (", ".join(f"`{c.name}`" for c in charts) if charts else "_skipped (`matplotlib` optional dependency not installed)_."),

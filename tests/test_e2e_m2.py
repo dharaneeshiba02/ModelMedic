@@ -241,7 +241,7 @@ def test_e2e_s1_to_s5_and_contracts(tmp_path: Path) -> None:
             verifier_token=ledger1,
             split_parquet_overrides=ov1,
         )
-        assert res1_repeat == res1
+        assert res1_repeat.model_dump() == res1.model_dump()
         assert len(ledger1.audit_log) == audit_before
 
         # If accepted, verify awaiting approval (not deployed) and human record_approval works

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -29,7 +30,6 @@ from modelmedic.chooser.grid import (
     _split_validation_halves,
     build_outcome_grid,
 )
-from modelmedic.chooser.interface import build_action_catalog
 from modelmedic.chooser.offline_eval import (
     _bootstrap_ci,
     _group_scenarios,
@@ -58,7 +58,29 @@ from modelmedic.repairs.subgroup_repairs import (
     _group_mask_from_key,
     _prepare_binned_sensitive_maps,
 )
-from modelmedic.types import DatasetSettings, Finding, SplitManifest, SplitName
+from modelmedic.types import (
+    DatasetSettings,
+    FailureType,
+    Finding,
+    SplitManifest,
+    SplitName,
+)
+
+
+def is_model_well_specified(dataset_name: str, model_family: str) -> bool:
+    """Return True if the model family can represent all groups in `dataset_name`."""
+    return not (dataset_name in {"synth_binary_subpop", "synth_multiclass_subpop"} and model_family == "logreg")
+
+
+def _wilson_ci(k: int, n: int, z: float = 1.959963984540054) -> tuple[float, float]:
+    if n <= 0:
+        return 0.0, 0.0
+    p = k / n
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    return max(0.0, center - half), min(1.0, center + half)
 
 _BENCHMARK_SPECS: dict[str, list[tuple[str, float]]] = {
     "noise": [
@@ -519,6 +541,12 @@ def _summarize_group(
     acc_rows = [r for r in rows if bool(r["accepted"])]
     acc_test_pos = [1.0 if float(r["test_overall_gain"]) > 0.0 else 0.0 for r in acc_rows]
     acc_test_gains = [float(r["test_overall_gain"]) for r in acc_rows]
+    acc_targeted_gains = [
+        float(r.get("test_targeted_gain", r.get("test_overall_gain", 0.0))) for r in acc_rows
+    ]
+    k_tgt_pos = sum(1 for g in acc_targeted_gains if g > 0.0)
+    tgt_pos_share = k_tgt_pos / len(acc_rows) if acc_rows else 0.0
+    tgt_w_lo, tgt_w_hi = _wilson_ci(k_tgt_pos, len(acc_rows))
 
     acc_m, acc_lo, acc_hi = _bootstrap_ci(accepts, n_resamples=n_resamples, seed=seed)
     gain_m, gain_lo, gain_hi = _bootstrap_ci(gains, n_resamples=n_resamples, seed=seed + 1)
@@ -526,6 +554,7 @@ def _summarize_group(
     nl_m, nl_lo, nl_hi = _bootstrap_ci(needless, n_resamples=n_resamples, seed=seed + 3) if clean_rows else (0.0, 0.0, 0.0)
     atp_m, atp_lo, atp_hi = _bootstrap_ci(acc_test_pos, n_resamples=n_resamples, seed=seed + 4) if acc_rows else (0.0, 0.0, 0.0)
     atg_m, atg_lo, atg_hi = _bootstrap_ci(acc_test_gains, n_resamples=n_resamples, seed=seed + 5) if acc_rows else (0.0, 0.0, 0.0)
+    attg_m, attg_lo, attg_hi = _bootstrap_ci(acc_targeted_gains, n_resamples=n_resamples, seed=seed + 6) if acc_rows else (0.0, 0.0, 0.0)
 
     return {
         group_key: group_val,
@@ -539,6 +568,10 @@ def _summarize_group(
         "accepted_test_pos_ci": [round(atp_lo, 4), round(atp_hi, 4)],
         "accepted_mean_test_gain": round(atg_m, 4),
         "accepted_test_gain_ci": [round(atg_lo, 4), round(atg_hi, 4)],
+        "accepted_test_targeted_pos_share": round(tgt_pos_share, 4),
+        "accepted_test_targeted_pos_wilson_ci": [round(tgt_w_lo, 4), round(tgt_w_hi, 4)],
+        "accepted_mean_test_targeted_gain": round(attg_m, 4),
+        "accepted_test_targeted_gain_ci": [round(attg_lo, 4), round(attg_hi, 4)],
         "no_safe_repair_rate": round(ns_m, 4),
         "no_safe_repair_ci": [round(ns_lo, 4), round(ns_hi, 4)],
         "clean_needless_repair_rate": round(nl_m, 4),
@@ -606,10 +639,16 @@ def summarize_benchmark_results(
             d_gain = [float(by_pol_sc[(sp, sc)]["final_gain"]) - float(by_pol_sc[(base_pol, sc)]["final_gain"]) for sc in common_ids]
             d_acc = [float(bool(by_pol_sc[(sp, sc)]["accepted"])) - float(bool(by_pol_sc[(base_pol, sc)]["accepted"])) for sc in common_ids]
             d_test = [float(by_pol_sc[(sp, sc)]["test_overall_gain"]) - float(by_pol_sc[(base_pol, sc)]["test_overall_gain"]) for sc in common_ids]
+            d_test_tgt = [
+                float(by_pol_sc[(sp, sc)].get("test_targeted_gain", by_pol_sc[(sp, sc)]["test_overall_gain"]))
+                - float(by_pol_sc[(base_pol, sc)].get("test_targeted_gain", by_pol_sc[(base_pol, sc)]["test_overall_gain"]))
+                for sc in common_ids
+            ]
 
             gm, glo, ghi = _bootstrap_ci(d_gain, n_resamples=n_resamples, seed=seed + 100)
             am, alo, ahi = _bootstrap_ci(d_acc, n_resamples=n_resamples, seed=seed + 101)
             tm, tlo, thi = _bootstrap_ci(d_test, n_resamples=n_resamples, seed=seed + 102)
+            ttm, ttlo, tthi = _bootstrap_ci(d_test_tgt, n_resamples=n_resamples, seed=seed + 103)
             verdict = "win" if glo > 0.0 else ("loss" if ghi < 0.0 else "tie")
             paired_diffs.append(
                 {
@@ -621,6 +660,8 @@ def summarize_benchmark_results(
                     "diff_accept_rate_ci": [round(alo, 4), round(ahi, 4)],
                     "diff_test_gain": round(tm, 4),
                     "diff_test_gain_ci": [round(tlo, 4), round(thi, 4)],
+                    "diff_test_targeted_gain": round(ttm, 4),
+                    "diff_test_targeted_gain_ci": [round(ttlo, 4), round(tthi, 4)],
                     "verdict": verdict,
                 }
             )
@@ -770,7 +811,6 @@ def run_benchmark_grid(
         fast_mode=fast_mode,
     )
     chooser_cache: dict[tuple[str, str, float], SmartChooser] = {}
-    catalog_map = {spec.action_id: spec for spec in build_action_catalog(registry)}
     new_scenarios_done = 0
 
     for sc_idx, sc in enumerate(scenarios):
@@ -804,6 +844,7 @@ def run_benchmark_grid(
                     "seed": sc_seed,
                     "materialized": bool(sc["materialized"]),
                     "materialized_drop": float(sc["materialized_drop"]),
+                    "model_well_specified": is_model_well_specified(ds_name, mod_fam),
                     "policy": pol,
                     "chooser_min_expected_gain": 0.0,
                     "run_id": f"bench_{sc_id}__{pol}",
@@ -818,6 +859,7 @@ def run_benchmark_grid(
                     "stop_reason": "do_nothing_reference",
                     "test_overall_gain": 0.0,
                     "test_weak_group_gain": 0.0,
+                    "test_targeted_gain": 0.0,
                 }
             else:
                 min_gain = 0.0
@@ -874,36 +916,25 @@ def run_benchmark_grid(
                 ver_harm = float(ver.harm_elsewhere) if ver is not None else 0.0
                 final_gain = ver_gain if accepted else 0.0
 
-                cand_adapter: ModelAdapter | None = None
-                if res.submitted_candidate_id is not None and res.submitted_candidate_id in catalog_map:
-                    spec = catalog_map[res.submitted_candidate_id]
-                    if spec.repair_name is not None:
-                        pub_ov = {
-                            k: v
-                            for k, v in sc["overrides"].items()
-                            if k in (SplitName.TRAIN, SplitName.VALIDATION)
-                        }
-                        rep_res = registry.get(spec.repair_name).apply(
-                            sc["adapter"],
-                            to_public_manifest(sc["manifest"]),
-                            sc["settings"],
-                            parameters=spec.parameters,
-                            split_parquet_overrides=pub_ov,
-                            app_settings=pol_app,
-                            seed=sc_seed,
-                            n_jobs=min(2, pol_app.n_jobs),
-                            memory_limit_mb=pol_app.memory_limit_mb,
-                        )
-                        cand_adapter = rep_res.candidate_adapter
+                cand_adapter: ModelAdapter | None = (
+                    res.best_candidate_adapter if res.submitted_candidate_id is not None else None
+                )
+                resolved_tg: str | None = sc["target_group"]
+                if resolved_tg is None:
+                    for f in res.findings:
+                        if f.failure_type == FailureType.SUBGROUP_DROP and f.affected_group:
+                            resolved_tg = f.affected_group
+                            break
                 test_overall_gain, test_weak_gain = _evaluate_test_reporting_only(
                     sc["adapter"],
                     cand_adapter,
                     sc["manifest"],
                     sc["settings"],
                     sc["overrides"],
-                    target_group=sc["target_group"],
+                    target_group=resolved_tg,
                     n_bins=resolved_app.detector_subgroup_n_bins,
                 )
+                test_targeted_gain = test_weak_gain if resolved_tg else test_overall_gain
 
                 row = {
                     "scenario_id": sc_id,
@@ -915,6 +946,7 @@ def run_benchmark_grid(
                     "seed": sc_seed,
                     "materialized": bool(sc["materialized"]),
                     "materialized_drop": float(sc["materialized_drop"]),
+                    "model_well_specified": is_model_well_specified(ds_name, mod_fam),
                     "policy": pol,
                     "chooser_min_expected_gain": min_gain,
                     "run_id": run_id,
@@ -931,6 +963,7 @@ def run_benchmark_grid(
                     "stop_reason": res.stop_reason,
                     "test_overall_gain": test_overall_gain,
                     "test_weak_group_gain": test_weak_gain,
+                    "test_targeted_gain": test_targeted_gain,
                 }
 
             rows_by_key[key] = row

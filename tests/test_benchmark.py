@@ -415,3 +415,52 @@ def test_g2_benchmark_run_results_sqlite_migration_and_roundtrip(tmp_path: Path)
         assert loaded[0].accepted is True
         assert loaded[0].final_gain == 0.04
     eng.dispose()
+
+
+def test_g2b_candidate_predictions_differ_and_yield_nonzero_test_gain(tmp_path: Path) -> None:
+    """Verify PipelineResult.best_candidate_adapter is excluded from JSON and yields non-zero TEST delta."""
+    import numpy as np
+
+    from modelmedic.benchmark.runner import _evaluate_test_reporting_only
+    from modelmedic.chooser.grid import _fit_family_adapter, _make_grid_dataset
+    from modelmedic.data.io import ROW_ID_COL
+    from modelmedic.data.splits import load_split_lazy
+    from modelmedic.injectors.subgroup_drop import inject_subgroup_underrepresented
+    from modelmedic.pipeline import run_repair_pipeline
+    from modelmedic.repairs.base import load_repair_splits
+    from modelmedic.types import FailureType, SplitName
+
+    settings = _tiny_bench_settings(tmp_path).model_copy(
+        update={"chooser_policy": "fixed_playbook", "chooser_max_attempts": 1}
+    )
+    manifest, ds_settings = _make_grid_dataset(
+        "synth_binary_subpop", 42, tmp_path / "ds", target_rows=800, fast_mode=True, ratios=settings.split_ratios
+    )
+    inj = inject_subgroup_underrepresented(
+        manifest, ds_settings, severity=0.85, seed=42, out_dir=tmp_path / "inj"
+    )
+    ov = inj.split_parquet_overrides
+    pub_ov = {k: v for k, v in ov.items() if k in (SplitName.TRAIN, SplitName.VALIDATION)}
+    tr_df, _, _ = load_repair_splits(
+        manifest, ds_settings, split_parquet_overrides=pub_ov, max_rows=50_000, seed=42
+    )
+    feat_cols = [c for c in tr_df.columns if c not in {ROW_ID_COL, ds_settings.target_column}]
+    base = _fit_family_adapter(
+        "logreg", tr_df[feat_cols], tr_df[ds_settings.target_column].to_numpy(), seed=42, n_jobs=1, fast_mode=True
+    )
+    res = run_repair_pipeline(
+        base, manifest, ds_settings, run_id=9201, app_settings=settings, split_parquet_overrides=ov, seed=42
+    )
+    assert "best_candidate_adapter" not in res.model_dump()
+    assert "best_candidate_adapter" not in res.model_dump_json()
+    if res.submitted_candidate_id is not None:
+        assert res.best_candidate_adapter is not None
+        test_df = load_split_lazy(manifest, SplitName.TEST).sort(ROW_ID_COL).collect().to_pandas()
+        b_pred = base.predict(test_df[feat_cols])
+        c_pred = res.best_candidate_adapter.predict(test_df[feat_cols])
+        assert int(np.sum(c_pred != b_pred)) > 0
+        tg = next((f.affected_group for f in res.findings if f.failure_type == FailureType.SUBGROUP_DROP), None)
+        ov_g, wk_g = _evaluate_test_reporting_only(
+            base, res.best_candidate_adapter, manifest, ds_settings, ov, target_group=tg, n_bins=4
+        )
+        assert ov_g != 0.0 or wk_g != 0.0

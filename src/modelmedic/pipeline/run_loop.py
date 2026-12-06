@@ -363,6 +363,7 @@ def run_repair_pipeline(
         submitted_candidate_id: str | None = None,
         verification_result: VerificationResult | None = None,
         stop_reason: str = "",
+        best_candidate_adapter: Any = None,
     ) -> PipelineResult:
         total_sec = round(time.perf_counter() - t_start, 6)
         res = PipelineResult(
@@ -377,6 +378,7 @@ def run_repair_pipeline(
             total_time_sec=total_sec,
             chooser_used=chooser_used,
             mlflow_run_id=None,
+            best_candidate_adapter=best_candidate_adapter,
         )
         mlf_id = _log_mlflow_summary(app_settings=resolved_app, run_key=run_key, result=res)
         if mlf_id is not None:
@@ -793,6 +795,7 @@ def run_repair_pipeline(
             submitted_candidate_id=best_spec.action_id,
             verification_result=ver,
             stop_reason=ver.reason,
+            best_candidate_adapter=best_cand,
         )
 
     except Exception as exc:
