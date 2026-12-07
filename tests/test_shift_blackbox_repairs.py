@@ -802,7 +802,7 @@ def _build_c4b_dataset(
         y = np.where(tail_noise, 1 - y, y)
         df = pl.DataFrame({"x0": x0, "x1": x1, "x2": x2, "group": group, "target": y})
     elif dataset_name == "synth_multiclass_c4b":
-        n_rows = 1800
+        n_rows = 3000
         x0 = rng.normal(size=n_rows)
         x1 = rng.normal(size=n_rows)
         x2 = rng.normal(size=n_rows)
@@ -900,8 +900,18 @@ def test_c4b_fast_materialized_shift_and_tilt_smoke(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
+    from modelmedic.data.settings_loader import AppSettings
+
     datasets = ("synth_binary_c4b", "synth_multiclass_c4b", "sklearn_digits_c4b")
     model_families = ("logreg", "random_forest", "hist_gbm", "xgboost", "lightgbm")
+    c4b_app = AppSettings(
+        _env_file=None,  # type: ignore[call-arg]
+        data_dir=tmp_path / "data",
+        memory_limit_mb=512,
+        mlflow_uri=f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}",
+        DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic",
+        repair_threshold_min_val_rows=50,
+    )
 
     imp_rep = ImportanceReweightRepair()
     thr_rep = ThresholdPostProcessRepair()
@@ -1026,7 +1036,13 @@ def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
                         )
 
                     thr_res = thr_rep.apply(
-                        ad, manifest, settings, split_parquet_overrides=pub_ov, seed=seed, n_jobs=1
+                        ad,
+                        manifest,
+                        settings,
+                        app_settings=c4b_app,
+                        split_parquet_overrides=pub_ov,
+                        seed=seed,
+                        n_jobs=1,
                     )
                     assert thr_res.status == RepairStatus.OK, thr_res.reason
                     thr_delta = float(thr_res.overall_val_metrics["eval_half_delta_accuracy"])
