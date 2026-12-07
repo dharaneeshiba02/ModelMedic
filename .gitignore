@@ -15,4 +15,4 @@ graphify-out/
 .venv/
 .venv*/
 *.py[cod]
-.pytest_cache/
+.pytest_cache/.vscode/
