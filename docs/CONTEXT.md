@@ -5,7 +5,7 @@ ModelMedic is an agentic ML debugging and repair system. Given a trained model (
 
 ## Key Decisions Made
 - **3 Core Failure Types:** Subgroup drop, noisy labels, and data shift (stretch goals: calibration drift, missing data, shortcut learning).
-- **4-Way Data Split:** `train / validation / VAULT / test`. The VAULT set is strictly locked from repair selection and tuning; only the deterministic Verifier touches it.
+- **4-Way Data Split:** `train / validation / VAULT / test`. Only the deterministic Verifier reads VAULT labels and predictions; scenario construction may apply a feature-only transform to VAULT rows.
 - **Inputs & Modes:** Production mode accepts `model.pkl` + CSV + settings file (target column, sensitive columns). Benchmark mode injects controlled failures with ground truth.
 - **Free Tools Only:** Open-source Python/React stack and free-tier hosted LLM APIs only.
 - **No Docker for Now:** Run locally with Python venv and Node/Vite; an optional Dockerfile may be added later.

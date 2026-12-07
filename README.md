@@ -27,7 +27,7 @@
 ModelMedic splits every dataset deterministically into four disjoint parts (**default 50 / 15 / 20 / 15**):
 1. **`TRAIN` (50%)**: Used by noise detection (out-of-fold) and by refittable repairs (reweighting, resampling, label cleaning, importance reweighting).
 2. **`VALIDATION` (15%)**: Used by subgroup/shift detectors, diagnostics, threshold post-processing, chooser rewards, stop rules, and Critic sanity checks.
-3. **`VAULT` (20%)**: **Read once per run by the deterministic Verifier only** (`VaultAccess`). No detector, diagnostic, repair, or chooser ever reads VAULT rows. Note: the VAULT guard (`PublicSplitManifest`, `VaultAccess`, and the static `SplitName.VAULT` check) is a **software guard** against accidental leakage, not a cryptographic or OS-level security boundary.
+3. **`VAULT` (20%)**: Only the deterministic Verifier reads VAULT labels and predictions, once per `run_id`, through `VaultAccess`. Scenario construction may apply a feature-only transform to VAULT rows; its callback receives feature columns only, never labels or row IDs. No detector, diagnostic, repair, or chooser reads VAULT labels or predictions. The guard is a **software guard** against accidental leakage, not a cryptographic or OS-level security boundary.
 4. **`TEST` (15%)**: Held out strictly for final benchmark reporting (`benchmark/runner.py`); never used during pipeline decisions or chooser training.
 
 ### Pipeline Flow (Mermaid)
@@ -81,7 +81,7 @@ Headline measurements from the **99-scenario powered end-to-end benchmark** (`20
 | Policy | N | Accepted | Accept Rate [95% CI] | Mean Final Gain [95% CI] | Targeted TEST+ Share [Wilson 95% CI] | Accepted Targeted TEST Gain [95% CI] |
 | --- | ---: | ---: | --- | --- | --- | --- |
 | `do_nothing` | 99 | 0 | 0.0% `[0.0%, 0.0%]` | +0.0000 `[+0.0000, +0.0000]` | 0.0% `[0.0%, 0.0%]` | +0.0000 `[+0.0000, +0.0000]` |
-| `fixed_playbook` | 99 | 25 | **25.2%** `[17.2%, 33.3%]` | **+0.0214** `[+0.0135, +0.0299]` | 96.0% `[80.5%, 99.3%]` | +0.0766 `[+0.0600, +0.0958]` |
+| `fixed_playbook` | 99 | 25 | **25.3%** `[17.2%, 33.3%]` | **+0.0214** `[+0.0135, +0.0299]` | 96.0% `[80.5%, 99.3%]` | +0.0766 `[+0.0600, +0.0958]` |
 | `smart` | 99 | 21 | 21.2% `[12.1%, 29.3%]` | +0.0161 `[+0.0089, +0.0230]` | 100.0% `[84.5%, 100.0%]` | +0.0744 `[+0.0551, +0.1000]` |
 | `smart@0.01` | 99 | 18 | 18.2% `[11.1%, 25.2%]` | +0.0143 `[+0.0075, +0.0224]` | 100.0% `[82.4%, 100.0%]` | +0.0810 `[+0.0568, +0.1053]` |
 | `try_everything` | 99 | 24 | 24.2% `[16.2%, 32.3%]` | +0.0217 `[+0.0140, +0.0304]` | 95.8% `[79.8%, 99.3%]` | +0.0862 `[+0.0687, +0.1029]` |
@@ -113,6 +113,7 @@ Headline measurements from the **99-scenario powered end-to-end benchmark** (`20
 6. **Model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without `>2%` majority-group harm, and ModelMedic has no model-family-switch repair yet.
 7. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout); Verifier power depends directly on VAULT sample size.
 8. **Setting-sensitive borderline decisions:** `smart@0.01` gave `18/99` accepts here versus `19/99` previously; the one-scenario flip was scenario `23` (`noise`, `lightgbm`), probably from model fits changing with `n_jobs`.
+9. **Row-based splits:** Splits are by row, so duplicate or entity-linked records can cross split boundaries. Group-aware splitting is planned for Milestone 3.
 
 ---
 
@@ -223,7 +224,7 @@ All runtime settings live in `AppSettings` (`src/modelmedic/data/settings_loader
 ## Security & Privacy Notes
 
 - **Secrets hygiene:** Keep all database credentials and API keys in `.env` (git-ignored). Never commit secrets, `.env`, `data/`, `*.pkl`, `*.joblib`, `*.parquet`, or `mlruns/`.
-- **VAULT isolation:** `PublicSplitManifest` and `VaultAccess` prevent detectors, diagnostics, repairs, and the chooser from reading VAULT rows. This is a **software guard** for experimental integrity, not a cryptographic or OS-level isolation boundary.
+- **VAULT isolation:** Only the Verifier reads VAULT labels and predictions. Scenario construction may apply a feature-only transform to VAULT rows. `PublicSplitManifest` and `VaultAccess` enforce this as a software guard, not a cryptographic or OS-level isolation boundary.
 
 ---
 

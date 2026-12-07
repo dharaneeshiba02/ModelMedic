@@ -2,7 +2,15 @@
 Last updated: 2026-12-07 10:00 IST
 Current status: Milestone 2 COMPLETE (Groups A–H). Added `README.md`, `scripts/demo_m2.py`, `scripts/final_checks.ps1`, strict `scripts/build_report.py` G2b validation, and refreshed `docs/PROGRESS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`. Ready for user's overnight `final_checks.ps1` / slow & scaling runs.
 Branch: Shiba-m2
-Last commit: pending benchmark-results documentation sync
+Last commit: pending M2 audit-fix commit
+
+### 2026-12-07 — M2 audit fixes
+
+- Pipeline cache fingerprints now bind fitted adapter state, decision-relevant subsystem settings, and the effective seed; changed inputs rerun the in-memory pipeline instead of returning a stale result.
+- Vault scenario callbacks now receive feature columns only and return transformed features plus row positions; target/label and row-id columns are maintained internally.
+- Calibration tests assert zero accepts in each negative category and in both Winner's Curse arms. These slow assertions were added but not run in this task.
+- Report and demo policy accept rates are formatted from integer counts with shared round-half-up semantics. The report was regenerated from the existing medium Parquet.
+- DuckDB file paths now escape SQL single quotes. README documents row-based split limits and M3 group-aware splitting.
 
 ### 2026-12-07 — Clean pinned benchmark results sync
 

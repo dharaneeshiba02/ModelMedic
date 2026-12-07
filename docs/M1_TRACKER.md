@@ -4,6 +4,11 @@ Current status: MILESTONE 1 COMPLETE (Groups A–F + Final Checks) — ready for
 Branch: Shiba
 Last commit: (pending Group F & M1 Final commit)
 
+### Cross-milestone maintenance — M2 audit follow-up (2026-12-07)
+- [x] Pipeline idempotency now fingerprints fitted adapter state, runtime decision settings, and seed.
+- [x] Vault scenario-transform callbacks receive feature columns only; labels and row IDs remain internal to `splits.py`.
+- [x] DuckDB path literals escape single quotes; regression coverage uses a quoted directory.
+
 ### Cross-milestone maintenance — benchmark ledger isolation
 - [x] Updated the shared `VaultAccess` default path to accept the effective settings data directory; no M1 vault guard was weakened.
 - [x] Added regression coverage for a fresh benchmark rerun after changing `n_jobs`.

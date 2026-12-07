@@ -1,6 +1,7 @@
 # ModelMedic (RECLAIM) — Progress Tracker
 
 ## Current Focus
+- **2026-12-07 M2 audit follow-up:** Fixed pipeline cache input binding, made vault scenario callbacks feature-only, strengthened slow verifier calibration assertions, standardized integer-derived accept-rate rendering, documented row-based split limits, and escaped quoted DuckDB paths. Report regenerated from the existing benchmark Parquet; no benchmark or slow test run.
 - **Milestone 1 Complete** (Groups A–F: `data/`, `adapters/`, `injectors/`, `baseline/trainer.py`, `db/`, `api/` skeleton + SSE).
 - **Milestone 2 Complete** (Groups A–H):
   - Implemented deterministic detectors (`subgroup_detector.py`, `noise_detector.py`, `shift_detector.py`) and diagnostics (`error_diag.py`, `fairlearn_diag.py`, `shap_diag.py`, permutation importance) reading `TRAIN` and `VALIDATION` only.
