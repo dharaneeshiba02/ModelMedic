@@ -622,6 +622,7 @@ def apply_vault_feature_transform(
     transform_fn: Callable[[pl.DataFrame], tuple[pl.DataFrame, list[int]]],
     out_path: Path,
     id_column: str | None = None,
+    sort_by_row_id: bool = False,
 ) -> tuple[SplitName, Path]:
     """Apply a feature-only, position-based scenario transform to VAULT internally.
 
@@ -665,7 +666,9 @@ def apply_vault_feature_transform(
         raise ValueError("Feature transform returned invalid columns or row positions.")
     transformed = vault_df[row_positions].with_columns(
         [transformed_features.get_column(column) for column in feature_columns]
-    ).sort(ROW_ID_COL)
+    )
+    if sort_by_row_id:
+        transformed = transformed.sort(ROW_ID_COL)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     transformed.write_parquet(out_path)
     return SplitName.VAULT, out_path

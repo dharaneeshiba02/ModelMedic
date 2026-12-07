@@ -1,6 +1,7 @@
 """Tests for C9/C10: failure injectors, D-M1-03 scope rules, determinism, and VAULT safety."""
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -16,7 +17,11 @@ from modelmedic.data.splits import (
     load_split_lazy,
     load_split_manifest,
 )
-from modelmedic.injectors.data_shift import inject_data_shift, inject_data_shift_tilt
+from modelmedic.injectors.data_shift import (
+    _apply_shift_spec,
+    inject_data_shift,
+    inject_data_shift_tilt,
+)
 from modelmedic.injectors.noisy_labels import (
     inject_noisy_labels,
     inject_noisy_labels_asymmetric,
@@ -236,6 +241,111 @@ def test_data_shift_rerunnable_while_verifier_stays_single_use(tmp_path: Path) -
     load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="verify_once").collect()
     with pytest.raises(VaultAlreadyUsedError):
         load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="verify_once").collect()
+
+
+def test_vault_feature_callbacks_preserve_previous_outputs_and_label_alignment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import modelmedic.injectors.data_shift as data_shift_module
+
+    manifest, settings = _make_split_dataset(tmp_path / "compat", n_rows=600)
+    vault_before = (
+        pl.scan_parquet(manifest.parquet_path)
+        .join(
+            pl.scan_parquet(manifest.index_path_for(SplitName.VAULT)),
+            on=ROW_ID_COL,
+            how="inner",
+        )
+        .collect(engine="streaming")
+    )
+    old_callback_orders: dict[str, list[float]] = {}
+    original_apply = data_shift_module.apply_vault_feature_transform
+
+    def capture_feature_order(*args: Any, **kwargs: Any) -> tuple[SplitName, Path]:
+        transform_fn = kwargs["transform_fn"]
+        scenario_id = kwargs["scenario_id"]
+
+        def capture_transform(
+            features: pl.DataFrame,
+        ) -> tuple[pl.DataFrame, list[int]]:
+            old_callback_orders[scenario_id] = features["x0"].to_list()
+            return transform_fn(features)
+
+        kwargs["transform_fn"] = capture_transform
+        return original_apply(*args, **kwargs)
+
+    monkeypatch.setattr(
+        data_shift_module, "apply_vault_feature_transform", capture_feature_order
+    )
+
+    def previous_order(scenario_id: str) -> pl.DataFrame:
+        order = pl.DataFrame(
+            {
+                "x0": old_callback_orders[scenario_id],
+                "_callback_order": range(len(old_callback_orders[scenario_id])),
+            }
+        )
+        ordered = vault_before.join(order, on="x0", how="inner").sort("_callback_order")
+        assert ordered.height == vault_before.height
+        return ordered.drop("_callback_order")
+
+    mean_result = inject_data_shift(
+        manifest,
+        settings,
+        severity=0.4,
+        seed=31,
+        out_dir=tmp_path / "mean_scale",
+        scenario_id="feature_callback_mean_scale",
+    )
+    mean_spec = mean_result.ground_truth.details["shift_spec"]
+    mean_expected = _apply_shift_spec(previous_order("feature_callback_mean_scale"), mean_spec)
+    mean_actual = pl.read_parquet(mean_result.split_parquet_overrides[SplitName.VAULT])
+
+    tilt_result = inject_data_shift_tilt(
+        manifest,
+        settings,
+        severity=0.4,
+        seed=37,
+        out_dir=tmp_path / "tilt",
+        scenario_id="feature_callback_tilt",
+    )
+    tilt_spec = tilt_result.ground_truth.details["tilt_spec"]
+    # Keep the pre-refactor VAULT transform here as the compatibility oracle.
+    legacy_tilt_input = previous_order("feature_callback_tilt")
+    n_rows = legacy_tilt_input.height
+    feature = str(tilt_spec["feature"])
+    standardized = np.where(
+        np.isfinite(legacy_tilt_input[feature].to_numpy().astype(np.float64)),
+        (legacy_tilt_input[feature].to_numpy().astype(np.float64) - float(tilt_spec["train_mean"]))
+        / float(tilt_spec["train_std"]),
+        0.0,
+    )
+    logits = float(tilt_spec["beta"]) * np.clip(standardized, -4.0, 4.0)
+    logits -= float(np.max(logits))
+    weights = np.exp(logits)
+    weight_sum = float(np.sum(weights))
+    probabilities = (
+        weights / weight_sum
+        if weight_sum > 0.0 and np.isfinite(weight_sum)
+        else np.full(n_rows, 1.0 / n_rows)
+    )
+    n_keep = max(1, min(n_rows, round(float(tilt_spec["keep_fraction"]) * n_rows)))
+    rng = np.random.default_rng(int(tilt_spec["seed"]) + 202)
+    chosen_positions = rng.choice(n_rows, size=n_keep, replace=False, p=probabilities)
+    chosen_positions.sort()
+    tilt_expected = legacy_tilt_input[chosen_positions.tolist()].sort(ROW_ID_COL)
+    tilt_actual = pl.read_parquet(tilt_result.split_parquet_overrides[SplitName.VAULT])
+
+    for name, actual, expected in (
+        ("mean_scale", mean_actual, mean_expected),
+        ("tilt", tilt_actual, tilt_expected),
+    ):
+        assert actual.columns == expected.columns
+        assert actual.schema == expected.schema
+        assert actual.equals(expected), name
+        for column in (ROW_ID_COL, "x0", "x1", "target"):
+            assert actual[column].to_numpy().tobytes() == expected[column].to_numpy().tobytes()
+        assert actual["group"].to_list() == expected["group"].to_list()
 
 
 def test_subgroup_underrepresented_train_only_labels_intact_and_vault_independent(

@@ -188,6 +188,7 @@ def inject_data_shift_tilt(
         transform_fn=_vault_tilt,
         out_path=out_dir / "vault_data_shift_tilt.parquet",
         id_column=settings.id_column,
+        sort_by_row_id=True,
     )
 
     overrides: dict[SplitName, Path] = {
