@@ -684,6 +684,20 @@ def _load_existing_bench_rows(out_path: Path, journal_path: Path) -> list[dict[s
     return list(by_key.values())
 
 
+def effective_settings_snapshot(settings: AppSettings, *, seed: int) -> dict[str, Any]:
+    """Return a JSON-safe, non-secret snapshot of effective ML/benchmark settings."""
+    secret_tokens = ("url", "key", "password", "token", "secret")
+    prefixes = ("detector_", "repair_", "verifier_", "chooser_", "stop_")
+    snap: dict[str, Any] = {"benchmark_seed": seed, "n_jobs": settings.n_jobs}
+    for k, v in settings.model_dump().items():
+        kl = k.lower()
+        if any(tok in kl for tok in secret_tokens):
+            continue
+        if kl.startswith(prefixes) or kl in ("split_ratios", "random_seed"):
+            snap[k] = list(v) if isinstance(v, tuple) else v
+    return dict(sorted(snap.items()))
+
+
 def _atomic_write_bench_parquet(rows: list[dict[str, Any]], out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
@@ -997,6 +1011,7 @@ def run_benchmark_grid(
     summary_payload = {
         "mode": mode,
         "n_rows": resolved_rows,
+        "effective_settings": effective_settings_snapshot(resolved_app, seed=seed),
         "generation_stats": gen_stats,
         "overall": overall_tbl,
         "by_family": fam_tbl,

@@ -94,10 +94,14 @@ def export_benchmark_report(
     charts_dir.mkdir(parents=True, exist_ok=True)
 
     df_g1: pl.DataFrame | None = benchmark_df
+    bench_summary: dict[str, Any] = {}
     if df_g1 is None and benchmark_parquet_path is not None:
         if not benchmark_parquet_path.exists():
             raise FileNotFoundError(f"Benchmark Parquet not found: {benchmark_parquet_path}")
         df_g1 = pl.read_parquet(benchmark_parquet_path)
+        b_json = benchmark_parquet_path.with_suffix(".summary.json")
+        if b_json.exists():
+            bench_summary = json.loads(b_json.read_text(encoding="utf-8"))
 
     if df_g1 is not None and df_g1.height > 0:
         required_g2b = ("test_targeted_gain", "model_well_specified")
@@ -421,6 +425,14 @@ def export_benchmark_report(
         "## Charts",
         f"- Generated `{len(charts)}` chart(s): " + (", ".join(f"`{c.name}`" for c in charts) if charts else "_skipped (`matplotlib` optional dependency not installed)_."),
     ])
+
+    eff_settings = bench_summary.get("effective_settings")
+    if isinstance(eff_settings, dict) and eff_settings:
+        sections.extend([
+            "",
+            "## Appendix: Effective Benchmark Settings",
+            f"```json\n{json.dumps(eff_settings, indent=2)}\n```",
+        ])
 
     md_text = redact_sensitive_text("\n".join(sections) + "\n")
     markdown_path.write_text(md_text, encoding="utf-8")

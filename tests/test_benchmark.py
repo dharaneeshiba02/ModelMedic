@@ -106,6 +106,10 @@ def test_benchmark_tiny_e2e_resume_ablation_and_vault_audit(
     assert summary.by_family_table
     assert summary.by_model_table
     assert summary.paired_diffs
+    sum_json = json.loads(summary.summary_json_path.read_text(encoding="utf-8"))
+    assert "effective_settings" in sum_json
+    assert sum_json["effective_settings"]["stop_patience"] == settings.stop_patience
+    assert not any("url" in k or "key" in k or "password" in k for k in sum_json["effective_settings"])
 
     # do_nothing reference has 0 attempts and 0 gain
     dn = df.filter(pl.col("policy") == "do_nothing")
