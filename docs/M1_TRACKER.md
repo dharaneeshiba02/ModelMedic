@@ -1,8 +1,12 @@
 # Milestone 1 Tracker
-Last updated: 2026-12-01 11:16 IST
+Last updated: 2026-12-07 00:00 IST
 Current status: MILESTONE 1 COMPLETE (Groups A–F + Final Checks) — ready for Milestone 2.
 Branch: Shiba
 Last commit: (pending Group F & M1 Final commit)
+
+### Cross-milestone maintenance — benchmark ledger isolation
+- [x] Updated the shared `VaultAccess` default path to accept the effective settings data directory; no M1 vault guard was weakened.
+- [x] Added regression coverage for a fresh benchmark rerun after changing `n_jobs`.
 
 ---
 

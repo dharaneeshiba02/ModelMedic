@@ -249,6 +249,12 @@ Last commit: 032dcb0 G2b: fix TEST scoring candidate handoff, add targeted TEST 
 
 ## Failures and blockers
 
+### 2026-12-07 — Benchmark ledger isolation fix
+
+- Fixed `VaultAccess` default ledger resolution to accept the effective `AppSettings.data_dir`; the Verifier now uses that path instead of the process `DATA_DIR` fallback.
+- Scoped benchmark ledgers to each benchmark work directory and reset the scoped ledger on `resume=False`, with a warning before reset. This preserves the one-read and candidate-fingerprint rules without reusing old verdicts.
+- Added `test_benchmark_no_resume_resets_scoped_vault_ledger`, including a setting change (`n_jobs`) between fresh runs. `n_jobs` remains in the candidate fingerprint; excluding it is deferred until a safe M3 decision.
+
 ### Known detector limitations measured in B5 / B5b
 - **`subgroup_drop` power curve vs realized gap (`min_sev>=80%` = `None`, but `66/69 = 95.65%` caught when realized gap > `0.05`):** Additive `logreg` had `<0.03` realized gap in `73/75` cells (symmetric group flips barely alter additive linear predictions); on `random_forest`/`hist_gbm`/`xgboost`, `100%` of realized drops `>= 0.10` and `83.3%` in `0.05-0.10` were caught. **Controlling settings:** `detector_subgroup_gap_threshold`, `detector_min_group_size`.
 - **`noise_detector` cross-triggered on `83.6%` of `subgroup_drop` scenarios:** Because `inject_subgroup_drop` corrupts real `TRAIN` labels in one subgroup, `noise_detector` detects them; its new `suspect_concentration_group` + `binomtest` separates them cleanly (`95.7%` vs `0.97%` significant at `p < 0.01`). **Controlling setting:** `detector_noise_rate_threshold`.

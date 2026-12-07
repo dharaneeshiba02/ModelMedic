@@ -371,7 +371,11 @@ def verify_repair(
     resolved_vault = (
         vault_access
         if vault_access is not None
-        else (verifier_token if verifier_token is not None else VaultAccess())
+        else (
+            verifier_token
+            if verifier_token is not None
+            else VaultAccess(data_dir=app_settings.data_dir)
+        )
     )
     harm_mode = app_settings.verifier_harm_mode
     thresholds_used: dict[str, float] = {

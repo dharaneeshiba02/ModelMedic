@@ -10,7 +10,7 @@
 - **Next:** Milestone 3 — LLM chooser arms & comparison vs playbook, multi-provider LLM grounding & number checker, LangGraph orchestration, FastAPI + React dashboard integration, model-family-switch repair, and labeled recent-data shift repair.
 
 ## Known Issues
-- None yet.
+- Benchmark `--no-resume` now resets its scoped verifier ledger; the full 99-scenario benchmark must be rerun by the user before rebuilding the report and syncing README measurements.
 
 ---
 

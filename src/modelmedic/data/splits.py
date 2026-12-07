@@ -55,9 +55,9 @@ def _get_ledger_lock(ledger_path: Path) -> threading.Lock:
         return lock
 
 
-def _default_ledger_path() -> Path:
-    data_dir = Path(os.getenv("DATA_DIR", "data"))
-    return data_dir / "vault_ledger.db"
+def _default_ledger_path(data_dir: Path | None = None) -> Path:
+    resolved_data_dir = data_dir or Path(os.getenv("DATA_DIR", "data"))
+    return resolved_data_dir / "vault_ledger.db"
 
 
 class TinyClassError(ValueError):
@@ -100,9 +100,10 @@ class VaultAccess:
         self,
         verifier_id: str = "verifier",
         ledger_path: Path | None = None,
+        data_dir: Path | None = None,
     ) -> None:
         self.verifier_id = verifier_id
-        self.ledger_path = (ledger_path or _default_ledger_path()).resolve()
+        self.ledger_path = (ledger_path or _default_ledger_path(data_dir)).resolve()
         self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = _get_ledger_lock(self.ledger_path)
         self._init_db()

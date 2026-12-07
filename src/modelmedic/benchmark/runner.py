@@ -811,6 +811,9 @@ def run_benchmark_grid(
     resolved_work = work_dir or (resolved_app.data_dir / ".benchmark_work")
     resolved_work.mkdir(parents=True, exist_ok=True)
     resolved_out = out_parquet_path or (resolved_app.data_dir / f"benchmark_runs_{mode}.parquet")
+    # Keep each benchmark invocation's verifier ledger beside its work files.
+    # The Verifier receives this through AppSettings; benchmark code never gets the token.
+    resolved_app = resolved_app.model_copy(update={"data_dir": resolved_work})
     resolved_out.parent.mkdir(parents=True, exist_ok=True)
     journal_path = resolved_out.with_suffix(".jsonl")
     summary_path = resolved_out.with_suffix(".summary.json")
@@ -853,6 +856,20 @@ def run_benchmark_grid(
 
     if not resume and journal_path.exists():
         journal_path.unlink()
+    if not resume:
+        scoped_ledger = resolved_work / "verifier_ledger.db"
+        if scoped_ledger.exists():
+            log_reset = progress_callback or (print if verbose else None)
+            if log_reset is not None:
+                log_reset(
+                    "[benchmark] warning: --no-resume is resetting the existing scoped "
+                    f"holdout ledger at {scoped_ledger} to prevent stale run_id/candidate bindings."
+                )
+            scoped_ledger.unlink()
+            for suffix in ("-wal", "-shm"):
+                sidecar = Path(f"{scoped_ledger}{suffix}")
+                if sidecar.exists():
+                    sidecar.unlink()
     existing_rows = _load_existing_bench_rows(resolved_out, journal_path) if resume else []
     rows_by_key: dict[tuple[str, str], dict[str, Any]] = {
         (str(r["scenario_id"]), str(r["policy"])): r for r in existing_rows

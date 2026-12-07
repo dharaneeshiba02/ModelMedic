@@ -117,7 +117,7 @@ def test_benchmark_tiny_e2e_resume_ablation_and_vault_audit(
     assert all(int(v) == 0 for v in dn["attempts_count"].to_list())
 
     # Vault audit: at most 1 read per run_id, and 0 for do_nothing
-    ledger = VaultAccess(ledger_path=settings.data_dir / "vault_ledger.db")
+    ledger = VaultAccess(ledger_path=work_dir / "verifier_ledger.db")
     counts_by_run = Counter(entry.run_id for entry in ledger.audit_log)
     for row in df.to_dicts():
         rid = str(row["run_id"])
@@ -231,6 +231,63 @@ def test_benchmark_test_split_never_feeds_back(
         elif ev == "read_test":
             assert not in_pipeline, "TEST split was read inside run_repair_pipeline!"
             assert in_report, "TEST split was read outside _evaluate_test_reporting_only!"
+
+
+def test_benchmark_no_resume_resets_scoped_vault_ledger(
+    tiny_offline_bundle: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """A fresh run may change repair settings without inheriting old candidate bindings."""
+    from modelmedic.pipeline.run_loop import clear_pipeline_cache
+    from modelmedic.repairs.registry import DEFAULT_REGISTRY, RepairRegistry
+
+    off_pq, _ = tiny_offline_bundle
+    settings = _tiny_bench_settings(tmp_path).model_copy(update={"n_jobs": 1})
+    out_pq = tmp_path / "data" / "bench_no_resume.parquet"
+    work_dir = tmp_path / "bench_no_resume_work"
+    fast_reg = RepairRegistry()
+    for rname in ("group_balance", "downweight_noise"):
+        fast_reg.register(DEFAULT_REGISTRY.get(rname))
+
+    kwargs: dict[str, Any] = {
+        "out_parquet_path": out_pq,
+        "work_dir": work_dir,
+        "offline_grid_path": off_pq,
+        "mode": "tiny",
+        "datasets": ("synth_binary_subpop",),
+        "families": ("logreg",),
+        "quota_per_cell": 1,
+        "clean_quota": 1,
+        "max_seed_tries": 1,
+        "n_rows": 300,
+        "scenario_slice": (0, 1),
+        "ablation_min_expected_gains": (0.0,),
+        "registry": fast_reg,
+        "seed": 42,
+        "verbose": False,
+        "resume": False,
+    }
+    first = run_benchmark_grid(app_settings=settings, **kwargs)
+    first_run_id = str(
+        first.results_df.filter(pl.col("policy") != "do_nothing")["run_id"][0]
+    )
+    stale_ledger = VaultAccess(ledger_path=work_dir / "verifier_ledger.db")
+    stale_ledger.authorize_read(first_run_id, purpose="stale_test_entry")
+    clear_pipeline_cache()
+    second = run_benchmark_grid(
+        app_settings=settings.model_copy(update={"n_jobs": 2}), **kwargs
+    )
+
+    assert first.results_df.height == second.results_df.height
+    assert not any(
+        any(
+            message in str(reason)
+            for message in (
+                "different candidate was already verified",
+                "VAULT already read",
+            )
+        )
+        for reason in second.results_df["stop_reason"].to_list()
+    )
 
 
 @pytest.mark.slow
