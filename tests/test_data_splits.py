@@ -12,6 +12,7 @@ from modelmedic.data.splits import (
     VaultAccess,
     VaultAccessError,
     VaultAlreadyUsedError,
+    apply_vault_feature_transform,
     create_four_way_split,
     load_split_lazy,
     verify_split_integrity,
@@ -87,6 +88,57 @@ def test_vault_access_rules_and_audit_log(tmp_path: Path) -> None:
     vault_df2 = load_split_lazy(manifest, SplitName.VAULT, vault_access=token, run_id="run_002").collect()
     assert vault_df2.height == manifest.row_counts["vault"]
     assert len(token.audit_log) == 2
+
+
+def test_vault_transform_callback_only_receives_features_and_quoted_paths_work(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "quoted's path"
+    root.mkdir()
+    raw = root / "raw.parquet"
+    pl.DataFrame(
+        {
+            "feature": np.arange(400, dtype=np.float64),
+            "target": np.arange(400) % 2,
+            "aux_label": np.arange(400) % 3,
+        }
+    ).write_parquet(raw)
+    pq_path, _ = ingest_to_parquet(raw, root / "ingested", settings=None)
+    settings = DatasetSettings(target_column="target", task_type=TaskType.CLASSIFICATION)
+    manifest = create_four_way_split(pq_path, settings, root / "splits", seed=42)
+    assert verify_split_integrity(manifest)
+
+    seen_columns: list[str] = []
+    selected_values: list[float] = []
+    positions = [0, 2, 4]
+
+    def select_features(features: pl.DataFrame) -> tuple[pl.DataFrame, list[int]]:
+        seen_columns.extend(features.columns)
+        selected_values.extend(features["feature"][positions].to_list())
+        return features[positions].with_columns((pl.col("feature") + 1).alias("feature")), positions
+
+    out_path = root / "vault_override.parquet"
+    apply_vault_feature_transform(
+        manifest,
+        scenario_id="feature_only",
+        target_column=settings.target_column,
+        transform_fn=select_features,
+        out_path=out_path,
+    )
+    vault = load_split_lazy(
+        manifest,
+        SplitName.VAULT,
+        vault_access=VaultAccess(),
+        run_id="feature_only_check",
+    ).collect()
+    result = pl.read_parquet(out_path)
+    expected = (
+        vault.filter(pl.col("feature").is_in(selected_values))
+        .with_columns((pl.col("feature") + 1).alias("feature"))
+        .sort(ROW_ID_COL)
+    )
+    assert seen_columns == ["feature"]
+    assert result.equals(expected)
 
 
 def test_tiny_class_raises_clear_error(tmp_path: Path) -> None:

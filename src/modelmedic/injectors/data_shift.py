@@ -93,9 +93,20 @@ def _apply_tilt_spec(
     split_salt: int,
 ) -> pl.DataFrame:
     """Subsample rows with probability proportional to exp(beta * standardized_feature)."""
-    n_rows = df.height
+    chosen_pos = _tilt_positions(df, tilt_spec, split_salt)
+    selected = df[chosen_pos]
+    return selected.sort(ROW_ID_COL) if ROW_ID_COL in selected.columns else selected
+
+
+def _tilt_positions(
+    features: pl.DataFrame,
+    tilt_spec: dict[str, Any],
+    split_salt: int,
+) -> list[int]:
+    """Choose tilted row positions using feature values only."""
+    n_rows = features.height
     if n_rows <= 1:
-        return df
+        return list(range(n_rows))
 
     feat = str(tilt_spec["feature"])
     mean_val = float(tilt_spec["train_mean"])
@@ -104,7 +115,7 @@ def _apply_tilt_spec(
     keep_frac = float(tilt_spec["keep_fraction"])
     base_seed = int(tilt_spec["seed"])
 
-    vals = df[feat].to_numpy().astype(np.float64)
+    vals = features[feat].to_numpy().astype(np.float64)
     standardized = np.where(np.isfinite(vals), (vals - mean_val) / std_val, 0.0)
     z_clipped = np.clip(standardized, -4.0, 4.0)
     logits = beta * z_clipped
@@ -116,8 +127,7 @@ def _apply_tilt_spec(
     n_keep = max(1, min(n_rows, round(keep_frac * n_rows)))
     rng = np.random.default_rng(base_seed + split_salt)
     chosen_pos = rng.choice(n_rows, size=n_keep, replace=False, p=probs)
-    chosen_pos.sort()
-    return df[chosen_pos.tolist()].sort(ROW_ID_COL)
+    return sorted(chosen_pos.tolist())
 
 
 def inject_data_shift_tilt(
@@ -166,11 +176,18 @@ def inject_data_shift_tilt(
     test_path = write_split_override(test_tilted, out_dir, "test_data_shift_tilt.parquet")
 
     sc_id = scenario_id or f"tilt_s{seed}_{out_dir.name}"
+
+    def _vault_tilt(features: pl.DataFrame) -> tuple[pl.DataFrame, list[int]]:
+        positions = _tilt_positions(features, tilt_spec, split_salt=202)
+        return features[positions], positions
+
     vault_split_name, vault_path = apply_vault_feature_transform(
         manifest=manifest,
         scenario_id=sc_id,
-        transform_fn=lambda df: _apply_tilt_spec(df, tilt_spec, split_salt=202),
+        target_column=settings.target_column,
+        transform_fn=_vault_tilt,
         out_path=out_dir / "vault_data_shift_tilt.parquet",
+        id_column=settings.id_column,
     )
 
     overrides: dict[SplitName, Path] = {
@@ -306,8 +323,12 @@ def inject_data_shift(
     vault_split_name, vault_path = apply_vault_feature_transform(
         manifest=manifest,
         scenario_id=sc_id,
-        transform_fn=lambda df: _apply_shift_spec(df, shift_spec),
+        target_column=settings.target_column,
+        transform_fn=lambda features: (
+            _apply_shift_spec(features, shift_spec), list(range(features.height))
+        ),
         out_path=out_dir / "vault_data_shift.parquet",
+        id_column=settings.id_column,
     )
 
     overrides: dict[SplitName, Path] = {

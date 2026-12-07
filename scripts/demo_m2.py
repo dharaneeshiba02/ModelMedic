@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 
 from alembic import command
+from modelmedic.benchmark.formatting import format_rate_percent
 from modelmedic.benchmark.report import find_latest_benchmark_parquet
 from modelmedic.chooser.grid import _fit_family_adapter, _make_grid_dataset
 from modelmedic.data.io import ROW_ID_COL
@@ -45,7 +46,7 @@ def _read_fixed_playbook_accept_rate(benchmarks_dir: Path = Path("data/benchmark
         return f"no fixed_playbook rows found in {pq_path.name}"
     n_tot = df.height
     n_acc = df.filter(pl.col("accepted")).height
-    return f"{n_acc / n_tot:.1%} ({n_acc}/{n_tot} scenarios in {pq_path.name})"
+    return f"{format_rate_percent(n_acc, n_tot)} ({n_acc}/{n_tot} scenarios in {pq_path.name})"
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:

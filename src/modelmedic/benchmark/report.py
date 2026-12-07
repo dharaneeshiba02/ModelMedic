@@ -9,6 +9,7 @@ from typing import Any
 
 import polars as pl
 
+from modelmedic.benchmark.formatting import format_rate_percent
 from modelmedic.benchmark.runner import summarize_benchmark_results
 from modelmedic.benchmark.scaling import stage_row_caps
 from modelmedic.data.settings_loader import AppSettings
@@ -274,7 +275,7 @@ def export_benchmark_report(
                         f"`{r['policy']}`",
                         str(r["n_scenarios"]),
                         str(r["n_accepted"]),
-                        f"{r['accept_rate']:.1%} `[{r['accept_ci'][0]:.1%}, {r['accept_ci'][1]:.1%}]`",
+                        f"{format_rate_percent(int(r['n_accepted']), int(r['n_scenarios']))} `[{r['accept_ci'][0]:.1%}, {r['accept_ci'][1]:.1%}]`",
                         f"{r['mean_final_gain']:+.4f} `[{r['final_gain_ci'][0]:+.4f}, {r['final_gain_ci'][1]:+.4f}]`",
                         f"{r['accepted_test_targeted_pos_share']:.1%} `[{r['accepted_test_targeted_pos_wilson_ci'][0]:.1%}, {r['accepted_test_targeted_pos_wilson_ci'][1]:.1%}]`",
                         f"{r['accepted_mean_test_targeted_gain']:+.4f} `[{r['accepted_test_targeted_gain_ci'][0]:+.4f}, {r['accepted_test_targeted_gain_ci'][1]:+.4f}]`",
@@ -301,7 +302,7 @@ def export_benchmark_report(
             clean_false_accept = clean_df.filter(pl.col("accepted")).height
 
             def _rate_cell(count: int, total: int) -> str:
-                return f"{count}/{total} ({count / total:.1%})" if total else "0/0 (0.0%)"
+                return f"{count}/{total} ({format_rate_percent(count, total)})"
 
             accept_strata_rows.append([
                 f"`{policy}`",

@@ -56,6 +56,7 @@ from modelmedic.types import (
 )
 from modelmedic.verifier import (
     check_stop_rules,
+    compute_candidate_fingerprint,
     mark_run_awaiting_approval,
     run_critic_checks,
     verify_repair,
@@ -78,14 +79,34 @@ def _compute_input_fingerprint(
     adapter: ModelAdapter,
     settings: DatasetSettings,
     chooser_tag: str,
+    app_settings: AppSettings,
+    seed: int,
 ) -> str:
+    settings_dump = app_settings.model_dump(mode="json")
+    pipeline_settings = {
+        key: value
+        for key, value in settings_dump.items()
+        if key.startswith(("detector_", "repair_", "verifier_", "chooser_", "stop_"))
+        or key in {"random_seed", "n_jobs", "memory_limit_mb", "split_ratios"}
+    }
+    weights_path = app_settings.chooser_weights_path
+    weights_hash = (
+        hashlib.sha256(weights_path.read_bytes()).hexdigest()
+        if weights_path is not None and weights_path.is_file()
+        else None
+    )
     payload = {
         "manifest_hash": manifest.content_hash,
-        "model_family": adapter.metadata.model_family,
-        "adapter_level": adapter.capability_level.value,
+        "candidate_fingerprint": compute_candidate_fingerprint(adapter),
         "target_column": settings.target_column,
         "sensitive_columns": list(settings.sensitive_columns),
+        "task_type": settings.task_type.value,
+        "positive_label": settings.positive_label,
+        "id_column": settings.id_column,
         "chooser": chooser_tag,
+        "chooser_weights_hash": weights_hash,
+        "pipeline_settings": pipeline_settings,
+        "seed": seed,
     }
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
@@ -271,7 +292,9 @@ def run_repair_pipeline(
     active_chooser, chooser_used, fallback_note = _resolve_chooser(
         chooser, resolved_app, repo, resolved_seed
     )
-    input_fp = _compute_input_fingerprint(manifest, adapter, settings, chooser_used)
+    input_fp = _compute_input_fingerprint(
+        manifest, adapter, settings, chooser_used, resolved_app, resolved_seed
+    )
 
     # Idempotency check BEFORE any detector/repair/holdout work
     int_run_id: int | None = int(run_key) if run_key.isdigit() else None
@@ -285,25 +308,12 @@ def run_repair_pipeline(
             stored_fp = existing_run.final_metrics_json.get("_input_fingerprint")
             if stored_fp == input_fp:
                 return PipelineResult.model_validate(existing_run.final_metrics_json["_pipeline_result"])
-            return PipelineResult(
-                run_id=run_key,
-                status=PipelineStatus.FAILED,
-                stop_reason="run_id already completed with different inputs.",
-                total_time_sec=0.0,
-                chooser_used=chooser_used,
-            )
 
     if run_key in _PIPELINE_RUN_CACHE:
         cached_fp, cached_res = _PIPELINE_RUN_CACHE[run_key]
         if cached_fp == input_fp:
             return cached_res
-        return PipelineResult(
-            run_id=run_key,
-            status=PipelineStatus.FAILED,
-            stop_reason="run_id already completed with different inputs.",
-            total_time_sec=0.0,
-            chooser_used=chooser_used,
-        )
+        _PIPELINE_RUN_CACHE.pop(run_key, None)
 
     t_start = time.perf_counter()
     if repo is not None and int_run_id is not None:

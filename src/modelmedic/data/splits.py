@@ -4,9 +4,9 @@ Why the VAULT rules exist:
     ModelMedic iteratively tries repairs based on validation feedback. If any repair
     selection, threshold tuning, or diagnostic fitting ever inspected VAULT rows,
     the system would overfit to the VAULT and report falsely optimistic results.
-    Therefore, VAULT rows are locked behind `VaultAccess`: normal data loaders
-    refuse VAULT reads, every authorized read is recorded in a persistent ledger,
-    and only ONE final accept/reject read is permitted per `run_id`.
+    Therefore, VAULT labels and predictions are locked to the Verifier: normal data
+    loaders refuse VAULT reads, and the Verifier's one final accept/reject read is
+    recorded in a persistent ledger. Scenario construction may transform features only.
 
 Security scope note:
     `VaultAccess`, `PublicSplitManifest`, and static source guards are a **software
@@ -87,11 +87,12 @@ class VaultAuditEntry:
 
 
 class VaultAccess:
-    """Persistent, atomic capability token granted exclusively to the Verifier.
+    """Persistent, atomic capability for Verifier checks and feature-only scenario construction.
 
     Why this exists:
-        Stores used `run_id`s in a SQLite ledger under `data_dir` so creating a
-        new `VaultAccess()` instance cannot reset the single-read guarantee.
+        Stores used Verifier `run_id`s in a SQLite ledger under `data_dir` so creating a
+        new `VaultAccess()` instance cannot reset the single-read guarantee. Scenario-build
+        entries authorize only an internal feature-only transform and never expose labels.
         Uses both a process-level `threading.Lock` and a SQLite `BEGIN IMMEDIATE`
         transaction so concurrent threads racing on the same `run_id` are atomic.
     """
@@ -582,11 +583,16 @@ def load_split_lazy(
 
 def verify_split_integrity(manifest: SplitManifest) -> bool:
     """Verify out-of-core via DuckDB that all 4 splits are pairwise disjoint and cover all rows."""
-    p_data = manifest.parquet_path.as_posix()
-    p_tr = manifest.train_idx_path.as_posix()
-    p_va = manifest.val_idx_path.as_posix()
-    p_vl = manifest.vault_idx_path.as_posix()
-    p_te = manifest.test_idx_path.as_posix()
+    p_data, p_tr, p_va, p_vl, p_te = (
+        path.as_posix().replace("'", "''")
+        for path in (
+            manifest.parquet_path,
+            manifest.train_idx_path,
+            manifest.val_idx_path,
+            manifest.vault_idx_path,
+            manifest.test_idx_path,
+        )
+    )
 
     with duckdb.connect(":memory:") as con:
         data_row = con.execute(f"SELECT COUNT(*) FROM read_parquet('{p_data}')").fetchone()
@@ -612,13 +618,15 @@ def verify_split_integrity(manifest: SplitManifest) -> bool:
 def apply_vault_feature_transform(
     manifest: SplitManifest,
     scenario_id: str,
-    transform_fn: Callable[[pl.DataFrame], pl.DataFrame],
+    target_column: str,
+    transform_fn: Callable[[pl.DataFrame], tuple[pl.DataFrame, list[int]]],
     out_path: Path,
+    id_column: str | None = None,
 ) -> tuple[SplitName, Path]:
-    """Apply a pre-computed feature transform to VAULT internally without exposing vault rows.
+    """Apply a feature-only, position-based scenario transform to VAULT internally.
 
     Why this lives in splits.py:
-        1. No injector module receives or holds a `VaultAccess` token or sees vault rows.
+        1. The callback sees only feature columns; the target and row IDs stay private here.
         2. Uses an internal `VaultAccess(verifier_id="scenario_injector")` with
            `run_id=f"scenario_build:{scenario_id}"` and `purpose="data_shift_injection"`,
            recording the build in the persistent ledger without consuming the Verifier's
@@ -638,7 +646,26 @@ def apply_vault_feature_transform(
         .join(idx_lf, on=ROW_ID_COL, how="inner")
         .collect(engine="streaming")
     )
-    transformed = transform_fn(vault_df)
+    feature_columns = [
+        column
+        for column in vault_df.columns
+        if column not in {ROW_ID_COL, id_column}
+        and column != target_column
+        and column.lower() != "y"
+        and "label" not in column.lower()
+        and "target" not in column.lower()
+    ]
+    transformed_features, row_positions = transform_fn(vault_df.select(feature_columns))
+    if (
+        transformed_features.columns != feature_columns
+        or transformed_features.height != len(row_positions)
+        or len(set(row_positions)) != len(row_positions)
+        or any(position < 0 or position >= vault_df.height for position in row_positions)
+    ):
+        raise ValueError("Feature transform returned invalid columns or row positions.")
+    transformed = vault_df[row_positions].with_columns(
+        [transformed_features.get_column(column) for column in feature_columns]
+    ).sort(ROW_ID_COL)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     transformed.write_parquet(out_path)
     return SplitName.VAULT, out_path

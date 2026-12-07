@@ -11,6 +11,7 @@ import polars as pl
 import pytest
 
 from modelmedic.benchmark import run_benchmark_grid
+from modelmedic.benchmark.formatting import format_rate_percent
 from modelmedic.chooser.grid import build_outcome_grid
 from modelmedic.data.settings_loader import AppSettings
 from modelmedic.data.splits import VaultAccess
@@ -616,3 +617,8 @@ def test_build_pinned_benchmark_settings_ignores_ambient_env(
     assert snap["benchmark_seed"] == 42
     assert snap["stop_patience"] == 3
     assert snap["detector_min_group_size"] == 30
+
+
+def test_accept_rate_format_uses_integer_counts_and_round_half_up() -> None:
+    assert format_rate_percent(25, 99) == "25.3%"
+    assert format_rate_percent(1, 8) == "12.5%"

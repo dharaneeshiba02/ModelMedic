@@ -1012,7 +1012,9 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
     for mode_name in ("point", "upper_bound"):
         tot_res = fa_by_mode[mode_name]["retrain"] + fa_by_mode[mode_name]["cloned"] + fa_by_mode[mode_name]["harmful"]
         assert len(tot_res) >= 100
-        assert sum(int(r.accepted) for r in fa_by_mode[mode_name]["cloned"]) == 0
+        # Each negative category must remain non-accepting; pooled zeroes could hide a failure.
+        for negative_category in ("retrain", "cloned", "harmful"):
+            assert sum(int(r.accepted) for r in fa_by_mode[mode_name][negative_category]) == 0
 
     # (2) TRUE ACCEPT RATE (>= 50 each) under BOTH harm modes, reporting ACCEPTED vs ALL mean gain/harm
     tar_noise_res: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
@@ -1169,6 +1171,9 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                     wc_res[mode_name].append(vw)
 
     assert len(wc_res["point"]) >= 100
+    # Winner's Curse candidates were selected on VAL and must still never pass the VAULT gate.
+    for mode_name in ("point", "upper_bound"):
+        assert sum(int(r.accepted) for r in wc_res[mode_name]) == 0
 
     print("\n=== D2 Verifier Calibration Report (Point vs Upper Bound) ===")
     for mode_name in ("point", "upper_bound"):
