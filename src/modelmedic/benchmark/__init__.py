@@ -9,6 +9,8 @@ from modelmedic.benchmark.report import (
 )
 from modelmedic.benchmark.runner import (
     BenchmarkSummary,
+    build_pinned_benchmark_settings,
+    effective_settings_snapshot,
     run_benchmark_grid,
     summarize_benchmark_results,
 )
@@ -18,6 +20,8 @@ __all__ = [
     "BenchmarkReportResult",
     "BenchmarkSummary",
     "ScalingSummary",
+    "build_pinned_benchmark_settings",
+    "effective_settings_snapshot",
     "export_benchmark_report",
     "find_latest_benchmark_parquet",
     "run_benchmark_grid",

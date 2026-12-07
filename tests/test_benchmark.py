@@ -537,3 +537,25 @@ def test_build_report_requires_g2b_columns_and_finds_newest(tmp_path: Path) -> N
             data_export_dir=tmp_path / "exports",
             charts_dir=tmp_path / "charts",
         )
+
+
+def test_build_pinned_benchmark_settings_ignores_ambient_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Verify benchmark settings pin ML/verifier/stop values regardless of env vars."""
+    from modelmedic.benchmark import build_pinned_benchmark_settings, effective_settings_snapshot
+
+    monkeypatch.setenv("STOP_PATIENCE", "9")
+    monkeypatch.setenv("DETECTOR_MIN_GROUP_SIZE", "99")
+    monkeypatch.setenv("VERIFIER_BOOTSTRAP_RESAMPLES", "25")
+
+    s = build_pinned_benchmark_settings(data_dir=tmp_path / "data")
+    assert s.stop_patience == 3
+    assert s.detector_min_group_size == 30
+    assert s.verifier_bootstrap_resamples == 100
+    assert s.repair_isolation == "inproc"
+    assert s.chooser_max_attempts == 3
+    snap = effective_settings_snapshot(s, seed=42)
+    assert snap["benchmark_seed"] == 42
+    assert snap["stop_patience"] == 3
+    assert snap["detector_min_group_size"] == 30

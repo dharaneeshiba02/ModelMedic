@@ -684,6 +684,68 @@ def _load_existing_bench_rows(out_path: Path, journal_path: Path) -> list[dict[s
     return list(by_key.values())
 
 
+def build_pinned_benchmark_settings(
+    *,
+    data_dir: Path = Path("data"),
+    mlflow_uri: str = "sqlite:///mlflow.db",
+    database_url: str = "mysql+pymysql://local:local@localhost:3306/modelmedic",
+    chooser_grid_rows: int = 20_000,
+    verifier_bootstrap_resamples: int = 100,
+    chooser_max_attempts: int = 3,
+    repair_isolation: Literal["process", "inproc"] = "inproc",
+    random_seed: int = 42,
+) -> AppSettings:
+    """Build deterministic benchmark AppSettings with `_env_file=None` and all key settings pinned."""
+    return AppSettings(
+        _env_file=None,  # type: ignore[call-arg]
+        data_dir=data_dir,
+        memory_limit_mb=512,
+        mlflow_uri=mlflow_uri,
+        DATABASE_URL=database_url,
+        random_seed=random_seed,
+        n_jobs=1,
+        detector_subgroup_gap_threshold=0.05,
+        detector_min_group_size=30,
+        detector_max_groups=20,
+        detector_subgroup_n_bins=4,
+        detector_subgroup_pairwise=False,
+        detector_subgroup_max_resamples=2000,
+        detector_subgroup_underrep_ratio=0.50,
+        detector_noise_conf_threshold=0.75,
+        detector_noise_kfold=5,
+        detector_noise_rate_threshold=0.025,
+        detector_noise_max_suspects=1000,
+        detector_shift_psi_threshold=0.20,
+        detector_shift_auc_threshold=0.65,
+        detector_shift_alpha=0.05,
+        detector_shift_n_bins=10,
+        detector_shift_missing_gap_threshold=0.05,
+        detector_shift_prior_gap_threshold=0.05,
+        detector_sample_rows=20_000,
+        repair_max_drop_fraction=0.30,
+        repair_relabel_conf_threshold=0.90,
+        repair_min_ess_fraction=0.10,
+        repair_sample_rows=50_000,
+        repair_time_limit_sec=120.0,
+        repair_max_attempts=10,
+        repair_isolation=repair_isolation,
+        repair_threshold_min_val_rows=0,
+        verifier_min_gain_margin=0.01,
+        verifier_max_harm_tolerance=0.02,
+        verifier_bootstrap_resamples=verifier_bootstrap_resamples,
+        verifier_harm_mode="point",
+        chooser_algorithm="linucb",
+        chooser_policy="smart",
+        chooser_grid_rows=chooser_grid_rows,
+        chooser_max_attempts=chooser_max_attempts,
+        chooser_min_expected_gain=0.0,
+        split_ratios=(0.50, 0.15, 0.20, 0.15),
+        stop_target_metric_value=0.95,
+        stop_patience=3,
+        stop_time_cap_sec=1800.0,
+    )
+
+
 def effective_settings_snapshot(settings: AppSettings, *, seed: int) -> dict[str, Any]:
     """Return a JSON-safe, non-secret snapshot of effective ML/benchmark settings."""
     secret_tokens = ("url", "key", "password", "token", "secret")
@@ -731,12 +793,12 @@ def run_benchmark_grid(
     verbose: bool = True,
 ) -> BenchmarkSummary:
     """Run the powered end-to-end benchmark over `run_repair_pipeline` with resume & CIs."""
-    resolved_app = app_settings or AppSettings(
+    resolved_app = app_settings or build_pinned_benchmark_settings(
         data_dir=Path("data"),
-        memory_limit_mb=512,
         mlflow_uri="sqlite:///mlflow.db",
-        DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic",
+        database_url="mysql+pymysql://test:test@localhost:3306/modelmedic",
         repair_isolation="inproc",
+        random_seed=seed,
     )
     resolved_app = resolved_app.model_copy(
         update={

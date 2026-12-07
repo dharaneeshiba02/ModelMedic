@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import json
 import signal
 import sys
 from pathlib import Path
 
-from modelmedic.benchmark.runner import run_benchmark_grid
-from modelmedic.data.settings_loader import AppSettings
+from modelmedic.benchmark.runner import (
+    build_pinned_benchmark_settings,
+    effective_settings_snapshot,
+    run_benchmark_grid,
+)
 from modelmedic.repairs.runner import redact_sensitive_text
 
 
@@ -71,15 +75,19 @@ def main(argv: list[str] | None = None) -> int:
         with log_path.open("a", encoding="utf-8") as lf:
             lf.write(safe + "\n")
 
-    settings = AppSettings(
+    settings = build_pinned_benchmark_settings(
         data_dir=Path("data"),
-        memory_limit_mb=512,
         mlflow_uri="sqlite:///mlflow.db",
-        DATABASE_URL="mysql+pymysql://local:local@localhost:3306/modelmedic",
+        database_url="mysql+pymysql://local:local@localhost:3306/modelmedic",
         repair_isolation="inproc",
         chooser_grid_rows=400 if args.size == "small" else 20_000,
         chooser_max_attempts=3,
         verifier_bootstrap_resamples=100,
+        random_seed=42,
+    )
+    _emit(
+        "[benchmark] effective_settings="
+        + json.dumps(effective_settings_snapshot(settings, seed=42), sort_keys=True)
     )
 
     offline_grid = Path("data/chooser_grid_medium.parquet") if args.size in ("medium", "full") else None
