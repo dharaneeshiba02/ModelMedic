@@ -16,12 +16,33 @@ from mysql_support import (
 from sqlalchemy import Engine
 
 from alembic import command
+from modelmedic.data.settings_loader import AppSettings
 from modelmedic.db.engine import build_alembic_config, get_engine, redact_db_error
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _DOTENV_VALUES = dotenv_values(_PROJECT_ROOT / ".env")
 if "MYSQL_TEST_URL" not in os.environ and _DOTENV_VALUES.get("MYSQL_TEST_URL"):
     os.environ["MYSQL_TEST_URL"] = str(_DOTENV_VALUES["MYSQL_TEST_URL"])
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_app_settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Remove AppSettings env vars so unit tests never inherit .env or parent shell overrides."""
+    keys: set[str] = {
+        "DB_URL",
+        "DATABASE_URL",
+        "MLFLOW_ALLOW_FILE_STORE",
+        "GROQ_API_KEY",
+        "GOOGLE_AI_STUDIO_API_KEY",
+        "NVIDIA_NIM_API_KEY",
+        "DEEPSEEK_API_KEY",
+    }
+    for name, field in AppSettings.model_fields.items():
+        keys.add(name.upper())
+        if isinstance(field.alias, str) and field.alias:
+            keys.add(field.alias.upper())
+    for k in keys:
+        monkeypatch.delenv(k, raising=False)
 
 
 @pytest.fixture(autouse=True)

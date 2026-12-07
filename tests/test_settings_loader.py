@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from modelmedic.data.settings_loader import (
+    AppSettings,
     SettingsError,
     load_app_settings,
     load_dataset_settings,
@@ -67,6 +68,19 @@ def test_load_app_settings_fails_clearly_on_missing_values(
     assert "data_dir" in msg
     assert "mlflow_uri" in msg
     assert "db_url" in msg
+
+
+def test_app_settings_code_defaults_ignore_dotenv(tmp_path: Path) -> None:
+    s = AppSettings(
+        _env_file=None,  # type: ignore[call-arg]
+        data_dir=tmp_path / "data",
+        memory_limit_mb=512,
+        mlflow_uri="sqlite:///mlflow.db",
+        DATABASE_URL="mysql+pymysql://u:p@localhost:3306/modelmedic",
+    )
+    assert s.detector_min_group_size == 30
+    assert s.stop_patience == 3
+    assert s.split_ratios == (0.50, 0.15, 0.20, 0.15)
 
 
 def test_load_dataset_settings_valid_and_missing(tmp_path: Path) -> None:

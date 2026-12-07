@@ -16,7 +16,8 @@ $PyreflyExe = Join-Path $VenvBin "pyrefly.exe"
 $PytestExe = Join-Path $VenvBin "pytest.exe"
 $AlembicExe = Join-Path $VenvBin "alembic.exe"
 
-# Load .env quietly without overriding shell env or printing any values
+# Parse .env into a local hashtable WITHOUT loading it into the process environment
+$DotEnv = @{}
 if (Test-Path ".env") {
     Get-Content ".env" | ForEach-Object {
         $line = $_.Trim()
@@ -24,9 +25,29 @@ if (Test-Path ".env") {
             $parts = $line.Split("=", 2)
             $k = $parts[0].Trim()
             $v = $parts[1].Trim().Trim('"').Trim("'")
-            if (-not [Environment]::GetEnvironmentVariable($k)) {
-                [Environment]::SetEnvironmentVariable($k, $v, "Process")
+            $DotEnv[$k] = $v
+        }
+    }
+}
+
+function Invoke-WithCleanMLEnv {
+    param([scriptblock]$Action)
+    $prefixes = @("DETECTOR_", "VERIFIER_", "STOP_", "REPAIR_", "CHOOSER_", "SPLIT_")
+    $saved = @{}
+    foreach ($entry in Get-ChildItem Env:) {
+        foreach ($pfx in $prefixes) {
+            if ($entry.Name.StartsWith($pfx, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $saved[$entry.Name] = $entry.Value
+                Remove-Item "Env:$($entry.Name)" -ErrorAction SilentlyContinue
+                break
             }
+        }
+    }
+    try {
+        return (& $Action)
+    } finally {
+        foreach ($k in $saved.Keys) {
+            [Environment]::SetEnvironmentVariable($k, $saved[$k], "Process")
         }
     }
 }
@@ -73,13 +94,17 @@ $allOk = (Run-Check "pyrefly check src tests scripts" {
 }) -and $allOk
 
 $allOk = (Run-Check "pytest -q" {
-    & $PytestExe -q 2>&1 | ForEach-Object { Add-Content -Encoding UTF8 -Path $LogFile -Value $_ }
-    return ($LASTEXITCODE -eq 0)
+    return (Invoke-WithCleanMLEnv {
+        & $PytestExe -q 2>&1 | ForEach-Object { Add-Content -Encoding UTF8 -Path $LogFile -Value $_ }
+        return ($LASTEXITCODE -eq 0)
+    })
 }) -and $allOk
 
 $allOk = (Run-Check "pytest -q -m mysql" {
-    & $PytestExe -q -m mysql 2>&1 | ForEach-Object { Add-Content -Encoding UTF8 -Path $LogFile -Value $_ }
-    return ($LASTEXITCODE -eq 0)
+    return (Invoke-WithCleanMLEnv {
+        & $PytestExe -q -m mysql 2>&1 | ForEach-Object { Add-Content -Encoding UTF8 -Path $LogFile -Value $_ }
+        return ($LASTEXITCODE -eq 0)
+    })
 }) -and $allOk
 
 $allOk = (Run-Check "alembic heads (exactly one) & upgrade head on test DB" {
@@ -91,7 +116,9 @@ $allOk = (Run-Check "alembic heads (exactly one) & upgrade head on test DB" {
         Write-Log "Expected exactly 1 Alembic head, found $($headLines.Count)"
         return $false
     }
-    $testUrl = [Environment]::GetEnvironmentVariable("MYSQL_TEST_URL")
+    $origMysqlTestUrl = [Environment]::GetEnvironmentVariable("MYSQL_TEST_URL")
+    $origDbUrl = [Environment]::GetEnvironmentVariable("DATABASE_URL")
+    $testUrl = if ($origMysqlTestUrl) { $origMysqlTestUrl } else { $DotEnv["MYSQL_TEST_URL"] }
     if (-not $testUrl) {
         Write-Log "MYSQL_TEST_URL is not set; cannot run alembic upgrade head on test DB."
         return $false
@@ -100,8 +127,8 @@ $allOk = (Run-Check "alembic heads (exactly one) & upgrade head on test DB" {
         Write-Log "Refusing alembic upgrade head: MYSQL_TEST_URL database name must end with _test."
         return $false
     }
-    $origDbUrl = [Environment]::GetEnvironmentVariable("DATABASE_URL")
     try {
+        [Environment]::SetEnvironmentVariable("MYSQL_TEST_URL", $testUrl, "Process")
         [Environment]::SetEnvironmentVariable("DATABASE_URL", $testUrl, "Process")
         & $AlembicExe upgrade head 2>&1 | ForEach-Object {
             $s = $_.ToString() -replace "mysql\+pymysql://[^@\s]+@", "mysql+pymysql://***:***@"
@@ -109,6 +136,7 @@ $allOk = (Run-Check "alembic heads (exactly one) & upgrade head on test DB" {
         }
         return ($LASTEXITCODE -eq 0)
     } finally {
+        [Environment]::SetEnvironmentVariable("MYSQL_TEST_URL", $origMysqlTestUrl, "Process")
         [Environment]::SetEnvironmentVariable("DATABASE_URL", $origDbUrl, "Process")
     }
 }) -and $allOk
@@ -143,8 +171,10 @@ $allOk = (Run-Check "secret scan (tracked files & history + untracked artifacts)
 
 if (-not $SkipSlow) {
     $allOk = (Run-Check "pytest -q -m slow" {
-        & $PytestExe -q -m slow 2>&1 | ForEach-Object { Add-Content -Encoding UTF8 -Path $LogFile -Value $_ }
-        return ($LASTEXITCODE -eq 0)
+        return (Invoke-WithCleanMLEnv {
+            & $PytestExe -q -m slow 2>&1 | ForEach-Object { Add-Content -Encoding UTF8 -Path $LogFile -Value $_ }
+            return ($LASTEXITCODE -eq 0)
+        })
     }) -and $allOk
 } else {
     $Results.Add("SKIP: pytest -q -m slow (-SkipSlow)")
