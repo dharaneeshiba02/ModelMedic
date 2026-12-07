@@ -238,6 +238,7 @@ def export_benchmark_report(
         ),
         "",
         "## (b) Verifier Calibration",
+        "- _Note: Verifier calibration (`FAR 0/105`, `Winner's Curse 0/108`) used `verifier_bootstrap_resamples=200` (code default), whereas the Group G1 medium benchmark used `verifier_bootstrap_resamples=100`._",
         _md_table(
             ["Check", "Measured Result", "95% Wilson CI"],
             [
@@ -421,6 +422,7 @@ def export_benchmark_report(
         "5. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data.",
         "6. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without >2% majority-group harm, and ModelMedic has no model-family-switch repair yet.",
         "7. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout).",
+        "8. **Playbook accept-count variation (`26/99` vs `25/99`):** Comparing the earlier patched run (`26/99`) and fresh unpatched run (`25/99`) shows `1` scenario differed (`noise__synth_credit_tabular__hist_gbm__noisy_labels_asymmetric__0.20__s245`), with `attempts_count=3` in both runs (`stop_patience` did not cause it); holdout `verifier_gain` shifted from `+0.0660` (`[+0.0189, +0.1132]`) to `+0.0377` (`[-0.0189, +0.0899]`) under `verifier_bootstrap_resamples=100`.",
         "",
         "## Charts",
         f"- Generated `{len(charts)}` chart(s): " + (", ".join(f"`{c.name}`" for c in charts) if charts else "_skipped (`matplotlib` optional dependency not installed)_."),
@@ -431,7 +433,14 @@ def export_benchmark_report(
         sections.extend([
             "",
             "## Appendix: Effective Benchmark Settings",
+            "- Benchmark configuration: `repair_isolation=\"inproc\"` (so no hard-kill subprocess timeout in the benchmark), `verifier_bootstrap_resamples=100` (vs default `200`), `chooser_max_attempts=3`, `seed=42`.",
             f"```json\n{json.dumps(eff_settings, indent=2)}\n```",
+        ])
+    else:
+        sections.extend([
+            "",
+            "## Appendix: Effective Benchmark Settings",
+            "- Benchmark configuration: `repair_isolation=\"inproc\"` (so no hard-kill subprocess timeout in the benchmark), `verifier_bootstrap_resamples=100` (vs default `200`), `chooser_max_attempts=3`, `seed=42` (`detector_min_group_size=30`). _(No `.summary.json` `effective_settings` block was found next to the Parquet file.)_",
         ])
 
     md_text = redact_sensitive_text("\n".join(sections) + "\n")
