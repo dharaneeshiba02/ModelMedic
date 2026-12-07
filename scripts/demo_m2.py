@@ -218,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 accept_summary = _read_fixed_playbook_accept_rate()
                 print(
-                    f"  Note: Example 1 is ONE successful case; overall fixed_playbook accept rate "
+                    f"  Note: Example 1 is ONE successful case; rebuilt benchmark fixed_playbook accept rate "
                     f"is {accept_summary}."
                 )
 

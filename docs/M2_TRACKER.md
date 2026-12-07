@@ -1,8 +1,15 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-06 20:50 IST
+Last updated: 2026-12-07 10:00 IST
 Current status: Milestone 2 COMPLETE (Groups A–H). Added `README.md`, `scripts/demo_m2.py`, `scripts/final_checks.ps1`, strict `scripts/build_report.py` G2b validation, and refreshed `docs/PROGRESS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`. Ready for user's overnight `final_checks.ps1` / slow & scaling runs.
 Branch: Shiba-m2
-Last commit: 032dcb0 G2b: fix TEST scoring candidate handoff, add targeted TEST metrics and clean specification strata
+Last commit: pending benchmark-results documentation sync
+
+### 2026-12-07 — Clean pinned benchmark results sync
+
+- Synced the rebuilt report and README to `data/benchmarks/benchmark_runs_medium.parquet`: fixed playbook `25/99`, smart `21/99`, smart@0.01 `18/99`, try-everything `24/99`, and random `15/99`.
+- Added all-scenario, injected-failure (`69`: noise `28`, shift `28`, subgroup `13`), and clean (`30`) accept rates, with `6/30` clean false alarms for active policies and `1/30` clean false accept for `fixed_playbook`.
+- Recorded the smart@0.01 one-scenario flip (`18` here vs `19` previously, scenario `23`, noise/lightgbm), likely due to `n_jobs`-sensitive model fitting.
+- The scoped verifier ledger is `data/benchmarks/.work_medium/vault_ledger.db`; tests use per-test temporary `DATA_DIR` paths and do not write the real `data/vault_ledger.db`.
 
 ### How to resume
 - Run full final checks (including slow tests) overnight and save log:

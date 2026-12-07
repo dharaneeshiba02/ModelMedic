@@ -117,7 +117,7 @@ def test_benchmark_tiny_e2e_resume_ablation_and_vault_audit(
     assert all(int(v) == 0 for v in dn["attempts_count"].to_list())
 
     # Vault audit: at most 1 read per run_id, and 0 for do_nothing
-    ledger = VaultAccess(ledger_path=work_dir / "verifier_ledger.db")
+    ledger = VaultAccess(ledger_path=work_dir / "vault_ledger.db")
     counts_by_run = Counter(entry.run_id for entry in ledger.audit_log)
     for row in df.to_dicts():
         rid = str(row["run_id"])
@@ -270,7 +270,7 @@ def test_benchmark_no_resume_resets_scoped_vault_ledger(
     first_run_id = str(
         first.results_df.filter(pl.col("policy") != "do_nothing")["run_id"][0]
     )
-    stale_ledger = VaultAccess(ledger_path=work_dir / "verifier_ledger.db")
+    stale_ledger = VaultAccess(ledger_path=work_dir / "vault_ledger.db")
     stale_ledger.authorize_read(first_run_id, purpose="stale_test_entry")
     clear_pipeline_cache()
     second = run_benchmark_grid(

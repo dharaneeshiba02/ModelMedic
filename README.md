@@ -83,11 +83,22 @@ Headline measurements from the **99-scenario powered end-to-end benchmark** (`20
 | `do_nothing` | 99 | 0 | 0.0% `[0.0%, 0.0%]` | +0.0000 `[+0.0000, +0.0000]` | 0.0% `[0.0%, 0.0%]` | +0.0000 `[+0.0000, +0.0000]` |
 | `fixed_playbook` | 99 | 25 | **25.2%** `[17.2%, 33.3%]` | **+0.0214** `[+0.0135, +0.0299]` | 96.0% `[80.5%, 99.3%]` | +0.0766 `[+0.0600, +0.0958]` |
 | `smart` | 99 | 21 | 21.2% `[12.1%, 29.3%]` | +0.0161 `[+0.0089, +0.0230]` | 100.0% `[84.5%, 100.0%]` | +0.0744 `[+0.0551, +0.1000]` |
-| `smart@0.01` | 99 | 19 | 19.2% `[12.1%, 26.8%]` | +0.0152 `[+0.0079, +0.0227]` | 100.0% `[83.2%, 100.0%]` | +0.0800 `[+0.0585, +0.1070]` |
+| `smart@0.01` | 99 | 18 | 18.2% `[11.1%, 25.2%]` | +0.0143 `[+0.0075, +0.0224]` | 100.0% `[82.4%, 100.0%]` | +0.0810 `[+0.0568, +0.1053]` |
 | `try_everything` | 99 | 24 | 24.2% `[16.2%, 32.3%]` | +0.0217 `[+0.0140, +0.0304]` | 95.8% `[79.8%, 99.3%]` | +0.0862 `[+0.0687, +0.1029]` |
 | `random` | 99 | 15 | 15.2% `[8.1%, 22.2%]` | +0.0093 `[+0.0046, +0.0150]` | 100.0% `[79.6%, 100.0%]` | +0.0498 `[+0.0327, +0.0720]` |
 
-- **Run-to-run variation note:** On the fresh unpatched benchmark run (`data/benchmarks/benchmark_runs_medium.parquet`), `fixed_playbook` accepted `25/99` (`25.2%`) vs `26/99` (`26.3%`) in the earlier patched run. Comparing both runs shows `1` scenario differed (`noise__synth_credit_tabular__hist_gbm__noisy_labels_asymmetric__0.20__s245`), with `attempts_count=3` in both (`stop_patience` did not cause it); VAULT `verifier_gain` shifted from `+0.0660` (`[+0.0189, +0.1132]`) to `+0.0377` (`[-0.0189, +0.0899]`).
+- **Accept rates by stratum:** The injected-failure set has `69` scenarios: noise `28`, shift `28`, and subgroup `13`. Subgroup has only `13` scenarios because subgroup drops rarely appear with tree models.
+
+| Policy | All 99 | Injected 69 | Clean 30 | Clean false alarms | Clean false accepts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `do_nothing` | 0/99 (0.0%) | 0/69 (0.0%) | 0/30 (0.0%) | 0/30 (0.0%) | 0/30 (0.0%) |
+| `fixed_playbook` | 25/99 (25.3%) | 24/69 (34.8%) | 1/30 (3.3%) | 6/30 (20.0%) | 1/30 (3.3%) |
+| `random` | 15/99 (15.2%) | 15/69 (21.7%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
+| `smart` | 21/99 (21.2%) | 21/69 (30.4%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
+| `smart@0.01` | 18/99 (18.2%) | 18/69 (26.1%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
+| `try_everything` | 24/99 (24.2%) | 24/69 (34.8%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
+
+- **Setting sensitivity:** `smart@0.01` gave `18/99` accepts here versus `19/99` previously, a one-scenario flip at scenario `23` (`noise`, `lightgbm`), probably from model fits changing with `n_jobs`; borderline decisions are sensitive to that setting.
 - **Detector power & false positives:** Targeted power reached `100%` on materialized subgroup drops (`gap > 0.05`), `>=20%` label noise, and `data_shift_tilt`. On the `30` G1 clean scenarios: `shift_detector` had `0/30` (`0.0%`) false positives; on `clean, well-specified` runs (`n=24`), `subgroup_detector` and `noise_detector` each had `1/24` (`4.2%`, Wilson `[0.7%, 20.2%]`), whereas on `clean, misspecified` runs (`n=6`, `logreg` on nonlinear subgroup data), both fired `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`).
 - **Verifier calibration:** `0/105` (`0.0%`, Wilson `[0.0%, 3.5%]`) false accepts and `0/108` (`0.0%`, `[0.0%, 3.4%]`) Winner's Curse false accepts (measured with `verifier_bootstrap_resamples=200`, the code default, not `100`). Increasing VAULT allocation from `10%` to `20%` increased True Accept Rate from `10.0% -> 33.3%` on `30%` noise and `6.7% -> 20.0%` on subgroup underrepresentation.
 - **Benchmark settings:** The G1 medium benchmark used `repair_isolation="inproc"` (so no hard-kill subprocess timeout in the benchmark), `verifier_bootstrap_resamples=100` (vs default `200`), `chooser_max_attempts=3`, `detector_min_group_size=30`, and `seed=42`.
@@ -96,11 +107,12 @@ Headline measurements from the **99-scenario powered end-to-end benchmark** (`20
 ### Where It Did Not Work / Limitations
 1. **Learned chooser vs. fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`), but **lost to `fixed_playbook`** (`-0.0053`, CI `[-0.0098, -0.0009]`), which encodes our own measured empirical findings.
 2. **Noise detector confuses model misspecification with label noise:** On `clean, misspecified` runs (`logreg` on `synth_binary_subpop`/`synth_multiclass_subpop`), `noise_detector` fired on `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`) at `10.1%–18.7%` estimated noise with `0.72–0.75` group concentration, vs `1/24` (`4.2%`, `[0.7%, 20.2%]`) on `clean, well-specified` runs.
-3. **Subgroup scenarios rarely materialize for boosted models:** `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), and `random_forest` (`3/12 = 25.0%`) rarely materialized subgroup drops vs `logreg` (`6/7 = 85.7%`).
+3. **Subgroup scenarios rarely materialize for boosted models:** The benchmark has only `13` subgroup scenarios because subgroup drops rarely appear with tree models. Materialization was `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), and `random_forest` (`3/12 = 25.0%`) vs `logreg` (`6/7 = 85.7%`).
 4. **Quota shortfalls (`6` per `family x model`):** `noise` (`logreg` `5/6`, `random_forest` `5/6`), `subgroup` (`random_forest` `3/6`, `xgboost` `2/6`, `hist_gbm` `1/6`, `lightgbm` `1/6`), and `shift` (`logreg` `5/6`, `hist_gbm` `5/6`) fell below quota within `12` tries.
 5. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data.
 6. **Model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without `>2%` majority-group harm, and ModelMedic has no model-family-switch repair yet.
 7. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout); Verifier power depends directly on VAULT sample size.
+8. **Setting-sensitive borderline decisions:** `smart@0.01` gave `18/99` accepts here versus `19/99` previously; the one-scenario flip was scenario `23` (`noise`, `lightgbm`), probably from model fits changing with `n_jobs`.
 
 ---
 
@@ -159,7 +171,8 @@ Headline measurements from the **99-scenario powered end-to-end benchmark** (`20
 
 6. **Run the benchmark, scaling harness, and report builder:**
    ```powershell
-   # Resumable chunked benchmark (writes to data/benchmarks/benchmark_runs_<size>.parquet and .log)
+   # Resumable chunked benchmark (writes to data/benchmarks/benchmark_runs_<size>.parquet and .log;
+   # the verifier ledger is data/benchmarks/.work_<size>/vault_ledger.db)
    python scripts\run_benchmark.py --size medium --out data\benchmarks
    # Scaling curve (1k, 10k, 100k rows)
    python scripts\run_scaling.py --sizes 1000 10000 100000 | Tee-Object -FilePath data\benchmarks\scaling_ps.log

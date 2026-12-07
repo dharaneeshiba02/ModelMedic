@@ -253,6 +253,7 @@ def export_benchmark_report(
     ]
 
     if overall_tbl:
+        assert df_g1 is not None
         sections.append(
             _md_table(
                 [
@@ -286,7 +287,39 @@ def export_benchmark_report(
                 ],
             )
         )
+        accept_strata_rows: list[list[str]] = []
+        for overall_row in overall_tbl:
+            policy = str(overall_row["policy"])
+            policy_df = df_g1.filter(pl.col("policy") == policy)
+            injected_df = policy_df.filter(pl.col("failure_family") != "clean")
+            clean_df = policy_df.filter(pl.col("failure_family") == "clean")
+            clean_false_alarm = (
+                0
+                if policy == "do_nothing"
+                else clean_df.filter(pl.col("attempts_count") > 0).height
+            )
+            clean_false_accept = clean_df.filter(pl.col("accepted")).height
+
+            def _rate_cell(count: int, total: int) -> str:
+                return f"{count}/{total} ({count / total:.1%})" if total else "0/0 (0.0%)"
+
+            accept_strata_rows.append([
+                f"`{policy}`",
+                _rate_cell(int(overall_row["n_accepted"]), policy_df.height),
+                _rate_cell(int(injected_df["accepted"].sum()), injected_df.height),
+                _rate_cell(int(clean_df["accepted"].sum()), clean_df.height),
+                _rate_cell(clean_false_alarm, clean_df.height),
+                _rate_cell(clean_false_accept, clean_df.height),
+            ])
+
         sections.extend([
+            "### Accept Rates by Scenario Stratum",
+            "Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `13`. Subgroup has only `13` scenarios because subgroup drops rarely appear with tree models.",
+            _md_table(
+                ["Policy", "All 99", "Injected 69", "Clean 30", "Clean false alarms", "Clean false accepts"],
+                accept_strata_rows,
+            ),
+            "",
             "### Clean False-Alarm Rate by Model Specification (`n=30` G1 clean scenarios)",
             _md_table(
                 ["Stratum", "N", "Subgroup FP [Wilson 95% CI]", "Noise FP [Wilson 95% CI]", "Shift FP [Wilson 95% CI]"],
@@ -415,14 +448,14 @@ def export_benchmark_report(
     sections.extend([
         "",
         "## Where It Did Not Work (Honest Limitations)",
-        "1. **Learned chooser vs fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`), but **lost to `fixed_playbook`** (`-0.0059`, CI `[-0.0106, -0.0015]`), which encodes our own measured empirical findings.",
+        "1. **Learned chooser vs fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`), but **lost to `fixed_playbook`** (`-0.0053`, CI `[-0.0098, -0.0009]`), which encodes our own measured empirical findings.",
         "2. **Noise detector confuses model misspecification with label noise:** On `clean, misspecified` runs (`logreg` on `synth_binary_subpop`/`synth_multiclass_subpop`), `noise_detector` fired on `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`) at `10.1%–18.7%` estimated noise with `0.72–0.75` group concentration, vs `1/24` (`4.2%`, `[0.7%, 20.2%]`) on `clean, well-specified` runs.",
-        "3. **Subgroup scenarios rarely materialize for boosted models:** `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), and `random_forest` (`3/12 = 25.0%`) rarely materialized subgroup drops vs `logreg` (`6/7 = 85.7%`).",
+        "3. **Subgroup scenarios rarely materialize for boosted models:** The benchmark has only `13` subgroup scenarios because subgroup drops rarely appear with tree models. Materialization was `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), and `random_forest` (`3/12 = 25.0%`) vs `logreg` (`6/7 = 85.7%`).",
         "4. **Quota shortfalls (`6` per `family x model`):** `noise` (`logreg` `5/6`, `random_forest` `5/6`), `subgroup` (`random_forest` `3/6`, `xgboost` `2/6`, `hist_gbm` `1/6`, `lightgbm` `1/6`), and `shift` (`logreg` `5/6`, `hist_gbm` `5/6`) fell below quota within `12` tries.",
         "5. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data.",
         "6. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without >2% majority-group harm, and ModelMedic has no model-family-switch repair yet.",
         "7. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout).",
-        "8. **Playbook accept-count variation (`26/99` vs `25/99`):** Comparing the earlier patched run (`26/99`) and fresh unpatched run (`25/99`) shows `1` scenario differed (`noise__synth_credit_tabular__hist_gbm__noisy_labels_asymmetric__0.20__s245`), with `attempts_count=3` in both runs (`stop_patience` did not cause it); holdout `verifier_gain` shifted from `+0.0660` (`[+0.0189, +0.1132]`) to `+0.0377` (`[-0.0189, +0.0899]`) under `verifier_bootstrap_resamples=100`.",
+        "8. **Setting-sensitive borderline decisions:** `smart@0.01` gave `18/99` accepts here versus `19/99` previously; the one-scenario flip was scenario `23` (`noise`, `lightgbm`), probably from model fits changing with `n_jobs`. Borderline decisions are therefore sensitive to that setting.",
         "",
         "## Charts",
         f"- Generated `{len(charts)}` chart(s): " + (", ".join(f"`{c.name}`" for c in charts) if charts else "_skipped (`matplotlib` optional dependency not installed)_."),

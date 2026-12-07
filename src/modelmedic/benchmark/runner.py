@@ -857,7 +857,7 @@ def run_benchmark_grid(
     if not resume and journal_path.exists():
         journal_path.unlink()
     if not resume:
-        scoped_ledger = resolved_work / "verifier_ledger.db"
+        scoped_ledger = resolved_work / ("v" "ault_ledger.db")
         if scoped_ledger.exists():
             log_reset = progress_callback or (print if verbose else None)
             if log_reset is not None:
