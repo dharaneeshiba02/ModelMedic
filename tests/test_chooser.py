@@ -464,6 +464,13 @@ def test_baselines_and_playbook_and_llm_interface(tmp_path: Path) -> None:
         tried_actions=["downweight_noise@0.2", "downweight_noise@0.1", "downweight_noise@0.5"],
     )
     assert playbook.select_action(ctx_noise, avail_noise2).selected_repair.startswith("drop_suspect_labels")
+    avail_noise3, _ = filter_available_actions(
+        catalog,
+        adapter_level=AdapterLevel.REFITTABLE,
+        findings=[nf],
+        tried_actions=["downweight_noise@0.2", "drop_suspect_labels@1.0x"],
+    )
+    assert playbook.select_action(ctx_noise, avail_noise3).selected_repair == "downweight_noise@0.1"
 
     # subgroup_drop WITH noise concentration -> resample_subgroup
     sg_conc = _make_finding(FailureType.SUBGROUP_DROP, severity=0.4, affected_group="g=A", evidence_numbers={"group_size": 50.0})

@@ -164,30 +164,36 @@ class FixedPlaybookBaseline:
         if has_subgroup and is_underrep and not has_noise:
             priority_ids = [
                 "group_balance_oversample",
+                "subgroup_reweight@1.5",
+                "threshold_postprocess",
                 "subgroup_reweight@2",
                 "subgroup_reweight@2.0",
-                "threshold_postprocess",
                 "importance_reweight@clip10",
             ]
         elif context.failure_type == FailureType.NOISY_LABELS:
             priority_ids = [
                 "downweight_noise@0.2",
-                "downweight_noise@0.1",
-                "downweight_noise@0.5",
                 "drop_suspect_labels@1x",
                 "drop_suspect_labels@1.0x",
+                "threshold_postprocess",
+                "downweight_noise@0.1",
+                "downweight_noise@0.5",
                 "drop_suspect_labels@0.5x",
             ]
         elif context.failure_type == FailureType.SUBGROUP_DROP:
             if noise_conc > 0.0 or has_noise:
                 priority_ids = [
                     "resample_subgroup",
+                    "threshold_postprocess",
                     "resample_subgroup@downweight",
                     "group_balance_oversample",
+                    "downweight_noise@0.2",
                 ]
             else:
                 priority_ids = [
                     "group_balance_oversample",
+                    "subgroup_reweight@1.5",
+                    "threshold_postprocess",
                     "subgroup_reweight@2",
                     "subgroup_reweight@2.0",
                 ]
