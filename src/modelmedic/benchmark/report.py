@@ -330,6 +330,54 @@ def export_benchmark_report(
                 ],
             ),
         ])
+        if "dataset_name" in df_g1.columns:
+            stratum_rows: list[list[str]] = []
+            for s_label, s_df in (
+                ("Small-data (`synth_credit_tabular`, 1,400 rows)", df_g1.filter(pl.col("dataset_name") == "synth_credit_tabular")),
+                ("Powered datasets (`>=10,000` rows)", df_g1.filter(pl.col("dataset_name") != "synth_credit_tabular")),
+            ):
+                if s_df.height == 0:
+                    continue
+                for pol_name in ("fixed_playbook", "fixed_playbook_v2", "smart", "try_everything"):
+                    p_df = s_df.filter(pl.col("policy") == pol_name)
+                    if p_df.height == 0:
+                        continue
+                    n_p = p_df.height
+                    n_acc = p_df.filter(pl.col("accepted")).height
+                    mean_g = float(p_df["final_gain"].mean())  # type: ignore[arg-type]
+                    stratum_rows.append([
+                        s_label,
+                        f"`{pol_name}`",
+                        str(n_p),
+                        f"{n_acc} ({n_acc / n_p:.1%})",
+                        f"{mean_g:+.4f}",
+                    ])
+            if stratum_rows:
+                sections.extend([
+                    "### Small-Data Stratum vs Powered Datasets",
+                    _md_table(
+                        ["Dataset Stratum", "Policy", "N", "Accepted (Rate)", "Mean Final Gain"],
+                        stratum_rows,
+                    ),
+                ])
+
+        sections.extend([
+            "## Why 25/99",
+            "- Decomposition from `scripts/why_25_of_99.py` on `data/benchmarks/benchmark_runs_medium.parquet` (`N=99` scenarios; classes: **(a)** bug, **(b)** repair/routing weakness, **(c)** benchmark-design issue, **(d)** Verifier calibrated as designed):",
+            _md_table(
+                ["Cause / Outcome", "fixed_playbook", "try_everything", "Holdout Gain Range", "Class & Root Explanation"],
+                [
+                    ["ACCEPTED", "25", "24", "`[+0.0207, +0.1862]`", "— (`shift` 16, `noise` 6, `subgroup` 2, `clean` 1 under `fixed_playbook`)"],
+                    ["No failure detected", "25", "25", "—", "**(c)/(d)** `24/30` clean scenarios rightly skipped; `1/13` subgroup had `<0.05` gap on full VAL."],
+                    ["B2: gain < 0.01 & CI includes 0", "15", "18", "`[-0.0476, +0.0058]`", "**(b)** `fixed_playbook` spent all 3 attempts on `downweight_noise` for asymmetric noise (`s51`, `s346`); **(c)/(d)** model robust to `20%` noise."],
+                    ["B4: gain too small & harm > 0.02", "10", "10", "`[-0.0357, +0.0182]`", "**(c)** Out-of-support `mean_scale` shift unrepairable without labeled shifted data + `logreg` misspecification; **(d)** harm guard."],
+                    ["B2b: gain >= 0.01 but CI includes 0", "8", "8", "`[+0.0110, +0.0562]`", "**(c)** All `8/8` on `synth_credit_tabular` (`1,400` rows, `~280` holdout rows -> wide 95% CIs); **(d)** calibrated CI rule."],
+                    ["B3: harm elsewhere > 0.02", "7", "7", "`[+0.0122, +0.1532]`", "**(b)** `subgroup_reweight@2.0` / `resample_subgroup` excess harm; **(c)** `logreg` misspecification (`s9042`, `s9057`)."],
+                    ["A: no VAL improvement", "6", "6", "—", "**(c)/(d)** Mild noise / unrecoverable shift; holdout not read."],
+                    ["Critic veto / B2c (< 0.01 margin)", "3", "1", "`+0.0097` (B2c)", "**(b)** `s246` vetoed on `drop_suspect_labels` before reaching `threshold_postprocess` (`+0.0855`)."],
+                ],
+            ),
+        ])
     else:
         sections.append("_No G1 end-to-end Parquet found._\n")
 

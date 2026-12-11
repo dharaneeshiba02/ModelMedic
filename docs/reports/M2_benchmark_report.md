@@ -26,11 +26,11 @@
 | Policy | N | Accepted | Accept Rate [95% CI] | Mean Final Gain [95% CI] | Targeted TEST+ Share [Wilson 95% CI] | Accepted Targeted TEST Gain [95% CI] | Accepted Overall TEST Gain [95% CI] | Clean Needless | Mean Attempts | Mean Time (s) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `do_nothing` | 99 | 0 | 0.0% `[0.0%, 0.0%]` | +0.0000 `[+0.0000, +0.0000]` | 0.0% `[0.0%, 0.0%]` | +0.0000 `[+0.0000, +0.0000]` | +0.0000 `[+0.0000, +0.0000]` | 0.0% | 0.00 | 0.00 |
-| `fixed_playbook` | 99 | 25 | 25.3% `[17.2%, 33.3%]` | +0.0214 `[+0.0135, +0.0299]` | 96.0% `[80.5%, 99.3%]` | +0.0766 `[+0.0600, +0.0958]` | +0.0775 `[+0.0576, +0.0974]` | 20.0% | 2.23 | 2.54 |
-| `random` | 99 | 15 | 15.2% `[8.1%, 22.2%]` | +0.0093 `[+0.0046, +0.0150]` | 100.0% `[79.6%, 100.0%]` | +0.0498 `[+0.0327, +0.0720]` | +0.0471 `[+0.0273, +0.0698]` | 20.0% | 1.84 | 2.09 |
-| `smart` | 99 | 21 | 21.2% `[12.1%, 29.3%]` | +0.0161 `[+0.0089, +0.0230]` | 100.0% `[84.5%, 100.0%]` | +0.0744 `[+0.0551, +0.1000]` | +0.0741 `[+0.0526, +0.0974]` | 20.0% | 2.24 | 2.33 |
-| `smart@0.01` | 99 | 18 | 18.2% `[11.1%, 25.2%]` | +0.0143 `[+0.0075, +0.0224]` | 100.0% `[82.4%, 100.0%]` | +0.0810 `[+0.0568, +0.1053]` | +0.0807 `[+0.0567, +0.1051]` | 20.0% | 2.24 | 2.30 |
-| `try_everything` | 99 | 24 | 24.2% `[16.2%, 32.3%]` | +0.0217 `[+0.0140, +0.0304]` | 95.8% `[79.8%, 99.3%]` | +0.0862 `[+0.0687, +0.1029]` | +0.0857 `[+0.0673, +0.1035]` | 20.0% | 2.24 | 2.31 |
+| `fixed_playbook` | 99 | 25 | 25.3% `[17.2%, 33.3%]` | +0.0214 `[+0.0135, +0.0299]` | 96.0% `[80.5%, 99.3%]` | +0.0766 `[+0.0600, +0.0958]` | +0.0775 `[+0.0576, +0.0974]` | 20.0% | 2.23 | 4.13 |
+| `random` | 99 | 14 | 14.1% `[7.1%, 21.2%]` | +0.0087 `[+0.0041, +0.0149]` | 100.0% `[78.5%, 100.0%]` | +0.0510 `[+0.0317, +0.0741]` | +0.0480 `[+0.0279, +0.0737]` | 20.0% | 1.84 | 3.39 |
+| `smart` | 99 | 21 | 21.2% `[12.1%, 29.3%]` | +0.0161 `[+0.0089, +0.0230]` | 100.0% `[84.5%, 100.0%]` | +0.0744 `[+0.0551, +0.1000]` | +0.0741 `[+0.0526, +0.0974]` | 20.0% | 2.24 | 3.80 |
+| `smart@0.01` | 99 | 18 | 18.2% `[11.1%, 25.2%]` | +0.0143 `[+0.0075, +0.0224]` | 100.0% `[82.4%, 100.0%]` | +0.0810 `[+0.0568, +0.1053]` | +0.0807 `[+0.0567, +0.1051]` | 20.0% | 2.24 | 3.69 |
+| `try_everything` | 99 | 24 | 24.2% `[16.2%, 32.3%]` | +0.0217 `[+0.0140, +0.0304]` | 95.8% `[79.8%, 99.3%]` | +0.0862 `[+0.0687, +0.1029]` | +0.0857 `[+0.0673, +0.1035]` | 20.0% | 2.24 | 3.68 |
 
 ### Accept Rates by Scenario Stratum
 Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `13`. Subgroup has only `13` scenarios because subgroup drops rarely appear with tree models.
@@ -38,7 +38,7 @@ Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `
 | --- | --- | --- | --- | --- | --- |
 | `do_nothing` | 0/99 (0.0%) | 0/69 (0.0%) | 0/30 (0.0%) | 0/30 (0.0%) | 0/30 (0.0%) |
 | `fixed_playbook` | 25/99 (25.3%) | 24/69 (34.8%) | 1/30 (3.3%) | 6/30 (20.0%) | 1/30 (3.3%) |
-| `random` | 15/99 (15.2%) | 15/69 (21.7%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
+| `random` | 14/99 (14.1%) | 14/69 (20.3%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
 | `smart` | 21/99 (21.2%) | 21/69 (30.4%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
 | `smart@0.01` | 18/99 (18.2%) | 18/69 (26.1%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
 | `try_everything` | 24/99 (24.2%) | 24/69 (34.8%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
@@ -50,13 +50,36 @@ Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `
 | `clean, well-specified` | 24 | `1/24 (4.2%)` `[0.7%, 20.2%]` | `1/24 (4.2%)` `[0.7%, 20.2%]` | `0/24 (0.0%)` `[0.0%, 13.8%]` |
 | `clean, misspecified` (`logreg` on subpop) | 6 | `4/6 (66.7%)` `[30.0%, 90.3%]` | `4/6 (66.7%)` `[30.0%, 90.3%]` | `0/6 (0.0%)` `[0.0%, 39.0%]` |
 
+### Small-Data Stratum vs Powered Datasets
+| Dataset Stratum | Policy | N | Accepted (Rate) | Mean Final Gain |
+| --- | --- | --- | --- | --- |
+| Small-data (`synth_credit_tabular`, 1,400 rows) | `fixed_playbook` | 41 | 9 (22.0%) | +0.0189 |
+| Small-data (`synth_credit_tabular`, 1,400 rows) | `smart` | 41 | 9 (22.0%) | +0.0153 |
+| Small-data (`synth_credit_tabular`, 1,400 rows) | `try_everything` | 41 | 9 (22.0%) | +0.0189 |
+| Powered datasets (`>=10,000` rows) | `fixed_playbook` | 58 | 16 (27.6%) | +0.0231 |
+| Powered datasets (`>=10,000` rows) | `smart` | 58 | 12 (20.7%) | +0.0167 |
+| Powered datasets (`>=10,000` rows) | `try_everything` | 58 | 15 (25.9%) | +0.0236 |
+
+## Why 25/99
+- Decomposition from `scripts/why_25_of_99.py` on `data/benchmarks/benchmark_runs_medium.parquet` (`N=99` scenarios; classes: **(a)** bug, **(b)** repair/routing weakness, **(c)** benchmark-design issue, **(d)** Verifier calibrated as designed):
+| Cause / Outcome | fixed_playbook | try_everything | Holdout Gain Range | Class & Root Explanation |
+| --- | --- | --- | --- | --- |
+| ACCEPTED | 25 | 24 | `[+0.0207, +0.1862]` | — (`shift` 16, `noise` 6, `subgroup` 2, `clean` 1 under `fixed_playbook`) |
+| No failure detected | 25 | 25 | — | **(c)/(d)** `24/30` clean scenarios rightly skipped; `1/13` subgroup had `<0.05` gap on full VAL. |
+| B2: gain < 0.01 & CI includes 0 | 15 | 18 | `[-0.0476, +0.0058]` | **(b)** `fixed_playbook` spent all 3 attempts on `downweight_noise` for asymmetric noise (`s51`, `s346`); **(c)/(d)** model robust to `20%` noise. |
+| B4: gain too small & harm > 0.02 | 10 | 10 | `[-0.0357, +0.0182]` | **(c)** Out-of-support `mean_scale` shift unrepairable without labeled shifted data + `logreg` misspecification; **(d)** harm guard. |
+| B2b: gain >= 0.01 but CI includes 0 | 8 | 8 | `[+0.0110, +0.0562]` | **(c)** All `8/8` on `synth_credit_tabular` (`1,400` rows, `~280` holdout rows -> wide 95% CIs); **(d)** calibrated CI rule. |
+| B3: harm elsewhere > 0.02 | 7 | 7 | `[+0.0122, +0.1532]` | **(b)** `subgroup_reweight@2.0` / `resample_subgroup` excess harm; **(c)** `logreg` misspecification (`s9042`, `s9057`). |
+| A: no VAL improvement | 6 | 6 | — | **(c)/(d)** Mild noise / unrecoverable shift; holdout not read. |
+| Critic veto / B2c (< 0.01 margin) | 3 | 1 | `+0.0097` (B2c) | **(b)** `s246` vetoed on `drop_suspect_labels` before reaching `threshold_postprocess` (`+0.0855`). |
+
 ### Paired Differences
 | Comparison | N | Diff Final Gain [95% CI] | Diff Accept Rate [95% CI] | Diff TEST Gain [95% CI] | Verdict |
 | --- | --- | --- | --- | --- | --- |
-| `smart_vs_fixed_playbook` | 99 | -0.0053 `[-0.0098, -0.0009]` | -0.0404 `[-0.1111, +0.0303]` | -0.0021 `[-0.0080, +0.0032]` | **loss** |
-| `smart_vs_random` | 99 | +0.0068 `[+0.0005, +0.0131]` | +0.0606 `[-0.0053, +0.1313]` | +0.0078 `[+0.0008, +0.0158]` | **win** |
-| `smart@0.01_vs_fixed_playbook` | 99 | -0.0070 `[-0.0126, -0.0020]` | -0.0707 `[-0.1414, +0.0000]` | -0.0025 `[-0.0085, +0.0028]` | **loss** |
-| `smart@0.01_vs_random` | 99 | +0.0050 `[-0.0015, +0.0114]` | +0.0303 `[-0.0404, +0.0909]` | +0.0074 `[+0.0004, +0.0155]` | **tie** |
+| `smart_vs_fixed_playbook` | 99 | -0.0053 `[-0.0098, -0.0009]` | -0.0404 `[-0.1111, +0.0303]` | -0.0023 `[-0.0080, +0.0031]` | **loss** |
+| `smart_vs_random` | 99 | +0.0074 `[+0.0009, +0.0139]` | +0.0707 `[+0.0000, +0.1414]` | +0.0077 `[+0.0006, +0.0157]` | **win** |
+| `smart@0.01_vs_fixed_playbook` | 99 | -0.0070 `[-0.0126, -0.0020]` | -0.0707 `[-0.1414, +0.0000]` | -0.0027 `[-0.0086, +0.0028]` | **loss** |
+| `smart@0.01_vs_random` | 99 | +0.0057 `[-0.0003, +0.0119]` | +0.0404 `[-0.0303, +0.1010]` | +0.0072 `[+0.0002, +0.0154]` | **tie** |
 
 
 ## (d) Offline Chooser LODO & LOFO Generalization

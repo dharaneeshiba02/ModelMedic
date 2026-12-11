@@ -38,7 +38,7 @@ flowchart TD
     S --> DET["Detectors (TRAIN & VAL only): subgroup, noise, shift"]
     DET -->|"No findings"| NOF["NO_FAILURE_DETECTED (original kept)"]
     DET -->|"Findings"| DIAG["Diagnostics (VAL/TRAIN sample): error, Fairlearn, SHAP/perm"]
-    DIAG --> CH["Chooser (fixed_playbook / smart bandit / random)"]
+    DIAG --> CH["Chooser (fixed_playbook / fixed_playbook_v2 / smart bandit / random)"]
     CH -->|"STOP or budget/plateau"| CRIT["Deterministic Critic (VAL sanity check)"]
     CH -->|"Select action"| REP["Execute Repair (isolated process/inproc on TRAIN/VAL)"]
     REP -->|"VAL reward + Stop Rules"| CH
@@ -101,7 +101,22 @@ Headline measurements from the **99-scenario powered end-to-end benchmark** (`20
 - **Setting sensitivity:** `smart@0.01` gave `18/99` accepts here versus `19/99` previously, a one-scenario flip at scenario `23` (`noise`, `lightgbm`), probably from model fits changing with `n_jobs`; borderline decisions are sensitive to that setting.
 - **Detector power & false positives:** Targeted power reached `100%` on materialized subgroup drops (`gap > 0.05`), `>=20%` label noise, and `data_shift_tilt`. On the `30` G1 clean scenarios: `shift_detector` had `0/30` (`0.0%`) false positives; on `clean, well-specified` runs (`n=24`), `subgroup_detector` and `noise_detector` each had `1/24` (`4.2%`, Wilson `[0.7%, 20.2%]`), whereas on `clean, misspecified` runs (`n=6`, `logreg` on nonlinear subgroup data), both fired `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`).
 - **Verifier calibration:** `0/105` (`0.0%`, Wilson `[0.0%, 3.5%]`) false accepts and `0/108` (`0.0%`, `[0.0%, 3.4%]`) Winner's Curse false accepts (measured with `verifier_bootstrap_resamples=200`, the code default, not `100`). Increasing VAULT allocation from `10%` to `20%` increased True Accept Rate from `10.0% -> 33.3%` on `30%` noise and `6.7% -> 20.0%` on subgroup underrepresentation.
-- **Benchmark settings:** The G1 medium benchmark used `repair_isolation="inproc"` (so no hard-kill subprocess timeout in the benchmark), `verifier_bootstrap_resamples=100` (vs default `200`), `chooser_max_attempts=3`, `detector_min_group_size=30`, and `seed=42`.
+- **Benchmark settings:** The G1 medium benchmark used `repair_isolation="inproc"` (so no hard-kill subprocess timeout in the benchmark), `verifier_bootstrap_resamples=100` (vs default `200`), `chooser_max_attempts=3`, `detector_min_group_size=30`, and `seed=42`. *(Note: `fixed_playbook_v2` and the extra `>=10,000`-row `synth_credit_tabular_10k` stratum were added after this 99-scenario run and have no benchmark numbers yet.)*
+
+### Why 25/99
+
+Decomposition of the `99`-scenario `fixed_playbook` run from [scripts/why_25_of_99.py](file:///d:/Project%20Phase%20II/ModelMedic/scripts/why_25_of_99.py) (classes: **(a)** bug, **(b)** repair/routing weakness, **(c)** benchmark-design issue, **(d)** Verifier calibrated as designed):
+
+| Cause / Outcome | `fixed_playbook` | `try_everything` | Class & Explanation |
+| --- | ---: | ---: | --- |
+| **ACCEPTED** | 25 | 24 | — (`shift` 16, `noise` 6, `subgroup` 2, `clean` 1 under `fixed_playbook`) |
+| **No failure detected** | 25 | 25 | **(c)/(d)** `24/30` clean scenarios rightly skipped; `1/13` subgroup had `<0.05` gap on full VAL. |
+| **B2: gain < 0.01 & CI includes 0** | 15 | 18 | **(b)** `fixed_playbook` spent all 3 attempts on `downweight_noise` for asymmetric noise (`s51`, `s346`); **(c)/(d)** model robust to `20%` noise. |
+| **B4: gain too small & harm > 0.02** | 10 | 10 | **(c)** Out-of-support `mean_scale` shift unrepairable without labeled shifted data + `logreg` misspecification; **(d)** harm guard. |
+| **B2b: gain >= 0.01 but CI includes 0** | 8 | 8 | **(c)** All `8/8` on `synth_credit_tabular` (`1,400` rows, `~280` VAULT rows -> wide 95% CIs); **(d)** calibrated CI rule. |
+| **B3: harm elsewhere > 0.02** | 7 | 7 | **(b)** `subgroup_reweight@2.0` / `resample_subgroup` excess harm; **(c)** `logreg` misspecification (`s9042`, `s9057`). |
+| **A: no VAL improvement** | 6 | 6 | **(c)/(d)** Mild noise / unrecoverable shift; VAULT not read. |
+| **Critic veto / B2c (< 0.01 margin)** | 3 | 1 | **(b)** `s246` vetoed on `drop_suspect_labels` before reaching `threshold_postprocess`. |
 - **Scaling:** Medians `1.5 s` (`1k`), `1.8 s` (`10k`), `3.2 s` (`100k`) for the full pipeline (`3` repeats, warm-up excluded, one idle laptop); several stages are capped so this does not show scaling beyond `100k`; `1M` (`--include-1m`) not run. **Memory:** process resident memory, measured in one process, includes earlier runs (max seen `727.7 MB`).
 
 ### Where It Did Not Work / Limitations
@@ -172,9 +187,9 @@ Headline measurements from the **99-scenario powered end-to-end benchmark** (`20
 
 6. **Run the benchmark, scaling harness, and report builder:**
    ```powershell
-   # Resumable chunked benchmark (writes to data/benchmarks/benchmark_runs_<size>.parquet and .log;
-   # the verifier ledger is data/benchmarks/.work_<size>/vault_ledger.db)
-   python scripts\run_benchmark.py --size medium --out data\benchmarks
+   # Resumable chunked benchmark (default --seed 42 -> data/benchmarks/benchmark_runs_<size>.parquet;
+   # custom seeds write _s<seed> and keep separate ledgers under data/benchmarks/.work_<size>_s<seed>/vault_ledger.db)
+   python scripts\run_benchmark.py --size medium --out data\benchmarks --seed 42
    # Scaling curve (1k, 10k, 100k rows)
    python scripts\run_scaling.py --sizes 1000 10000 100000 | Tee-Object -FilePath data\benchmarks\scaling_ps.log
    # Build Markdown/CSV/PNG report from newest data/benchmarks/benchmark_runs_*.parquet
