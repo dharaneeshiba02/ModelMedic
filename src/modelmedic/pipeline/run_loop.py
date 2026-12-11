@@ -24,6 +24,7 @@ from modelmedic.chooser import (
     ActionSpec,
     Chooser,
     FixedPlaybookBaseline,
+    FixedPlaybookV2Baseline,
     RandomBaseline,
     SmartChooser,
     build_action_catalog,
@@ -124,6 +125,8 @@ def _resolve_chooser(
     policy = app_settings.chooser_policy
     if policy == "fixed_playbook":
         return FixedPlaybookBaseline(), "fixed_playbook", None
+    if policy == "fixed_playbook_v2":
+        return FixedPlaybookV2Baseline(), "fixed_playbook_v2", None
     if policy == "random":
         return RandomBaseline(seed=seed), "random", None
 

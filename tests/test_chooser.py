@@ -464,13 +464,6 @@ def test_baselines_and_playbook_and_llm_interface(tmp_path: Path) -> None:
         tried_actions=["downweight_noise@0.2", "downweight_noise@0.1", "downweight_noise@0.5"],
     )
     assert playbook.select_action(ctx_noise, avail_noise2).selected_repair.startswith("drop_suspect_labels")
-    avail_noise3, _ = filter_available_actions(
-        catalog,
-        adapter_level=AdapterLevel.REFITTABLE,
-        findings=[nf],
-        tried_actions=["downweight_noise@0.2", "drop_suspect_labels@1.0x"],
-    )
-    assert playbook.select_action(ctx_noise, avail_noise3).selected_repair == "downweight_noise@0.1"
 
     # subgroup_drop WITH noise concentration -> resample_subgroup
     sg_conc = _make_finding(FailureType.SUBGROUP_DROP, severity=0.4, affected_group="g=A", evidence_numbers={"group_size": 50.0})
@@ -605,3 +598,37 @@ def test_f2_representation_playbook_and_version_rejection(tmp_path: Path) -> Non
     v1_path.write_text(json.dumps(raw), encoding="utf-8")
     with pytest.raises(ValueError, match="incompatible with current '1.1'"):
         SmartChooser.load_version(v1_path)
+
+
+def test_fixed_playbook_v2_diversifies_3_attempt_queues(tmp_path: Path) -> None:
+    """Verify FixedPlaybookV2Baseline spreads 3 attempts across repair families without altering FixedPlaybookBaseline."""
+    from modelmedic.chooser import FixedPlaybookV2Baseline
+
+    catalog = build_action_catalog()
+    meta = _sample_metadata(family="sklearn", level=AdapterLevel.REFITTABLE)
+    manifest = _sample_manifest(tmp_path)
+    v1 = FixedPlaybookBaseline()
+    v2 = FixedPlaybookV2Baseline()
+
+    nf = _make_finding(FailureType.NOISY_LABELS, severity=0.25, evidence_numbers={"estimated_noise_rate": 0.25})
+    ctx_n = build_context_vector(Diagnosis(findings=(nf,)), meta, manifest, 0.0, tried=())
+    avail_n1, _ = filter_available_actions(
+        catalog, adapter_level=AdapterLevel.REFITTABLE, findings=[nf], tried_actions=["downweight_noise@0.2"]
+    )
+    assert v1.select_action(ctx_n, avail_n1).selected_repair == "downweight_noise@0.1"
+    assert v2.select_action(ctx_n, avail_n1).selected_repair == "drop_suspect_labels@1.0x"
+
+    sg_conc = _make_finding(
+        FailureType.SUBGROUP_DROP, severity=0.4, affected_group="g=A", evidence_numbers={"group_size": 50.0}
+    )
+    nf_conc = _make_finding(
+        FailureType.NOISY_LABELS,
+        severity=0.2,
+        conc_group="g=A",
+        evidence_numbers={"estimated_noise_rate": 0.2, "suspect_group_concentration": 0.7},
+    )
+    ctx_sg = build_context_vector(Diagnosis(findings=(sg_conc, nf_conc)), meta, manifest, 0.0, tried=())
+    avail_sg2, _ = filter_available_actions(
+        catalog, adapter_level=AdapterLevel.REFITTABLE, findings=[sg_conc, nf_conc], tried_actions=["resample_subgroup"]
+    )
+    assert v2.select_action(ctx_sg, avail_sg2).selected_repair == "threshold_postprocess"

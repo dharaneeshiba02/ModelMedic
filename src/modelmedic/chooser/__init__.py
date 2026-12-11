@@ -3,6 +3,7 @@
 from modelmedic.chooser.bandit import BANDIT_SCHEMA_VERSION, SmartChooser
 from modelmedic.chooser.baselines import (
     FixedPlaybookBaseline,
+    FixedPlaybookV2Baseline,
     OracleBaseline,
     RandomBaseline,
     TryEverythingBaseline,
@@ -51,6 +52,7 @@ __all__ = [
     "ContextFreeBanditChooser",
     "DEFAULT_REPAIR_ACTION_IDS",
     "FixedPlaybookBaseline",
+    "FixedPlaybookV2Baseline",
     "GRID_SCHEMA_VERSION",
     "LLMOnlySlot",
     "LLM_PAYLOAD_ALLOWLIST_KEYS",
