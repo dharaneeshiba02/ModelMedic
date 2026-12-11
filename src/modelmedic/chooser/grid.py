@@ -142,11 +142,14 @@ def _make_grid_dataset(
     fast_mode: bool = False,
     ratios: tuple[float, float, float, float] | None = None,
 ) -> tuple[SplitManifest, DatasetSettings]:
-    ds_rows = (
-        250
-        if fast_mode
-        else (1400 if dataset_name == "synth_credit_tabular" else max(200, target_rows))
-    )
+    if fast_mode:
+        ds_rows = 250
+    elif dataset_name == "synth_credit_tabular":
+        ds_rows = 1400
+    elif dataset_name == "synth_credit_tabular_10k":
+        ds_rows = max(10_000, target_rows)
+    else:
+        ds_rows = max(200, target_rows)
     ds_dir = root_dir / f"{dataset_name}_s{seed}_n{ds_rows}"
     manifest_dir = ds_dir / "splits"
     pq_path = ds_dir / f"{dataset_name}.parquet"

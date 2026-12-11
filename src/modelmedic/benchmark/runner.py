@@ -17,6 +17,7 @@ from modelmedic.adapters.base import ModelAdapter
 from modelmedic.chooser.bandit import SmartChooser
 from modelmedic.chooser.baselines import (
     FixedPlaybookBaseline,
+    FixedPlaybookV2Baseline,
     RandomBaseline,
     TryEverythingBaseline,
 )
@@ -65,6 +66,8 @@ from modelmedic.types import (
     SplitManifest,
     SplitName,
 )
+
+_BENCHMARK_DATASETS: tuple[str, ...] = (*_GRID_DATASETS, "synth_credit_tabular_10k")
 
 
 def is_model_well_specified(dataset_name: str, model_family: str) -> bool:
@@ -820,7 +823,7 @@ def run_benchmark_grid(
 
     fast_mode = mode in ("tiny", "small")
     resolved_datasets = tuple(datasets) if datasets is not None else (
-        ("synth_binary_subpop", "synth_credit_tabular") if fast_mode else _GRID_DATASETS
+        ("synth_binary_subpop", "synth_credit_tabular") if fast_mode else _BENCHMARK_DATASETS
     )
     resolved_families = tuple(families) if families is not None else (
         ("logreg", "hist_gbm") if fast_mode else _GRID_FAMILIES
@@ -883,7 +886,7 @@ def run_benchmark_grid(
 
     policy_names: list[str] = [
         f"smart@{g:.2f}" if g > 0.0 else "smart" for g in ablation_min_expected_gains
-    ] + ["fixed_playbook", "random", "try_everything", "do_nothing"]
+    ] + ["fixed_playbook", "fixed_playbook_v2", "random", "try_everything", "do_nothing"]
 
     pending_scenarios = sum(
         1 for sc in scenarios if any((str(sc["scenario_id"]), pol) not in rows_by_key for pol in policy_names)
@@ -981,6 +984,9 @@ def run_benchmark_grid(
                 elif pol == "fixed_playbook":
                     chooser_obj = FixedPlaybookBaseline()
                     pol_app = resolved_app.model_copy(update={"chooser_policy": "fixed_playbook"})
+                elif pol == "fixed_playbook_v2":
+                    chooser_obj = FixedPlaybookV2Baseline()
+                    pol_app = resolved_app.model_copy(update={"chooser_policy": "fixed_playbook_v2"})
                 elif pol == "random":
                     chooser_obj = RandomBaseline(seed=sc_seed)
                     pol_app = resolved_app.model_copy(update={"chooser_policy": "random"})

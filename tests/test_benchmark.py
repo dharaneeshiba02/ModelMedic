@@ -619,6 +619,23 @@ def test_build_pinned_benchmark_settings_ignores_ambient_env(
     assert snap["detector_min_group_size"] == 30
 
 
+def test_synth_credit_10k_stratum_and_run_benchmark_seed_cli(tmp_path: Path) -> None:
+    """Verify synth_credit_tabular_10k stays >=10k rows and run_benchmark CLI accepts --seed."""
+    from modelmedic.chooser.grid import _make_grid_dataset
+    from scripts.run_benchmark import _parse_args
+
+    m_small, _ = _make_grid_dataset("synth_credit_tabular", 42, tmp_path / "ds_small", target_rows=12_000, fast_mode=False)
+    m_10k, _ = _make_grid_dataset("synth_credit_tabular_10k", 42, tmp_path / "ds_10k", target_rows=10_000, fast_mode=False)
+    assert sum(m_small.row_counts.values()) == 1400
+    assert sum(m_10k.row_counts.values()) >= 10_000
+
+    ns_def = _parse_args([])
+    ns_s = _parse_args(["--seed", "101", "--size", "medium"])
+    assert ns_def.seed == 42
+    assert ns_s.seed == 101
+    assert ns_s.size == "medium"
+
+
 def test_accept_rate_format_uses_integer_counts_and_round_half_up() -> None:
     assert format_rate_percent(25, 99) == "25.3%"
     assert format_rate_percent(1, 8) == "12.5%"

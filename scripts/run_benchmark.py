@@ -44,17 +44,26 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=Path("data/benchmarks"),
         help="Output directory for Parquet/JSONL/summary files (default: data/benchmarks).",
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Base random seed for scenario generation and models (default: 42).",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
+    seed = int(args.seed)
     out_dir: Path = args.out
     out_dir.mkdir(parents=True, exist_ok=True)
     log_dir = Path("data/benchmarks")
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_path = log_dir / f"benchmark_{args.size}.log"
-    out_parquet = out_dir / f"benchmark_runs_{args.size}.parquet"
+    seed_suffix = "" if seed == 42 else f"_s{seed}"
+    log_path = log_dir / f"benchmark_{args.size}{seed_suffix}.log"
+    out_parquet = out_dir / f"benchmark_runs_{args.size}{seed_suffix}.parquet"
+    work_dir = out_dir / f".work_{args.size}_s{seed}"
 
     stop_flag = False
 
@@ -83,17 +92,17 @@ def main(argv: list[str] | None = None) -> int:
         chooser_grid_rows=400 if args.size == "small" else 20_000,
         chooser_max_attempts=3,
         verifier_bootstrap_resamples=100,
-        random_seed=42,
+        random_seed=seed,
     )
     _emit(
         "[benchmark] effective_settings="
-        + json.dumps(effective_settings_snapshot(settings, seed=42), sort_keys=True)
+        + json.dumps(effective_settings_snapshot(settings, seed=seed), sort_keys=True)
     )
 
     offline_grid = Path("data/chooser_grid_medium.parquet") if args.size in ("medium", "full") else None
     summary = run_benchmark_grid(
         out_parquet_path=out_parquet,
-        work_dir=out_dir / f".work_{args.size}",
+        work_dir=work_dir,
         offline_grid_path=offline_grid,
         app_settings=settings,
         mode=args.size,
@@ -102,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         stop_requested=lambda: stop_flag,
         progress_callback=_emit,
         ablation_min_expected_gains=(0.0, 0.01),
-        seed=42,
+        seed=seed,
         verbose=True,
     )
 
