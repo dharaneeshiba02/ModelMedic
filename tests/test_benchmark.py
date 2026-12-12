@@ -1146,3 +1146,52 @@ def test_sync_calibration_artifacts_fixture_and_failures(tmp_path: Path) -> None
             calibration_json_path=cal_path,
             required_files=req,
         )
+
+
+def test_calibration_artifact_path_repo_anchored_env_and_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Verify calibration artifact path ignores cwd, honors CALIBRATION_ARTIFACT_DIR, and warns on errors."""
+    import logging
+
+    from modelmedic.benchmark.calibration_artifacts import (
+        DEFAULT_CALIBRATION_RUNS_DIR,
+        resolve_calibration_runs_dir,
+        write_calibration_artifact,
+    )
+
+    monkeypatch.delenv("CALIBRATION_ARTIFACT_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    resolved_default = resolve_calibration_runs_dir()
+    assert resolved_default.is_absolute()
+    assert resolved_default == DEFAULT_CALIBRATION_RUNS_DIR
+    assert resolved_default.parent.parent != tmp_path
+
+    # Env var override works even under a shifted cwd
+    env_dir = tmp_path / "env_cal_runs"
+    monkeypatch.setenv("CALIBRATION_ARTIFACT_DIR", str(env_dir))
+    assert resolve_calibration_runs_dir() == env_dir
+    out = write_calibration_artifact(
+        "test_env_override",
+        categories={"check": {"count": 1, "total": 1}},
+        trials=[],
+        settings={"seed": 1},
+    )
+    assert out == env_dir / "test_env_override.json" and out.exists()
+
+    # Failure logs a warning and returns None instead of raising
+    def _boom(*_a: object, **_kw: object) -> None:
+        raise OSError("disk full simulated")
+
+    monkeypatch.setattr(Path, "replace", _boom)
+    with caplog.at_level(logging.WARNING):
+        failed = write_calibration_artifact(
+            "test_write_fail",
+            categories={},
+            trials=[],
+            settings={},
+            out_dir=tmp_path / "fail_dir",
+        )
+    assert failed is None
+    assert any("Failed to write calibration artifact test_write_fail" in rec.message for rec in caplog.records)

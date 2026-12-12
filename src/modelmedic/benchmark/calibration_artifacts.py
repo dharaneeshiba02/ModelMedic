@@ -3,12 +3,28 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CALIBRATION_RUNS_DIR = Path("data/calibration_runs")
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_CALIBRATION_RUNS_DIR = _REPO_ROOT / "data" / "calibration_runs"
+CALIBRATION_ARTIFACT_DIR_ENV = "CALIBRATION_ARTIFACT_DIR"
+
+logger = logging.getLogger(__name__)
+
+
+def resolve_calibration_runs_dir(out_dir: Path | None = None) -> Path:
+    """Resolve calibration artifact directory, anchored to repo root or CALIBRATION_ARTIFACT_DIR."""
+    if out_dir is not None:
+        return out_dir
+    env_override = os.environ.get(CALIBRATION_ARTIFACT_DIR_ENV, "").strip()
+    if env_override:
+        return Path(env_override)
+    return DEFAULT_CALIBRATION_RUNS_DIR
 
 
 def _git_short_commit() -> str:
@@ -31,11 +47,12 @@ def write_calibration_artifact(
     categories: dict[str, Any],
     trials: list[dict[str, Any]],
     settings: dict[str, Any],
-    out_dir: Path = DEFAULT_CALIBRATION_RUNS_DIR,
+    out_dir: Path | None = None,
 ) -> Path | None:
-    """Write calibration study evidence atomically; never raises so test emission stays safe."""
+    """Write calibration study evidence atomically; logs warning and returns None on failure."""
     try:
-        out_dir.mkdir(parents=True, exist_ok=True)
+        target_dir = resolve_calibration_runs_dir(out_dir)
+        target_dir.mkdir(parents=True, exist_ok=True)
         payload = {
             "study": study_name,
             "git_commit": _git_short_commit(),
@@ -44,10 +61,11 @@ def write_calibration_artifact(
             "categories": categories,
             "trials": trials,
         }
-        dest = out_dir / f"{study_name}.json"
-        tmp = out_dir / f".{study_name}.tmp.json"
+        dest = target_dir / f"{study_name}.json"
+        tmp = target_dir / f".{study_name}.tmp.json"
         tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         tmp.replace(dest)
         return dest
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to write calibration artifact %s: %s", study_name, exc)
         return None
