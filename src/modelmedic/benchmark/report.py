@@ -154,6 +154,45 @@ def _compute_provenance(
     }
 
 
+def _is_artifact_source(src: object) -> bool:
+    if not isinstance(src, str) or not src.strip():
+        return False
+    return "sha256:" in src and not src.strip().startswith("transcribed from ")
+
+
+def _derive_d2_calibration_status(d2_study: dict[str, Any]) -> tuple[str, str]:
+    """Return ``(column_header, detailed_status)`` from D2 entry ``source`` fields."""
+    fallback_src = d2_study.get("source")
+    entries: list[tuple[str, object]] = []
+    if isinstance(d2_study.get("false_accept"), dict):
+        entries.append(("false_accept", d2_study["false_accept"].get("source", fallback_src)))
+    if isinstance(d2_study.get("winners_curse"), dict):
+        entries.append(("winners_curse", d2_study["winners_curse"].get("source", fallback_src)))
+    for p_row in d2_study.get("power_vs_holdout_size", []):
+        if isinstance(p_row, dict):
+            entries.append(
+                (
+                    f"power_vs_holdout_size[{p_row.get('holdout_pct', '?')}]",
+                    p_row.get("source", fallback_src),
+                )
+            )
+
+    if not entries:
+        return "Recorded (transcribed, not re-verified)", "Recorded (transcribed, not re-verified)"
+
+    measured = [name for name, src in entries if _is_artifact_source(src)]
+    transcribed = [name for name, src in entries if not _is_artifact_source(src)]
+    if measured and not transcribed:
+        return "Measured (artifact-backed)", "Measured (artifact-backed)"
+    if transcribed and not measured:
+        return "Recorded (transcribed, not re-verified)", "Recorded (transcribed, not re-verified)"
+    return (
+        "Partly measured",
+        f"Partly measured (artifact-backed: {', '.join(measured)}; "
+        f"transcribed, not re-verified: {', '.join(transcribed)})",
+    )
+
+
 def _load_calibration_studies(calibration_json_path: Path | None) -> dict[str, Any]:
     if calibration_json_path is None or not calibration_json_path.exists():
         return {}
@@ -735,8 +774,11 @@ def export_benchmark_report(
 
     sections.extend(["", "## (b) Verifier Calibration"])
     d2_study = cal_data.get("d2_verifier_calibration")
+    d2_col_header = "Recorded (transcribed, not re-verified)"
+    d2_status_detail = "Recorded (transcribed, not re-verified)"
     if isinstance(d2_study, dict) and d2_study.get("false_accept"):
         d2_prov_blk = d2_study.get("provenance", {})
+        d2_col_header, d2_status_detail = _derive_d2_calibration_status(d2_study)
         fa = d2_study["false_accept"]
         wc = d2_study["winners_curse"]
         cal_rows = [
@@ -761,11 +803,12 @@ def export_benchmark_report(
             ])
         sections.extend([
             f"- _Separate calibration study (not part of the `{n_scenarios}`-scenario G1 benchmark): "
+            f"{d2_status_detail}; "
             f"`date={d2_prov_blk.get('date', 'unknown')}`, `verifier_bootstrap_resamples={d2_prov_blk.get('verifier_bootstrap_resamples', '?')}` "
             f"(vs `{g1_ver_resamples if g1_ver_resamples is not None else 'n/a'}` in G1), "
             f"source=`{d2_study.get('source', 'unknown')}`, "
             f"tests: {', '.join(f'`{s}`' for s in d2_prov_blk.get('source_tests', []))}._",
-            _md_table(["Check", "Recorded Result (transcribed, not re-verified)", "95% Wilson CI"], cal_rows),
+            _md_table(["Check", d2_col_header, "95% Wilson CI"], cal_rows),
         ])
     else:
         sections.append("_Separate D2 Verifier calibration study file not loaded._\n")
@@ -1062,7 +1105,7 @@ def export_benchmark_report(
                 for p in d2_study.get("power_vs_holdout_size", [])
             )
             readme_lines.append(
-                f"- **Verifier calibration (separate D2 study, not part of the `{n_scenarios}`-scenario benchmark; `verifier_bootstrap_resamples={d2_ver_resamples}`; `{d2_study.get('source', 'unknown')}`):** "
+                f"- **Verifier calibration (separate D2 study, not part of the `{n_scenarios}`-scenario benchmark; {d2_status_detail}; `verifier_bootstrap_resamples={d2_ver_resamples}`; `{d2_study.get('source', 'unknown')}`):** "
                 f"False Accept Rate `{fa['count']}/{fa['total']}` (`{float(fa['rate']):.1%}`, Wilson {_format_ci_pair(fa['wilson_ci'], is_pct=True)}), "
                 f"Winner's Curse `{wc['count']}/{wc['total']}` (`{float(wc['rate']):.1%}`, Wilson {_format_ci_pair(wc['wilson_ci'], is_pct=True)}), "
                 f"power vs holdout size: {pwr_bits}."

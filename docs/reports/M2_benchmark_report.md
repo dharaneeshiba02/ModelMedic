@@ -5,7 +5,7 @@
 - **SHA-256:** `c8ac66e1b1576904b1882daa70700264983e36f0fa902a66102fb2f37b3edf28`
 - **Last modified (UTC):** `2026-12-07T08:31:07+00:00`
 - **Seed:** `42`
-- **Git commit:** `29a7997`
+- **Git commit:** `153d979`
 - **Scenario count:** `99`
 - **Policies:** `do_nothing`, `fixed_playbook`, `random`, `smart`, `smart@0.01`, `try_everything`
 
@@ -23,8 +23,8 @@
 
 
 ## (b) Verifier Calibration
-- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-05`, `verifier_bootstrap_resamples=200` (vs `100` in G1), source=`transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified`, tests: `tests/test_verifier.py::test_d_verifier_calibration_and_winners_curse`, `tests/test_verifier.py::test_d2_power_vs_vault_size`._
-| Check | Recorded Result (transcribed, not re-verified) | 95% Wilson CI |
+- _Separate calibration study (not part of the `99`-scenario G1 benchmark): Recorded (transcribed, not re-verified); `date=2026-12-05`, `verifier_bootstrap_resamples=200` (vs `100` in G1), source=`transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified`, tests: `tests/test_verifier.py::test_d_verifier_calibration_and_winners_curse`, `tests/test_verifier.py::test_d2_power_vs_vault_size`._
+| Check | Recorded (transcribed, not re-verified) | 95% Wilson CI |
 | --- | --- | --- |
 | False Accept Rate (`105` negatives) | 0/105 (`0.0%`) | `[0.0%, 3.5%]` |
 | Winner's Curse (`108` best-of-10) | 0/108 (`0.0%`) | `[0.0%, 3.4%]` |

@@ -1195,3 +1195,114 @@ def test_calibration_artifact_path_repo_anchored_env_and_warning(
         )
     assert failed is None
     assert any("Failed to write calibration artifact test_write_fail" in rec.message for rec in caplog.records)
+
+
+def test_section_b_header_and_readme_derive_from_calibration_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify Section (b) and README status derive Measured / Recorded / Partly measured from source fields."""
+    import json
+
+    from modelmedic.benchmark import export_benchmark_report
+    from modelmedic.benchmark.report import README_RESULTS_BEGIN, README_RESULTS_END
+
+    monkeypatch.setattr("modelmedic.benchmark.report._try_import_matplotlib", lambda: None)
+
+    tiny_df = pl.DataFrame([
+        {
+            "scenario_id": "sc_1",
+            "dataset_name": "synth_binary_subpop",
+            "model_family": "logreg",
+            "failure_family": "clean",
+            "failure_mode": "clean",
+            "severity": 0.0,
+            "seed": 42,
+            "materialized": False,
+            "materialized_drop": 0.0,
+            "model_well_specified": False,
+            "policy": "fixed_playbook",
+            "chooser_min_expected_gain": 0.0,
+            "run_id": "r_1",
+            "final_status": "NO_FAILURE_DETECTED",
+            "accepted": False,
+            "verifier_gain": 0.0,
+            "verifier_harm": 0.0,
+            "final_gain": 0.0,
+            "attempts_count": 0,
+            "attempts_json": "[]",
+            "time_sec": 0.1,
+            "stop_reason": "No failure",
+            "test_overall_gain": 0.0,
+            "test_weak_group_gain": 0.0,
+            "test_targeted_gain": 0.0,
+        }
+    ])
+
+    art_src = "docs/reports/data/calibration_runs/d2_verifier_calibration.json (sha256: deadbeef)"
+    tr_src = "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
+
+    def _run_case(case_name: str, fa_src: str, wc_src: str, pwr_src: str) -> tuple[str, str]:
+        cal_file = tmp_path / f"cal_{case_name}.json"
+        cal_file.write_text(
+            json.dumps({
+                "d2_verifier_calibration": {
+                    "source": fa_src,
+                    "provenance": {"source_tests": ["tests/test_verifier.py"], "date": "2026-12-05", "verifier_bootstrap_resamples": 200},
+                    "false_accept": {"count": 0, "total": 105, "rate": 0.0, "wilson_ci": [0.0, 0.035], "source": fa_src},
+                    "winners_curse": {"count": 0, "total": 108, "rate": 0.0, "wilson_ci": [0.0, 0.034], "source": wc_src},
+                    "power_vs_holdout_size": [
+                        {
+                            "holdout_pct": "20%",
+                            "split": "50/15/20/15",
+                            "far_count": 0,
+                            "far_total": 30,
+                            "far_rate": 0.0,
+                            "tar_noise_count": 10,
+                            "tar_noise_total": 30,
+                            "tar_noise_rate": 0.3333,
+                            "tar_noise_wilson_ci": [0.192, 0.512],
+                            "tar_subgroup_count": 6,
+                            "tar_subgroup_total": 30,
+                            "tar_subgroup_rate": 0.2,
+                            "tar_subgroup_wilson_ci": [0.095, 0.373],
+                            "source": pwr_src,
+                        }
+                    ],
+                }
+            }),
+            encoding="utf-8",
+        )
+        rep_md = tmp_path / f"rep_{case_name}.md"
+        rm_md = tmp_path / f"README_{case_name}.md"
+        rm_md.write_text(f"{README_RESULTS_BEGIN}\n{README_RESULTS_END}\n", encoding="utf-8")
+        export_benchmark_report(
+            benchmark_df=tiny_df,
+            scaling_parquet_path=tmp_path / "no_scale.parquet",
+            calibration_json_path=cal_file,
+            markdown_path=rep_md,
+            data_export_dir=tmp_path / f"exp_{case_name}",
+            charts_dir=tmp_path / f"ch_{case_name}",
+            readme_path=rm_md,
+            bootstrap_resamples=20,
+        )
+        return rep_md.read_text(encoding="utf-8"), rm_md.read_text(encoding="utf-8")
+
+    # 1. All artifact-backed
+    rep_all, rm_all = _run_case("all_art", art_src, art_src, art_src)
+    assert "| Check | Measured (artifact-backed) | 95% Wilson CI |" in rep_all
+    assert "; Measured (artifact-backed);" in rm_all
+
+    # 2. All transcribed
+    rep_tr, rm_tr = _run_case("all_tr", tr_src, tr_src, tr_src)
+    assert "| Check | Recorded (transcribed, not re-verified) | 95% Wilson CI |" in rep_tr
+    assert "; Recorded (transcribed, not re-verified);" in rm_tr
+
+    # 3. Mixed -> Partly measured + lists which entries are which
+    rep_mix, rm_mix = _run_case("mixed", art_src, tr_src, art_src)
+    assert "| Check | Partly measured | 95% Wilson CI |" in rep_mix
+    expected_detail = (
+        "Partly measured (artifact-backed: false_accept, power_vs_holdout_size[20%]; "
+        "transcribed, not re-verified: winners_curse)"
+    )
+    assert expected_detail in rep_mix
+    assert expected_detail in rm_mix
