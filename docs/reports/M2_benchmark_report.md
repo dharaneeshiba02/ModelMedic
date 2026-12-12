@@ -5,7 +5,7 @@
 - **SHA-256:** `c8ac66e1b1576904b1882daa70700264983e36f0fa902a66102fb2f37b3edf28`
 - **Last modified (UTC):** `2026-12-07T08:31:07+00:00`
 - **Seed:** `42`
-- **Git commit:** `cf6b11b`
+- **Git commit:** `9a02e7f`
 - **Scenario count:** `99`
 - **Policies:** `do_nothing`, `fixed_playbook`, `random`, `smart`, `smart@0.01`, `try_everything`
 
