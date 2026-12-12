@@ -1,4 +1,4 @@
-"""Read-only diagnostic: why did the benchmark accept only 25/99 scenarios?
+"""Read-only diagnostic: why did the benchmark accept only a subset of scenarios?
 
 Usage (from the project root, venv active):
     .venv\\Scripts\\python.exe scripts\\why_25_of_99.py
@@ -13,43 +13,12 @@ import argparse
 
 import polars as pl
 
-
-def pick(cols: list[str], options: list[str]) -> str | None:
-    lower = {c.lower(): c for c in cols}
-    for o in options:
-        if o in lower:
-            return lower[o]
-    return None
-
-
-def classify(status: str, reason: str) -> str:
-    r = (reason or "").lower()
-    if status == "ACCEPTED_AWAITING_APPROVAL":
-        return "ACCEPTED"
-    if status == "NO_FAILURE_DETECTED":
-        return "no failure detected (nothing to repair)"
-    if status == "CRITIC_VETO":
-        return "critic veto on validation (vault not read)"
-    if status == "NO_SAFE_REPAIR_ORIGINAL_KEPT":
-        if "no candidate beat original" in r:
-            return "A: no attempt improved on VALIDATION (vault never read)"
-        if "insufficient vault evidence" in r:
-            return "B1: target group too small in vault"
-        has_margin = "below required margin" in r
-        has_ci = "does not exclude zero" in r
-        has_harm = "harm elsewhere" in r
-        if has_harm and (has_margin or has_ci):
-            return "B4: vault gain too small AND harm over tolerance"
-        if has_harm:
-            return "B3: harm elsewhere over tolerance"
-        if has_margin and has_ci:
-            return "B2: vault gain below margin and CI includes 0"
-        if has_ci:
-            return "B2b: gain ok but CI includes 0 (too little evidence)"
-        if has_margin:
-            return "B2c: gain below the 0.01 margin"
-        return "other (see printed reasons)"
-    return f"other status: {status}"
+from modelmedic.benchmark.outcome_classification import (
+    classify_benchmark_outcome as classify,
+)
+from modelmedic.benchmark.outcome_classification import (
+    pick_column as pick,
+)
 
 
 def main() -> None:
@@ -84,7 +53,7 @@ def main() -> None:
         .alias("cause")
     )
 
-    print("== 1. Where the 99 scenarios go ==")
+    print(f"== 1. Where the {d.height} scenarios go ==")
     print(d.group_by("cause").len().sort("len", descending=True))
 
     for label, col in (("failure family", c_fam), ("model", c_mod), ("dataset", c_ds)):
