@@ -993,3 +993,156 @@ def test_committed_docs_and_calibration_data_consistent() -> None:
             cs["well_specified"]["false_alarms"] + cs["misspecified"]["false_alarms"]
             == cs["total"]["false_alarms"]
         )
+
+
+def test_sync_calibration_artifacts_fixture_and_failures(tmp_path: Path) -> None:
+    """Verify calibration artifact sync copies files, checks counts, updates hashes, and fails loudly."""
+    import hashlib
+    import json
+
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+    from scripts.sync_calibration_artifacts import sync_calibration_artifacts
+
+    runs_dir = tmp_path / "runs"
+    dest_dir = tmp_path / "dest_runs"
+    cal_path = tmp_path / "calibration_studies.json"
+
+    cal_payload = {
+        "d1_detector_studies": {
+            "source": "transcribed from de9c515:docs/M2_TRACKER.md - not re-verified",
+            "b5b_detector_grid": {"source": "data/detector_scores.csv (sha256: abc)"},
+            "detectors": [
+                {
+                    "detector": "subgroup_detector",
+                    "clean_fp_count": 0,
+                    "clean_fp_total": 4,
+                    "source": "transcribed from de9c515:docs/M2_TRACKER.md - not re-verified",
+                },
+                {
+                    "detector": "unbacked_detector",
+                    "clean_fp_count": 0,
+                    "clean_fp_total": 2,
+                    "source": "transcribed from deadbeef:docs/M2_TRACKER.md - not re-verified",
+                },
+            ],
+        },
+        "d2_verifier_calibration": {
+            "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified",
+            "false_accept": {
+                "count": 0,
+                "total": 5,
+                "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified",
+            },
+            "winners_curse": {
+                "count": 0,
+                "total": 4,
+                "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified",
+            },
+            "power_vs_holdout_size": [
+                {
+                    "holdout_pct": "20%",
+                    "far_count": 0,
+                    "far_total": 3,
+                    "tar_noise_count": 1,
+                    "tar_noise_total": 3,
+                    "tar_subgroup_count": 1,
+                    "tar_subgroup_total": 3,
+                    "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified",
+                }
+            ],
+        },
+    }
+    cal_path.write_text(json.dumps(cal_payload, indent=2), encoding="utf-8")
+
+    # 1. Missing artifact fails loudly
+    with pytest.raises(FileNotFoundError, match="d1_subgroup_b1b_clean_fp.json"):
+        sync_calibration_artifacts(
+            runs_dir=runs_dir,
+            dest_runs_dir=dest_dir,
+            calibration_json_path=cal_path,
+            required_files=("d1_subgroup_b1b_clean_fp.json",),
+        )
+
+    # 2. Emit synthetic artifacts matching counts
+    p1 = write_calibration_artifact(
+        "d1_subgroup_b1b_clean_fp",
+        categories={"clean_fp": {"count": 0, "total": 4, "rate": 0.0}},
+        trials=[{"seed": s, "flagged": False} for s in range(4)],
+        settings={"verifier_bootstrap_resamples": 200},
+        out_dir=runs_dir,
+    )
+    p2 = write_calibration_artifact(
+        "d2_verifier_calibration",
+        categories={
+            "false_accept": {"count": 0, "total": 5, "rate": 0.0},
+            "winners_curse": {"count": 0, "total": 4, "rate": 0.0},
+        },
+        trials=[{"category": "fa_retrain", "seed": 1, "accepted": False}],
+        settings={"verifier_bootstrap_resamples": 200},
+        out_dir=runs_dir,
+    )
+    p3 = write_calibration_artifact(
+        "d2_power_vs_vault_size",
+        categories={
+            "power_by_holdout": {
+                "20%": {
+                    "far_count": 0,
+                    "far_total": 3,
+                    "tar_noise_count": 1,
+                    "tar_noise_total": 3,
+                    "tar_subgroup_count": 1,
+                    "tar_subgroup_total": 3,
+                }
+            }
+        },
+        trials=[{"holdout_pct": "20%", "seed": 1, "accepted": True}],
+        settings={"verifier_bootstrap_resamples": 200},
+        out_dir=runs_dir,
+    )
+    assert p1 is not None and p2 is not None and p3 is not None
+    raw_p1 = json.loads(p1.read_text(encoding="utf-8"))
+    assert set(raw_p1.keys()) >= {"study", "git_commit", "timestamp_utc", "settings", "categories", "trials"}
+
+    req = ("d1_subgroup_b1b_clean_fp.json", "d2_verifier_calibration.json", "d2_power_vs_vault_size.json")
+    synced = sync_calibration_artifacts(
+        runs_dir=runs_dir,
+        dest_runs_dir=dest_dir,
+        calibration_json_path=cal_path,
+        required_files=req,
+    )
+    assert set(synced.keys()) == set(req)
+
+    updated = json.loads(cal_path.read_text(encoding="utf-8"))
+    expected_sha1 = hashlib.sha256((dest_dir / "d1_subgroup_b1b_clean_fp.json").read_bytes()).hexdigest()
+    expected_sha2 = hashlib.sha256((dest_dir / "d2_verifier_calibration.json").read_bytes()).hexdigest()
+    expected_sha3 = hashlib.sha256((dest_dir / "d2_power_vs_vault_size.json").read_bytes()).hexdigest()
+
+    sub_src = updated["d1_detector_studies"]["detectors"][0]["source"]
+    assert expected_sha1 in sub_src
+    assert (dest_dir / "d1_subgroup_b1b_clean_fp.json").as_posix() in sub_src
+    # Entry without an artifact preserves its transcribed label
+    assert updated["d1_detector_studies"]["detectors"][1]["source"] == (
+        "transcribed from deadbeef:docs/M2_TRACKER.md - not re-verified"
+    )
+    assert updated["d2_verifier_calibration"]["false_accept"]["source"] == (
+        f"{(dest_dir / 'd2_verifier_calibration.json').as_posix()} (sha256: {expected_sha2})"
+    )
+    assert updated["d2_verifier_calibration"]["power_vs_holdout_size"][0]["source"] == (
+        f"{(dest_dir / 'd2_power_vs_vault_size.json').as_posix()} (sha256: {expected_sha3})"
+    )
+
+    # 3. Mismatched count fails loudly
+    write_calibration_artifact(
+        "d1_subgroup_b1b_clean_fp",
+        categories={"clean_fp": {"count": 1, "total": 4, "rate": 0.25}},
+        trials=[],
+        settings={},
+        out_dir=runs_dir,
+    )
+    with pytest.raises(ValueError, match="Count mismatch for subgroup_detector.clean_fp"):
+        sync_calibration_artifacts(
+            runs_dir=runs_dir,
+            dest_runs_dir=dest_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
