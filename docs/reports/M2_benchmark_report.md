@@ -1,25 +1,36 @@
 # ModelMedic — Milestone 2 Benchmark Report
 
+## Provenance
+- **Parquet file:** `benchmark_runs_medium.parquet`
+- **SHA-256:** `c8ac66e1b1576904b1882daa70700264983e36f0fa902a66102fb2f37b3edf28`
+- **Last modified (UTC):** `2026-12-07T08:31:07+00:00`
+- **Seed:** `42`
+- **Git commit:** `cf6b11b`
+- **Scenario count:** `99`
+- **Policies:** `do_nothing`, `fixed_playbook`, `random`, `smart`, `smart@0.01`, `try_everything`
+
 ## Overview & Methodology
-- **Scenarios evaluated:** `99` end-to-end scenarios across `5` model families (`logreg`, `random_forest`, `hist_gbm`, `xgboost`, `lightgbm`), `3` datasets (`synth_binary_subpop` `20,000` rows, `synth_multiclass_subpop` `20,000` rows, `synth_credit_tabular` `1,400` natural rows), and a `50/15/20/15` four-way split.
-- **Interval method:** `500`-resample paired/percentile bootstrap `95%` confidence intervals over scenarios; `TEST` split is evaluated strictly for reporting and never fed back into chooser training or pipeline decisions.
+- **Scenarios evaluated:** `99` end-to-end scenarios across `5` model families (`hist_gbm`, `lightgbm`, `logreg`, `random_forest`, `xgboost`), `3` datasets (`synth_binary_subpop`, `synth_credit_tabular`, `synth_multiclass_subpop`; synthetic target `20,000` rows), and `50/15/20/15` split.
+- **Resampling & Evaluation:** `500`-resample paired/percentile bootstrap `95%` confidence intervals for scenario summaries; G1 Verifier accept gates used `verifier_bootstrap_resamples=100` (vs `verifier_bootstrap_resamples=200` in the separate D2 calibration study). `TEST` split is evaluated strictly for reporting.
 
 ## (a) Detector Power & False-Positive Rates
-| Detector | Targeted Power | Clean FP Rate (Benchmark / G1) | Notes |
+- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-03 to 2026-12-04`, `verifier_bootstrap_resamples=200`, sources: `tests/test_subgroup_detector.py::test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds`, `tests/test_noise_detector.py::test_noise_detector_false_positive_rate_across_20_clean_seeds`, `tests/test_shift_blackbox_repairs.py::test_c4b_fair_evaluation_mean_scale_vs_tilt`, `src/modelmedic/detectors/scoring.py`._
+| Detector | Targeted Power | Clean FP Rate (Calibration Study) | Notes |
 | --- | --- | --- | --- |
-| `subgroup_detector` | 100% (underrepresented gap > 0.05) | 0–2% (clean) / 16.7% (5/30 G1) | G1 clean FPs driven by `logreg` misspecification on embedded subgroup difficulty |
-| `noise_detector` | 100% (>=20% noise) | 0% (clean) / 16.7% (5/30 G1) | 4/5 G1 clean FPs on `logreg` (`suspect_concentration` 0.72–0.75) |
-| `shift_detector` | 100% (`data_shift_tilt`) | 0.0% (0/40 and 0/30 G1) | Zero clean false alarms across all datasets and models |
+| `subgroup_detector` | 100.0% (realized drop >= 0.10; 66/69 = 95.7% at gap > 0.05) | 0/50 (0.0%, B1b 50-seed; 1/156 = 0.6% B5b grid) | Bonferroni over all eligible groups; quantile binning on numeric sensitive features. |
+| `noise_detector` | 100.0% (30/30 at >=20% injected noise) | 0/20 (0.0%, B2 20-seed; 3/156 = 1.9% B5b grid) | 5-fold OOF confident learning; flagged G1 misspecified logreg errors as suspect labels. |
+| `shift_detector` | 100.0% (40/40 on data_shift_tilt, Wilson [91.2%, 100.0%]) | 0/40 (0.0%, Wilson [0.0%, 8.8%]) | Feature-only PSI + KS/chi2 + domain classifier; zero clean false alarms. |
 
 
 ## (b) Verifier Calibration
-- _Note: Verifier calibration (`FAR 0/105`, `Winner's Curse 0/108`) used `verifier_bootstrap_resamples=200` (code default), whereas the Group G1 medium benchmark used `verifier_bootstrap_resamples=100`._
+- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-05`, `verifier_bootstrap_resamples=200` (vs `100` in G1), sources: `tests/test_verifier.py::test_d_verifier_calibration_and_winners_curse`, `tests/test_verifier.py::test_d2_power_vs_vault_size`._
 | Check | Measured Result | 95% Wilson CI |
 | --- | --- | --- |
 | False Accept Rate (`105` negatives) | 0/105 (`0.0%`) | `[0.0%, 3.5%]` |
 | Winner's Curse (`108` best-of-10) | 0/108 (`0.0%`) | `[0.0%, 3.4%]` |
-| TAR Noise `30%` (`10% -> 20% -> 30%` split) | `10.0% -> 33.3% -> 30.0%` | `[19.2%, 51.2%]` at `20%` |
-| TAR Subgroup (`10% -> 20% -> 30%` split) | `6.7% -> 20.0% -> 6.7%` | `[9.5%, 37.3%]` at `20%` |
+| Power at `10%` holdout (`60/15/10/15`) | Noise `10.0%` (`3/30`), Subgroup `6.7%` (`2/30`) | Noise `[3.5%, 25.6%]`, Subgroup `[1.8%, 21.3%]` |
+| Power at `20%` holdout (`50/15/20/15`) | Noise `33.3%` (`10/30`), Subgroup `20.0%` (`6/30`) | Noise `[19.2%, 51.2%]`, Subgroup `[9.5%, 37.3%]` |
+| Power at `30%` holdout (`45/15/30/10`) | Noise `30.0%` (`9/30`), Subgroup `6.7%` (`2/30`) | Noise `[16.7%, 47.9%]`, Subgroup `[1.8%, 21.3%]` |
 
 
 ## (c) Group G1 End-to-End Pipeline Results
@@ -33,7 +44,7 @@
 | `try_everything` | 99 | 24 | 24.2% `[16.2%, 32.3%]` | +0.0217 `[+0.0140, +0.0304]` | 95.8% `[79.8%, 99.3%]` | +0.0862 `[+0.0687, +0.1029]` | +0.0857 `[+0.0673, +0.1035]` | 20.0% | 2.24 | 3.68 |
 
 ### Accept Rates by Scenario Stratum
-Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `13`. Subgroup has only `13` scenarios because subgroup drops rarely appear with tree models.
+Injected failures contain `69` scenarios: `noise` `28`, `shift` `28`, `subgroup` `13`.
 | Policy | All 99 | Injected 69 | Clean 30 | Clean false alarms | Clean false accepts |
 | --- | --- | --- | --- | --- | --- |
 | `do_nothing` | 0/99 (0.0%) | 0/69 (0.0%) | 0/30 (0.0%) | 0/30 (0.0%) | 0/30 (0.0%) |
@@ -44,36 +55,42 @@ Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `
 | `try_everything` | 24/99 (24.2%) | 24/69 (34.8%) | 0/30 (0.0%) | 6/30 (20.0%) | 0/30 (0.0%) |
 
 
-### Clean False-Alarm Rate by Model Specification (`n=30` G1 clean scenarios)
-| Stratum | N | Subgroup FP [Wilson 95% CI] | Noise FP [Wilson 95% CI] | Shift FP [Wilson 95% CI] |
-| --- | --- | --- | --- | --- |
-| `clean, well-specified` | 24 | `1/24 (4.2%)` `[0.7%, 20.2%]` | `1/24 (4.2%)` `[0.7%, 20.2%]` | `0/24 (0.0%)` `[0.0%, 13.8%]` |
-| `clean, misspecified` (`logreg` on subpop) | 6 | `4/6 (66.7%)` `[30.0%, 90.3%]` | `4/6 (66.7%)` `[30.0%, 90.3%]` | `0/6 (0.0%)` `[0.0%, 39.0%]` |
+### Clean False-Alarm Rate by Model Specification (`n=30` clean scenarios, policy `fixed_playbook`)
+| Stratum | N | Clean False Alarms [Wilson 95% CI] | Clean False Accepts [Wilson 95% CI] |
+| --- | --- | --- | --- |
+| `clean, well-specified` | 26 | `2/26` (7.7%) `[2.1%, 24.1%]` | `0/26` (0.0%) `[0.0%, 12.9%]` |
+| `clean, misspecified` | 4 | `4/4` (100.0%) `[51.0%, 100.0%]` | `1/4` (25.0%) `[4.6%, 69.9%]` |
+| **Total clean** | 30 | `6/30` (20.0%) `[9.5%, 37.3%]` | `1/30` (3.3%) `[0.6%, 16.7%]` |
 
 ### Small-Data Stratum vs Powered Datasets
 | Dataset Stratum | Policy | N | Accepted (Rate) | Mean Final Gain |
 | --- | --- | --- | --- | --- |
-| Small-data (`synth_credit_tabular`, 1,400 rows) | `fixed_playbook` | 41 | 9 (22.0%) | +0.0189 |
-| Small-data (`synth_credit_tabular`, 1,400 rows) | `smart` | 41 | 9 (22.0%) | +0.0153 |
-| Small-data (`synth_credit_tabular`, 1,400 rows) | `try_everything` | 41 | 9 (22.0%) | +0.0189 |
-| Powered datasets (`>=10,000` rows) | `fixed_playbook` | 58 | 16 (27.6%) | +0.0231 |
-| Powered datasets (`>=10,000` rows) | `smart` | 58 | 12 (20.7%) | +0.0167 |
-| Powered datasets (`>=10,000` rows) | `try_everything` | 58 | 15 (25.9%) | +0.0236 |
+| Small-data (`synth_credit_tabular`) | `fixed_playbook` | 41 | 9 (22.0%) | +0.0189 |
+| Small-data (`synth_credit_tabular`) | `random` | 41 | 6 (14.6%) | +0.0126 |
+| Small-data (`synth_credit_tabular`) | `smart` | 41 | 9 (22.0%) | +0.0153 |
+| Small-data (`synth_credit_tabular`) | `smart@0.01` | 41 | 5 (12.2%) | +0.0108 |
+| Small-data (`synth_credit_tabular`) | `try_everything` | 41 | 9 (22.0%) | +0.0189 |
+| Powered datasets | `fixed_playbook` | 58 | 16 (27.6%) | +0.0231 |
+| Powered datasets | `random` | 58 | 8 (13.8%) | +0.0059 |
+| Powered datasets | `smart` | 58 | 12 (20.7%) | +0.0167 |
+| Powered datasets | `smart@0.01` | 58 | 13 (22.4%) | +0.0169 |
+| Powered datasets | `try_everything` | 58 | 15 (25.9%) | +0.0236 |
 
 - `fixed_playbook_v2`: **not yet run** (not present in this Parquet).
 - `synth_credit_tabular_10k` (`>=10,000`-row extra stratum): **not yet run** (opt-in via `scripts/run_benchmark.py --include-10k`).
+
 ## Why 25/99
-- Decomposition from `scripts/why_25_of_99.py` on `data/benchmarks/benchmark_runs_medium.parquet` (`N=99` scenarios; classes: **(a)** bug, **(b)** repair/routing weakness, **(c)** benchmark-design issue, **(d)** Verifier calibrated as designed):
-| Cause / Outcome | fixed_playbook | try_everything | Holdout Gain Range | Class & Root Explanation |
+- Decomposition from `modelmedic.benchmark.outcome_classification` / `scripts/why_25_of_99.py` on `benchmark_runs_medium.parquet` (`N=99` scenarios; classes: **(a)** bug, **(b)** repair/routing weakness, **(c)** benchmark-design issue, **(d)** Verifier calibrated as designed):
+| Cause / Outcome | `fixed_playbook` | `try_everything` | Holdout Gain Range | Class & Root Explanation |
 | --- | --- | --- | --- | --- |
-| ACCEPTED | 25 | 24 | `[+0.0207, +0.1862]` | — (`shift` 16, `noise` 6, `subgroup` 2, `clean` 1 under `fixed_playbook`) |
-| No failure detected | 25 | 25 | — | **(c)/(d)** `24/30` clean scenarios rightly skipped; `1/13` subgroup had `<0.05` gap on full VAL. |
-| B2: gain < 0.01 & CI includes 0 | 15 | 18 | `[-0.0476, +0.0058]` | **(b)** `fixed_playbook` spent all 3 attempts on `downweight_noise` for asymmetric noise (`s51`, `s346`); **(c)/(d)** model robust to `20%` noise. |
-| B4: gain too small & harm > 0.02 | 10 | 10 | `[-0.0357, +0.0182]` | **(c)** Out-of-support `mean_scale` shift unrepairable without labeled shifted data + `logreg` misspecification; **(d)** harm guard. |
-| B2b: gain >= 0.01 but CI includes 0 | 8 | 8 | `[+0.0110, +0.0562]` | **(c)** All `8/8` on `synth_credit_tabular` (`1,400` rows, `~280` holdout rows -> wide 95% CIs); **(d)** calibrated CI rule. |
-| B3: harm elsewhere > 0.02 | 7 | 7 | `[+0.0122, +0.1532]` | **(b)** `subgroup_reweight@2.0` / `resample_subgroup` excess harm; **(c)** `logreg` misspecification (`s9042`, `s9057`). |
+| ACCEPTED | 25 | 24 | `[+0.0207, +0.1862]` | Verified & awaiting approval (`shift` 16, `noise` 6, `subgroup` 2, `clean` 1) |
+| No failure detected | 25 | 25 | — | **(c)/(d)** `24/30` clean scenarios rightly skipped; `1` materialized failure(s) skipped on full VAL. |
+| B2: gain < margin & CI includes 0 | 15 | 18 | `[-0.0476, +0.0058]` | **(b)** Playbook spent budget on sub-optimal repair or **(c)/(d)** model tolerant to mild noise. |
+| B4: gain too small & harm > tol | 10 | 10 | `[-0.0357, +0.0182]` | **(c)** Out-of-support feature shift or misspecification unrepairable within harm limit; **(d)** harm guard. |
+| B2b: gain >= margin but CI includes 0 | 8 | 8 | `[+0.0110, +0.0562]` | **(c)** `8/8` on small-sample dataset (`synth_credit_tabular`) -> wide bootstrap CIs; **(d)** calibrated CI rule. |
+| B3: harm elsewhere > tol | 7 | 7 | `[+0.0123, +0.1532]` | **(b)** Aggressive group weighting harmed non-target groups; **(c)** misspecified linear baseline. |
 | A: no VAL improvement | 6 | 6 | — | **(c)/(d)** Mild noise / unrecoverable shift; holdout not read. |
-| Critic veto / B2c (< 0.01 margin) | 3 | 1 | `+0.0097` (B2c) | **(b)** `s246` vetoed on `drop_suspect_labels` before reaching `threshold_postprocess` (`+0.0855`). |
+| Critic veto / B2c (< margin) | 3 | 1 | `[+0.0000, +0.0097]` | **(b)** Critic veto on validation before trying later repair or gain just below margin. |
 
 ### Paired Differences
 | Comparison | N | Diff Final Gain [95% CI] | Diff Accept Rate [95% CI] | Diff TEST Gain [95% CI] | Verdict |
@@ -83,13 +100,16 @@ Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `
 | `smart@0.01_vs_fixed_playbook` | 99 | -0.0070 `[-0.0126, -0.0020]` | -0.0707 `[-0.1414, +0.0000]` | -0.0027 `[-0.0086, +0.0028]` | **loss** |
 | `smart@0.01_vs_random` | 99 | +0.0057 `[-0.0003, +0.0119]` | +0.0404 `[-0.0303, +0.1010]` | +0.0072 `[+0.0002, +0.0154]` | **tie** |
 
+- **Variability caveat:** Borderline policies (random, smart@0.01) varied by +/-1 scenario between reruns of the same seed (random 15 vs 14, smart@0.01 19 vs 18), consistent with n_jobs-sensitive model fitting.
 
 ## (d) Offline Chooser LODO & LOFO Generalization
-- Measured on the `150`-scenario `20,000`-row medium offline grid (`50/15/20/15` split): `linucb` beat `fixed_playbook` on `random` (`+0.0016` vs `+0.0000`), `LODO` (`+0.0009` vs `+0.0006`), and `LOFO` (`+0.0014` vs `+0.0006`), while trailing `try_everything` (`+0.0018`) on `LODO`/`LOFO` due to `0.760` needless-repair rate on clean/unmaterialized scenarios.
-
+- _Separate offline E-c study (`150` scenarios, `20000` rows, `50/15/20/15` split, `eval_bootstrap_resamples=500`, `verifier_bootstrap_resamples=200`)._
+- **`random` (`n=45`):** `linucb` mean gain `+0.0016` (`[+0.0000, +0.0049]`) vs `fixed_playbook` (`+0.0000`), `try_everything` (`+0.0016`); needless-repair rate `0.844`.
+- **`leave_one_dataset_out` (`n=150`):** `linucb` mean gain `+0.0008` (`[+0.0000, +0.0025]`) vs `fixed_playbook` (`+0.0006`), `try_everything` (`+0.0018`); needless-repair rate `0.760`.
+- **`leave_one_family_out` (`n=150`):** `linucb` mean gain `+0.0014` (`[+0.0000, +0.0035]`) vs `fixed_playbook` (`+0.0006`), `try_everything` (`+0.0018`); needless-repair rate `0.760`.
 
 ## (e) Scaling Curves
-Measured at 1k, 10k, 100k rows on one laptop: wall time stayed within 1.49-3.16 s and peak memory rose from 382.1 to 727.7 MB. Several stages are capped, so this does not show how the system scales beyond 100k.
+Measured at 1k, 10k, 100k rows on one laptop (`1.49 s` (`1k`), `1.76 s` (`10k`), `3.16 s` (`100k`) full-pipeline medians; `3` repeats, warm-up excluded=`True`): wall time stayed within 1.49–3.16 s and process resident memory rose from 382.1 to 727.7 MB (measured in one process, includes earlier runs). Several stages are capped, so this does not show how the system scales beyond 100k.
 - Optional `1,000,000`-row run (`--include-1m`) was not run.
 - **Machine:** AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD (6 physical / 12 logical cores) | RAM `7.35 GB` | pre-run CPU `10.2%` (`idle`) | repeats=`3`, warm-up excluded=`True`
 | Rows | Stage | File (MB) | Sampling Rate | Median Wall (s) | Min–Max Wall (s) | Peak RSS (MB) |
@@ -139,20 +159,21 @@ Measured at 1k, 10k, 100k rows on one laptop: wall time stayed within 1.49-3.16 
 
 
 ## Where It Did Not Work (Honest Limitations)
-1. **Learned chooser vs fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`), but **lost to `fixed_playbook`** (`-0.0053`, CI `[-0.0098, -0.0009]`), which encodes our own measured empirical findings.
-2. **Noise detector confuses model misspecification with label noise:** On `clean, misspecified` runs (`logreg` on `synth_binary_subpop`/`synth_multiclass_subpop`), `noise_detector` fired on `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`) at `10.1%–18.7%` estimated noise with `0.72–0.75` group concentration, vs `1/24` (`4.2%`, `[0.7%, 20.2%]`) on `clean, well-specified` runs.
-3. **Subgroup scenarios rarely materialize for boosted models:** The benchmark has only `13` subgroup scenarios because subgroup drops rarely appear with tree models. Materialization was `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), and `random_forest` (`3/12 = 25.0%`) vs `logreg` (`6/7 = 85.7%`).
-4. **Quota shortfalls (`6` per `family x model`):** `noise` (`logreg` `5/6`, `random_forest` `5/6`), `subgroup` (`random_forest` `3/6`, `xgboost` `2/6`, `hist_gbm` `1/6`, `lightgbm` `1/6`), and `shift` (`logreg` `5/6`, `hist_gbm` `5/6`) fell below quota within `12` tries.
+1. **Learned chooser vs fixed playbook:** On the `99`-scenario G1 benchmark, `smart` vs `random` was `+0.0074` (`[+0.0009, +0.0139]` — **win**), while `smart` vs `fixed_playbook` was `-0.0053` (`[-0.0098, -0.0009]` — **loss**).
+2. **Clean false alarms & model misspecification:** On `clean, misspecified` runs (`n=4`), clean false alarms occurred in `4/4` (`100.0%`, Wilson `[51.0%, 100.0%]`), vs `2/26` (`7.7%`, Wilson `[2.1%, 24.1%]`) on `clean, well-specified` runs (`n=26`).
+3. **Subgroup scenarios rarely materialize for boosted models:** Only `13` subgroup scenarios materialized across models: `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), `random_forest` (`3/12 = 25.0%`), `logreg` (`6/7 = 85.7%`).
+4. **Quota shortfalls (`6` per `family x model`):** `noise` (`logreg` `5/6`, `random_forest` `5/6`); `shift` (`logreg` `5/6`, `hist_gbm` `5/6`); `subgroup` (`random_forest` `3/6`, `hist_gbm` `1/6`, `xgboost` `2/6`, `lightgbm` `1/6`).
 5. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data.
-6. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without >2% majority-group harm, and ModelMedic has no model-family-switch repair yet.
-7. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout).
-8. **Setting-sensitive borderline decisions:** `smart@0.01` gave `18/99` accepts here versus `19/99` previously; the one-scenario flip was scenario `23` (`noise`, `lightgbm`), probably from model fits changing with `n_jobs`. Borderline decisions are therefore sensitive to that setting.
+6. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously within `2.0%` majority-group harm, and ModelMedic has no model-family-switch repair yet.
+7. **Small holdout size power (separate D2 study):** At `10%` holdout, Verifier TAR was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout).
+8. **Setting-sensitive borderline variability:** Borderline policies (random, smart@0.01) varied by +/-1 scenario between reruns of the same seed (random 15 vs 14, smart@0.01 19 vs 18), consistent with n_jobs-sensitive model fitting.
+9. **Row-based splits:** Splits are by row, so duplicate or entity-linked records can cross split boundaries; group-aware splitting is planned for Milestone 3.
 
 ## Charts
 - Generated `4` chart(s): `detector_power_fp.png`, `verifier_calibration.png`, `g1_e2e_outcomes.png`, `scaling_curves.png`
 
 ## Appendix: Effective Benchmark Settings
-- Benchmark configuration: `repair_isolation="inproc"` (so no hard-kill subprocess timeout in the benchmark), `verifier_bootstrap_resamples=100` (vs default `200`), `chooser_max_attempts=3`, `seed=42`.
+- Benchmark configuration: `repair_isolation="inproc"`, `verifier_bootstrap_resamples=100` (vs calibration default `200`), `chooser_max_attempts=3`, `detector_min_group_size=30`, `benchmark_seed=42`.
 ```json
 {
   "benchmark_seed": 42,

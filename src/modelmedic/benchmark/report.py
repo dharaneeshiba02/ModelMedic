@@ -1,19 +1,39 @@
-"""Group G2 Markdown, CSV/Parquet, and optional PNG report exporter."""
+"""Group G2 Markdown, CSV/Parquet, README sync, and optional PNG report exporter."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import subprocess
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import polars as pl
 
 from modelmedic.benchmark.formatting import format_rate_percent
+from modelmedic.benchmark.outcome_classification import (
+    summarize_clean_false_alarms_by_spec,
+    summarize_outcome_causes,
+)
 from modelmedic.benchmark.runner import summarize_benchmark_results
 from modelmedic.benchmark.scaling import stage_row_caps
 from modelmedic.data.settings_loader import AppSettings
 from modelmedic.repairs.runner import redact_sensitive_text
+
+DEFAULT_BENCHMARK_PARQUET = Path("data/benchmarks/benchmark_runs_medium.parquet")
+DEFAULT_SCALING_PARQUET = Path("data/benchmarks/scaling_results.parquet")
+DEFAULT_SCALING_JSON = Path("docs/reports/data/scaling_results.json")
+DEFAULT_CALIBRATION_JSON = Path("docs/reports/data/calibration_studies.json")
+README_RESULTS_BEGIN = "<!-- RESULTS:BEGIN -->"
+README_RESULTS_END = "<!-- RESULTS:END -->"
+
+BORDERLINE_VARIABILITY_CAVEAT = (
+    "Borderline policies (random, smart@0.01) varied by +/-1 scenario between reruns "
+    "of the same seed (random 15 vs 14, smart@0.01 19 vs 18), consistent with "
+    "n_jobs-sensitive model fitting."
+)
 
 
 @dataclass(frozen=True)
@@ -25,6 +45,8 @@ class BenchmarkReportResult:
     charts_dir: Path
     charts_generated: tuple[Path, ...]
     scaling_included: bool
+    outcomes_csv_path: Path | None = None
+    readme_updated: bool = False
 
 
 def _try_import_matplotlib() -> Any | None:
@@ -70,26 +92,407 @@ def find_latest_benchmark_parquet(benchmarks_dir: Path = Path("data/benchmarks")
     if not candidates:
         raise FileNotFoundError(
             f"No benchmark_runs_*.parquet found in {benchmarks_dir}. "
-            "Run `scripts/run_benchmark.py` first, or pass `--benchmark <path>` explicitly "
-            "(note: the earlier patched `data/benchmark_runs_medium.parquet` is not auto-selected)."
+            "Run `scripts/run_benchmark.py` first, or pass `--parquet <path>` explicitly."
         )
     return candidates[0]
+
+
+def _git_short_commit() -> str:
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=5,
+        )
+        out = res.stdout.strip()
+        return out or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _compute_provenance(
+    *,
+    benchmark_parquet_path: Path | None,
+    df_g1: pl.DataFrame | None,
+    eff_settings: dict[str, Any],
+    default_seed: int,
+) -> dict[str, Any]:
+    policies = (
+        sorted({str(p) for p in df_g1["policy"].to_list()})
+        if df_g1 is not None and df_g1.height > 0 and "policy" in df_g1.columns
+        else []
+    )
+    n_scenarios = (
+        df_g1.select("scenario_id").n_unique()
+        if df_g1 is not None and df_g1.height > 0 and "scenario_id" in df_g1.columns
+        else 0
+    )
+    raw_seed = eff_settings.get("benchmark_seed", eff_settings.get("random_seed", default_seed))
+    seed_val = int(raw_seed) if isinstance(raw_seed, (int, float)) else default_seed
+
+    if benchmark_parquet_path is not None and benchmark_parquet_path.exists():
+        pq_name = benchmark_parquet_path.name
+        pq_sha = hashlib.sha256(benchmark_parquet_path.read_bytes()).hexdigest()
+        mtime_utc = datetime.fromtimestamp(
+            benchmark_parquet_path.stat().st_mtime, tz=UTC
+        ).isoformat(timespec="seconds")
+    else:
+        pq_name = "in-memory DataFrame"
+        pq_sha = "n/a"
+        mtime_utc = datetime.now(tz=UTC).isoformat(timespec="seconds")
+
+    return {
+        "parquet_filename": pq_name,
+        "sha256": pq_sha,
+        "mtime_utc": mtime_utc,
+        "seed": seed_val,
+        "git_commit": _git_short_commit(),
+        "scenario_count": n_scenarios,
+        "policies": policies,
+    }
+
+
+def _load_calibration_studies(calibration_json_path: Path | None) -> dict[str, Any]:
+    if calibration_json_path is None or not calibration_json_path.exists():
+        return {}
+    data = json.loads(calibration_json_path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _load_scaling_inputs(
+    *,
+    scaling_df: pl.DataFrame | None,
+    scaling_parquet_path: Path | None,
+    scaling_json_path: Path | None,
+) -> tuple[pl.DataFrame | None, dict[str, Any], bool]:
+    if scaling_df is not None:
+        return scaling_df, {}, scaling_df.height > 0
+
+    if scaling_parquet_path is not None and scaling_parquet_path.exists():
+        df = pl.read_parquet(scaling_parquet_path)
+        s_json = scaling_parquet_path.with_suffix(".summary.json")
+        summary = json.loads(s_json.read_text(encoding="utf-8")) if s_json.exists() else {}
+        return df, summary if isinstance(summary, dict) else {}, df.height > 0
+
+    # Only fall back to committed scaling JSON when caller used the default scaling_parquet_path
+    # (or omitted it); an explicit non-default missing path means "scaling absent" for tests.
+    allow_json_fallback = (
+        scaling_parquet_path is None or scaling_parquet_path == DEFAULT_SCALING_PARQUET
+    )
+    if allow_json_fallback and scaling_json_path is not None and scaling_json_path.exists():
+        payload = json.loads(scaling_json_path.read_text(encoding="utf-8"))
+        rows = payload.get("rows", []) if isinstance(payload, dict) else []
+        summary = payload.get("summary", {}) if isinstance(payload, dict) else {}
+        if isinstance(rows, list) and rows:
+            df = pl.DataFrame(rows)
+            return df, summary if isinstance(summary, dict) else {}, df.height > 0
+
+    return None, {}, False
+
+
+def _format_ci_pair(ci: list[float] | tuple[float, float], *, is_pct: bool = False) -> str:
+    lo, hi = float(ci[0]), float(ci[1])
+    if is_pct:
+        return f"`[{lo:.1%}, {hi:.1%}]`"
+    return f"`[{lo:+.4f}, {hi:+.4f}]`"
+
+
+def _format_overall_table_rows(overall_tbl: list[dict[str, Any]]) -> list[list[str]]:
+    return [
+        [
+            f"`{r['policy']}`",
+            str(r["n_scenarios"]),
+            str(r["n_accepted"]),
+            f"{format_rate_percent(int(r['n_accepted']), int(r['n_scenarios']))} {_format_ci_pair(r['accept_ci'], is_pct=True)}",
+            f"{float(r['mean_final_gain']):+.4f} {_format_ci_pair(r['final_gain_ci'])}",
+            f"{float(r['accepted_test_targeted_pos_share']):.1%} {_format_ci_pair(r['accepted_test_targeted_pos_wilson_ci'], is_pct=True)}",
+            f"{float(r['accepted_mean_test_targeted_gain']):+.4f} {_format_ci_pair(r['accepted_test_targeted_gain_ci'])}",
+            f"{float(r['accepted_mean_test_gain']):+.4f} {_format_ci_pair(r['accepted_test_gain_ci'])}",
+            f"{float(r['clean_needless_repair_rate']):.1%}",
+            f"{float(r['mean_attempts']):.2f}",
+            f"{float(r['mean_time_sec']):.2f}",
+        ]
+        for r in overall_tbl
+    ]
+
+
+def _compute_stratum_counts_and_rows(
+    df_g1: pl.DataFrame, overall_tbl: list[dict[str, Any]]
+) -> tuple[int, int, int, dict[str, int], list[list[str]]]:
+    n_all = df_g1.select("scenario_id").n_unique()
+    unique_sc = df_g1.unique(subset=["scenario_id"])
+    fam_counts = {
+        str(r["failure_family"]): int(r["len"])
+        for r in unique_sc.group_by("failure_family").len().sort("failure_family").to_dicts()
+    }
+    n_clean = fam_counts.get("clean", 0)
+    n_inj = n_all - n_clean
+
+    rows: list[list[str]] = []
+    for overall_row in overall_tbl:
+        policy = str(overall_row["policy"])
+        policy_df = df_g1.filter(pl.col("policy") == policy)
+        injected_df = policy_df.filter(pl.col("failure_family") != "clean")
+        clean_df = policy_df.filter(pl.col("failure_family") == "clean")
+        clean_fa = (
+            0
+            if policy == "do_nothing"
+            else clean_df.filter(pl.col("attempts_count") > 0).height
+        )
+        clean_facc = clean_df.filter(pl.col("accepted")).height
+
+        def _rate_cell(count: int, total: int) -> str:
+            return f"{count}/{total} ({format_rate_percent(count, total)})"
+
+        rows.append([
+            f"`{policy}`",
+            _rate_cell(int(overall_row["n_accepted"]), policy_df.height),
+            _rate_cell(int(injected_df["accepted"].sum()), injected_df.height),
+            _rate_cell(int(clean_df["accepted"].sum()), clean_df.height),
+            _rate_cell(clean_fa, clean_df.height),
+            _rate_cell(clean_facc, clean_df.height),
+        ])
+    return n_all, n_inj, n_clean, fam_counts, rows
+
+
+def _format_why_table(why_summary: dict[str, Any]) -> tuple[str, str]:
+    prim = str(why_summary["primary_policy"])
+    comp = why_summary["compare_policy"]
+    acc = int(why_summary["primary_accepted"])
+    tot = int(why_summary["n_scenarios"])
+    heading = f"Why {acc}/{tot}"
+
+    headers = ["Cause / Outcome", f"`{prim}`"]
+    if comp:
+        headers.append(f"`{comp}`")
+    headers.extend(["Holdout Gain Range", "Class & Root Explanation"])
+
+    rows: list[list[str]] = []
+    for item in why_summary["rows"]:
+        gr = item["gain_range"]
+        gr_text = f"`[{gr[0]:+.4f}, {gr[1]:+.4f}]`" if gr is not None else "—"
+        row = [str(item["label"]), str(item["primary_count"])]
+        if comp:
+            row.append(str(item["compare_count"] if item["compare_count"] is not None else 0))
+        row.extend([gr_text, str(item["explanation"])])
+        rows.append(row)
+
+    return heading, _md_table(headers, rows)
+
+
+def _format_offline_chooser_bullets(offline_summary: dict[str, Any]) -> list[str]:
+    splits = offline_summary.get("splits", offline_summary)
+    if not isinstance(splits, dict) or not splits:
+        return ["_Offline chooser summary not loaded._"]
+    prov = offline_summary.get("provenance", {})
+    n_sc = prov.get("n_scenarios", "?")
+    n_rows = prov.get("target_rows", "?")
+    ratios = prov.get("split_ratios", [])
+    ratio_str = "/".join(str(round(float(r) * 100)) for r in ratios) if ratios else "n/a"
+    lines = [
+        f"- _Separate offline E-c study (`{n_sc}` scenarios, `{n_rows}` rows, `{ratio_str}` split, `eval_bootstrap_resamples={prov.get('eval_bootstrap_resamples', '?')}`, `verifier_bootstrap_resamples={prov.get('verifier_bootstrap_resamples', '?')}`)._"
+    ]
+    for mode_key in ("random", "leave_one_dataset_out", "leave_one_family_out"):
+        mode_block = splits.get(mode_key)
+        if not isinstance(mode_block, dict):
+            continue
+        arms = {str(a["arm"]): a for a in mode_block.get("summary", []) if isinstance(a, dict)}
+        lin = arms.get("linucb")
+        pb = arms.get("fixed_playbook")
+        te = arms.get("try_everything")
+        if not lin:
+            continue
+        pb_part = f" vs `fixed_playbook` (`{float(pb['mean_final_gain']):+.4f}`)" if pb else ""
+        te_part = f", `try_everything` (`{float(te['mean_final_gain']):+.4f}`)" if te else ""
+        lines.append(
+            f"- **`{mode_key}` (`n={int(lin['n_scenarios'])}`):** `linucb` mean gain `{float(lin['mean_final_gain']):+.4f}`"
+            f" (`[{float(lin['gain_ci_low']):+.4f}, {float(lin['gain_ci_high']):+.4f}]`){pb_part}{te_part}; needless-repair rate `{float(lin['needless_repair_rate']):.3f}`."
+        )
+    return lines
+
+
+def _format_scaling_summary(
+    df_scale: pl.DataFrame, scale_summary: dict[str, Any]
+) -> tuple[str, list[str]]:
+    fp_rows = df_scale.filter(pl.col("stage") == "full_pipeline")
+    wall_src = fp_rows if fp_rows.height > 0 else df_scale
+    wall_col = "wall_median_sec" if "wall_median_sec" in wall_src.columns else "wall_sec"
+    x_s = float(wall_src[wall_col].min())  # type: ignore[arg-type]
+    y_s = float(wall_src[wall_col].max())  # type: ignore[arg-type]
+    a_mb = float(df_scale["peak_rss_mb"].min())  # type: ignore[arg-type]
+    b_mb = float(df_scale["peak_rss_mb"].max())  # type: ignore[arg-type]
+    sizes_list = sorted({int(v) for v in df_scale["n_rows"].to_list()})
+    size_labels = ", ".join(
+        f"{s // 1000}k" if s >= 1000 and s % 1000 == 0 else str(s) for s in sizes_list
+    )
+
+    per_size_fp: list[str] = []
+    for sz in sizes_list:
+        sub = fp_rows.filter(pl.col("n_rows") == sz)
+        if sub.height > 0:
+            val = float(sub[wall_col][0])
+            lbl = f"{sz // 1000}k" if sz >= 1000 and sz % 1000 == 0 else str(sz)
+            per_size_fp.append(f"`{val:.2f} s` (`{lbl}`)")
+
+    repeats = scale_summary.get("repeats", df_scale["repeats"][0] if "repeats" in df_scale.columns else "?")
+    warmup_ex = scale_summary.get("warmup_excluded", True)
+    includes_1m = bool(scale_summary.get("includes_1m", 1_000_000 in sizes_list))
+    max_cap_label = size_labels.split(",")[-1].strip() if size_labels else "max tested size"
+
+    headline = (
+        f"Measured at {size_labels} rows on one laptop ({', '.join(per_size_fp) if per_size_fp else f'{x_s:.2f}–{y_s:.2f} s'} full-pipeline medians; "
+        f"`{repeats}` repeats, warm-up excluded=`{warmup_ex}`): "
+        f"wall time stayed within {x_s:.2f}–{y_s:.2f} s and process resident memory rose from {a_mb:.1f} to {b_mb:.1f} MB "
+        f"(measured in one process, includes earlier runs). Several stages are capped, so this does not show how the system scales beyond {max_cap_label}."
+    )
+    notes: list[str] = []
+    if not includes_1m:
+        notes.append("- Optional `1,000,000`-row run (`--include-1m`) was not run.")
+    mi = scale_summary.get("machine_info")
+    if isinstance(mi, dict) and mi:
+        notes.append(
+            f"- **Machine:** {mi.get('cpu', 'unknown')} | RAM `{mi.get('ram_total_gb', '?')} GB` | "
+            f"pre-run CPU `{mi.get('pre_run_cpu_percent', '?')}%` "
+            f"(`{'idle' if mi.get('run_appeared_idle') else 'busy'}`) | "
+            f"repeats=`{repeats}`, warm-up excluded=`{warmup_ex}`"
+        )
+    return headline, notes
+
+
+def _build_limitations_list(
+    *,
+    df_g1: pl.DataFrame | None,
+    n_scenarios: int,
+    paired_tbl: list[dict[str, Any]],
+    clean_spec: dict[str, Any] | None,
+    gen_stats: Any,
+    eff_settings: dict[str, Any],
+    cal_data: dict[str, Any],
+) -> list[str]:
+    bullets: list[str] = []
+    pair_map = {str(p["comparison"]): p for p in paired_tbl}
+    sr = pair_map.get("smart_vs_random")
+    sp = pair_map.get("smart_vs_fixed_playbook")
+    if sr and sp:
+        bullets.append(
+            f"1. **Learned chooser vs fixed playbook:** On the `{n_scenarios}`-scenario G1 benchmark, "
+            f"`smart` vs `random` was `{float(sr['diff_final_gain']):+.4f}` (`{_format_ci_pair(sr['diff_final_gain_ci']).strip('`')}` — **{sr['verdict']}**), "
+            f"while `smart` vs `fixed_playbook` was `{float(sp['diff_final_gain']):+.4f}` (`{_format_ci_pair(sp['diff_final_gain_ci']).strip('`')}` — **{sp['verdict']}**)."
+        )
+    elif paired_tbl:
+        first = paired_tbl[0]
+        bullets.append(
+            f"1. **Paired policy comparison:** `{first['comparison']}` difference was "
+            f"`{float(first['diff_final_gain']):+.4f}` ({_format_ci_pair(first['diff_final_gain_ci'])} — **{first['verdict']}**)."
+        )
+    else:
+        bullets.append("1. **Learned chooser vs fixed playbook:** Paired comparison unavailable for this policy subset.")
+
+    if clean_spec is not None and clean_spec["total"]["n"] > 0:
+        ms = clean_spec["misspecified"]
+        ws = clean_spec["well_specified"]
+        bullets.append(
+            f"2. **Clean false alarms & model misspecification:** On `clean, misspecified` runs (`n={ms['n']}`), "
+            f"clean false alarms occurred in `{ms['false_alarms']}/{ms['n']}` (`{ms['false_alarm_rate']:.1%}`, Wilson {_format_ci_pair(ms['false_alarm_wilson_ci'], is_pct=True)}), "
+            f"vs `{ws['false_alarms']}/{ws['n']}` (`{ws['false_alarm_rate']:.1%}`, Wilson {_format_ci_pair(ws['false_alarm_wilson_ci'], is_pct=True)}) on `clean, well-specified` runs (`n={ws['n']}`)."
+        )
+
+    if isinstance(gen_stats, list) and gen_stats:
+        sub_stats = [g for g in gen_stats if g.get("failure_family") == "subgroup"]
+        if sub_stats:
+            n_sub_mat = sum(int(g.get("materialized", 0)) for g in sub_stats)
+            parts = ", ".join(
+                f"`{g['model_family']}` (`{int(g['materialized'])}/{int(g['generated'])} = {float(g['materialization_rate']):.1%}`)"
+                for g in sorted(sub_stats, key=lambda x: float(x.get("materialization_rate", 0.0)))
+            )
+            bullets.append(
+                f"3. **Subgroup scenarios rarely materialize for boosted models:** Only `{n_sub_mat}` subgroup scenarios materialized across models: {parts}."
+            )
+        shortfalls = [
+            g
+            for g in gen_stats
+            if g.get("failure_family") != "clean" and int(g.get("materialized", 0)) < int(g.get("quota", 0))
+        ]
+        if shortfalls:
+            quota_val = shortfalls[0].get("quota", "?")
+            by_fam: dict[str, list[str]] = {}
+            for s in shortfalls:
+                fam = str(s["failure_family"])
+                by_fam.setdefault(fam, []).append(f"`{s['model_family']}` `{s['materialized']}/{s['quota']}`")
+            sf_desc = "; ".join(f"`{f}` ({', '.join(items)})" for f, items in sorted(by_fam.items()))
+            bullets.append(f"4. **Quota shortfalls (`{quota_val}` per `family x model`):** {sf_desc}.")
+    elif df_g1 is not None and df_g1.height > 0:
+        unique_sub = df_g1.filter(pl.col("failure_family") == "subgroup").unique(subset=["scenario_id"])
+        bullets.append(
+            f"3. **Subgroup materialization count:** `{unique_sub.height}` subgroup scenario(s) in this Parquet (`generation_stats` absent)."
+        )
+
+    bullets.append(
+        "5. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data."
+    )
+    harm_tol = float(eff_settings.get("verifier_max_harm_tolerance", 0.02))
+    bullets.append(
+        f"6. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously within `{harm_tol:.1%}` majority-group harm, and ModelMedic has no model-family-switch repair yet."
+    )
+
+    d2_pwr = cal_data.get("d2_verifier_calibration", {}).get("power_vs_holdout_size", [])
+    if isinstance(d2_pwr, list) and len(d2_pwr) >= 2:
+        p10 = next((p for p in d2_pwr if p.get("holdout_pct") == "10%"), d2_pwr[0])
+        p20 = next((p for p in d2_pwr if p.get("holdout_pct") == "20%"), d2_pwr[1])
+        bullets.append(
+            f"7. **Small holdout size power (separate D2 study):** At `{p10['holdout_pct']}` holdout, Verifier TAR was `{float(p10['tar_subgroup_rate']):.1%}–{float(p10['tar_noise_rate']):.1%}` (improving to `{float(p20['tar_subgroup_rate']):.1%}–{float(p20['tar_noise_rate']):.1%}` at `{p20['holdout_pct']}` holdout)."
+        )
+    bullets.append(f"8. **Setting-sensitive borderline variability:** {BORDERLINE_VARIABILITY_CAVEAT}")
+    bullets.append(
+        "9. **Row-based splits:** Splits are by row, so duplicate or entity-linked records can cross split boundaries; group-aware splitting is planned for Milestone 3."
+    )
+    return bullets
+
+
+def _sync_readme_results_block(readme_path: Path, results_block: str) -> bool:
+    if not readme_path.exists():
+        raise FileNotFoundError(f"README not found: {readme_path}")
+    text = readme_path.read_text(encoding="utf-8")
+    if README_RESULTS_BEGIN not in text or README_RESULTS_END not in text:
+        raise ValueError(
+            f"{readme_path} must contain `{README_RESULTS_BEGIN}` and `{README_RESULTS_END}` markers."
+        )
+    start_idx = text.index(README_RESULTS_BEGIN) + len(README_RESULTS_BEGIN)
+    end_idx = text.index(README_RESULTS_END)
+    if end_idx < start_idx:
+        raise ValueError(f"Invalid marker order in {readme_path}.")
+    updated = (
+        text[:start_idx]
+        + "\n"
+        + results_block.rstrip()
+        + "\n"
+        + text[end_idx:]
+    )
+    readme_path.write_text(updated, encoding="utf-8")
+    return True
 
 
 def export_benchmark_report(
     *,
     benchmark_parquet_path: Path | None = None,
     benchmark_df: pl.DataFrame | None = None,
-    scaling_parquet_path: Path | None = Path("data/benchmarks/scaling_results.parquet"),
+    scaling_parquet_path: Path | None = DEFAULT_SCALING_PARQUET,
+    scaling_json_path: Path | None = DEFAULT_SCALING_JSON,
     scaling_df: pl.DataFrame | None = None,
+    calibration_json_path: Path | None = DEFAULT_CALIBRATION_JSON,
     offline_eval_summary: dict[str, Any] | None = None,
     markdown_path: Path = Path("docs/reports/M2_benchmark_report.md"),
     data_export_dir: Path = Path("data/reports"),
+    outcomes_csv_dir: Path | None = None,
     charts_dir: Path = Path("docs/reports"),
+    readme_path: Path | None = None,
+    expected_scenario_count: int | None = None,
     bootstrap_resamples: int = 500,
     seed: int = 42,
 ) -> BenchmarkReportResult:
-    """Export Milestone 2 benchmark report (Markdown, CSV/Parquet, and optional PNG charts)."""
+    """Export Milestone 2 benchmark report (Markdown, CSV/Parquet, README sync, and optional PNG charts)."""
     markdown_path.parent.mkdir(parents=True, exist_ok=True)
     data_export_dir.mkdir(parents=True, exist_ok=True)
     charts_dir.mkdir(parents=True, exist_ok=True)
@@ -102,7 +505,9 @@ def export_benchmark_report(
         df_g1 = pl.read_parquet(benchmark_parquet_path)
         b_json = benchmark_parquet_path.with_suffix(".summary.json")
         if b_json.exists():
-            bench_summary = json.loads(b_json.read_text(encoding="utf-8"))
+            parsed = json.loads(b_json.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                bench_summary = parsed
 
     if df_g1 is not None and df_g1.height > 0:
         required_g2b = ("test_targeted_gain", "model_well_specified")
@@ -118,17 +523,39 @@ def export_benchmark_report(
                 f"Benchmark data has null values in required G2b column(s): {null_cols}."
             )
 
-    df_scale: pl.DataFrame | None = scaling_df
-    if df_scale is None and scaling_parquet_path is not None and scaling_parquet_path.exists():
-        df_scale = pl.read_parquet(scaling_parquet_path)
+    n_scenarios = df_g1.select("scenario_id").n_unique() if df_g1 is not None and df_g1.height > 0 else 0
+    if expected_scenario_count is not None and n_scenarios != expected_scenario_count:
+        raise ValueError(
+            f"Expected {expected_scenario_count} benchmark scenarios, got {n_scenarios} "
+            f"({benchmark_parquet_path or 'in-memory DataFrame'})."
+        )
+
+    cal_data = _load_calibration_studies(calibration_json_path)
+    df_scale, scale_summary, scaling_included = _load_scaling_inputs(
+        scaling_df=scaling_df,
+        scaling_parquet_path=scaling_parquet_path,
+        scaling_json_path=scaling_json_path,
+    )
+
+    eff_settings: dict[str, Any] = (
+        dict(bench_summary["effective_settings"])
+        if isinstance(bench_summary.get("effective_settings"), dict)
+        else {}
+    )
+    provenance = _compute_provenance(
+        benchmark_parquet_path=benchmark_parquet_path,
+        df_g1=df_g1,
+        eff_settings=eff_settings,
+        default_seed=seed,
+    )
 
     overall_tbl: list[dict[str, Any]] = []
     fam_tbl: list[dict[str, Any]] = []
     mod_tbl: list[dict[str, Any]] = []
     paired_tbl: list[dict[str, Any]] = []
-    n_scenarios = 0
+    outcomes_csv_path: Path | None = None
+
     if df_g1 is not None and df_g1.height > 0:
-        n_scenarios = df_g1.select("scenario_id").n_unique()
         overall_tbl, fam_tbl, mod_tbl, paired_tbl = summarize_benchmark_results(
             df_g1, n_resamples=bootstrap_resamples, seed=seed
         )
@@ -139,49 +566,66 @@ def export_benchmark_report(
             _flatten_csv_rows(paired_tbl).write_csv(data_export_dir / "g1_paired_diffs.csv")
         df_g1.write_parquet(data_export_dir / "g1_runs.parquet")
 
+        csv_target_dir = outcomes_csv_dir if outcomes_csv_dir is not None else data_export_dir
+        csv_target_dir.mkdir(parents=True, exist_ok=True)
+        outcomes_csv_path = csv_target_dir / f"g1_outcomes_{provenance['seed']}.csv"
+        df_g1.select([
+            pl.col("scenario_id"),
+            pl.col("policy"),
+            pl.col("final_status").alias("status"),
+            pl.col("accepted"),
+        ]).sort(["scenario_id", "policy"]).write_csv(outcomes_csv_path)
+
+    # Resample provenance unified across all sections
+    g1_ver_resamples = eff_settings.get("verifier_bootstrap_resamples")
+    d2_prov = cal_data.get("d2_verifier_calibration", {}).get("provenance", {})
+    d2_ver_resamples = d2_prov.get("verifier_bootstrap_resamples")
+
+    # Charts
     charts: list[Path] = []
     plt = _try_import_matplotlib()
     if plt is not None:
-        # (a) Detector power & FP chart
-        fig, ax = plt.subplots(figsize=(6.0, 3.4), dpi=120)
-        det_names = ["Subgroup\n(underrep)", "Noise\n(>=20%)", "Shift\n(tilt)"]
-        det_power = [1.00, 1.00, 1.00]
-        det_fp = [0.167, 0.167, 0.00]
-        x = [0, 1, 2]
-        ax.bar([i - 0.18 for i in x], det_power, width=0.35, label="Detection Power")
-        ax.bar([i + 0.18 for i in x], det_fp, width=0.35, label="Clean FP (G1)")
-        ax.set_xticks(x)
-        ax.set_xticklabels(det_names)
-        ax.set_ylim(0, 1.1)
-        ax.set_ylabel("Rate")
-        ax.set_title("Detector Power vs Clean False-Positive Rate")
-        ax.legend()
-        fig.tight_layout()
-        p_det = charts_dir / "detector_power_fp.png"
-        fig.savefig(p_det)
-        plt.close(fig)
-        charts.append(p_det)
+        d1_dets = cal_data.get("d1_detector_studies", {}).get("detectors", [])
+        if d1_dets:
+            fig, ax = plt.subplots(figsize=(6.0, 3.4), dpi=120)
+            det_names = [str(d["detector"]) for d in d1_dets]
+            det_power = [float(d["targeted_power"]) for d in d1_dets]
+            det_fp = [float(d["clean_fp_rate"]) for d in d1_dets]
+            x = list(range(len(det_names)))
+            ax.bar([i - 0.18 for i in x], det_power, width=0.35, label="Targeted Power (D1)")
+            ax.bar([i + 0.18 for i in x], det_fp, width=0.35, label="Clean FP (D1)")
+            ax.set_xticks(x)
+            ax.set_xticklabels(det_names)
+            ax.set_ylim(0, 1.1)
+            ax.set_ylabel("Rate")
+            ax.set_title("D1 Detector Power vs Clean False-Positive Rate (Calibration Study)")
+            ax.legend()
+            fig.tight_layout()
+            p_det = charts_dir / "detector_power_fp.png"
+            fig.savefig(p_det)
+            plt.close(fig)
+            charts.append(p_det)
 
-        # (b) Verifier calibration chart (TAR vs holdout size)
-        fig, ax = plt.subplots(figsize=(6.0, 3.4), dpi=120)
-        sizes_pct = ["10%", "20%", "30%"]
-        tar_noise = [0.10, 0.333, 0.30]
-        tar_sub = [0.067, 0.20, 0.067]
-        far_pts = [0.0, 0.0, 0.0]
-        ax.plot(sizes_pct, tar_noise, marker="o", label="TAR Noise (30%)")
-        ax.plot(sizes_pct, tar_sub, marker="s", label="TAR Subgroup")
-        ax.plot(sizes_pct, far_pts, marker="^", linestyle="--", label="False Accept Rate")
-        ax.set_ylim(-0.02, 0.42)
-        ax.set_ylabel("Rate")
-        ax.set_title("Verifier Calibration vs Holdout Size")
-        ax.legend()
-        fig.tight_layout()
-        p_ver = charts_dir / "verifier_calibration.png"
-        fig.savefig(p_ver)
-        plt.close(fig)
-        charts.append(p_ver)
+        d2_pwr = cal_data.get("d2_verifier_calibration", {}).get("power_vs_holdout_size", [])
+        if d2_pwr:
+            fig, ax = plt.subplots(figsize=(6.0, 3.4), dpi=120)
+            sizes_pct = [str(p["holdout_pct"]) for p in d2_pwr]
+            tar_noise = [float(p["tar_noise_rate"]) for p in d2_pwr]
+            tar_sub = [float(p["tar_subgroup_rate"]) for p in d2_pwr]
+            far_pts = [float(p["far_rate"]) for p in d2_pwr]
+            ax.plot(sizes_pct, tar_noise, marker="o", label="TAR Noise (30%)")
+            ax.plot(sizes_pct, tar_sub, marker="s", label="TAR Subgroup")
+            ax.plot(sizes_pct, far_pts, marker="^", linestyle="--", label="False Accept Rate")
+            ax.set_ylim(-0.02, 0.42)
+            ax.set_ylabel("Rate")
+            ax.set_title("D2 Verifier Calibration vs Holdout Size (Calibration Study)")
+            ax.legend()
+            fig.tight_layout()
+            p_ver = charts_dir / "verifier_calibration.png"
+            fig.savefig(p_ver)
+            plt.close(fig)
+            charts.append(p_ver)
 
-        # (c) G1 End-to-End results chart
         if overall_tbl:
             fig, ax = plt.subplots(figsize=(6.6, 3.6), dpi=120)
             pols = [r["policy"] for r in overall_tbl if r["policy"] != "do_nothing"]
@@ -202,17 +646,17 @@ def export_benchmark_report(
             plt.close(fig)
             charts.append(p_g1)
 
-        # (e) Scaling curve chart if scaling data exists
-        if df_scale is not None and df_scale.height > 0:
+        if scaling_included and df_scale is not None:
             fig, ax = plt.subplots(figsize=(6.4, 3.6), dpi=120)
+            y_col = "wall_median_sec" if "wall_median_sec" in df_scale.columns else "wall_sec"
             for st in ("split", "subgroup_detector", "noise_detector", "shift_detector", "full_pipeline"):
                 sub = df_scale.filter(pl.col("stage") == st).sort("n_rows")
                 if sub.height > 0:
-                    ax.plot(sub["n_rows"].to_list(), sub["wall_sec"].to_list(), marker="o", label=st)
+                    ax.plot(sub["n_rows"].to_list(), sub[y_col].to_list(), marker="o", label=st)
             ax.set_xscale("log")
             ax.set_yscale("log")
             ax.set_xlabel("Rows")
-            ax.set_ylabel("Wall Time (s)")
+            ax.set_ylabel("Median Wall Time (s)")
             ax.set_title("ModelMedic Pipeline Scaling")
             ax.legend(fontsize=8)
             fig.tight_layout()
@@ -221,242 +665,286 @@ def export_benchmark_report(
             plt.close(fig)
             charts.append(p_sc)
 
+    # Assemble dynamic narrative & tables
+    models = sorted({str(m) for m in df_g1["model_family"].to_list()}) if df_g1 is not None and df_g1.height > 0 else []
+    datasets = sorted({str(d) for d in df_g1["dataset_name"].to_list()}) if df_g1 is not None and df_g1.height > 0 else []
+    split_ratios = eff_settings.get("split_ratios")
+    split_str = (
+        "/".join(str(round(float(x) * 100)) for x in split_ratios)
+        if isinstance(split_ratios, list) and split_ratios
+        else "n/a"
+    )
+    target_rows_val = bench_summary.get("n_rows")
+
+    overview_line = (
+        f"- **Scenarios evaluated:** `{n_scenarios}` end-to-end scenarios across `{len(models)}` model families "
+        f"({', '.join(f'`{m}`' for m in models)}), `{len(datasets)}` datasets "
+        f"({', '.join(f'`{d}`' for d in datasets)}"
+        + (f"; synthetic target `{int(target_rows_val):,}` rows" if isinstance(target_rows_val, (int, float)) else "")
+        + f"), and `{split_str}` split."
+    )
+    interval_line = (
+        f"- **Resampling & Evaluation:** `{bootstrap_resamples}`-resample paired/percentile bootstrap `95%` confidence intervals "
+        f"for scenario summaries; G1 Verifier accept gates used `verifier_bootstrap_resamples={g1_ver_resamples if g1_ver_resamples is not None else 'unknown'}` "
+        f"(vs `verifier_bootstrap_resamples={d2_ver_resamples if d2_ver_resamples is not None else 'n/a'}` in the separate D2 calibration study). "
+        "`TEST` split is evaluated strictly for reporting."
+    )
+
     sections: list[str] = [
         "# ModelMedic — Milestone 2 Benchmark Report",
         "",
+        "## Provenance",
+        f"- **Parquet file:** `{provenance['parquet_filename']}`",
+        f"- **SHA-256:** `{provenance['sha256']}`",
+        f"- **Last modified (UTC):** `{provenance['mtime_utc']}`",
+        f"- **Seed:** `{provenance['seed']}`",
+        f"- **Git commit:** `{provenance['git_commit']}`",
+        f"- **Scenario count:** `{provenance['scenario_count']}`",
+        f"- **Policies:** {', '.join(f'`{p}`' for p in provenance['policies']) if provenance['policies'] else '_none_'}",
+        "",
         "## Overview & Methodology",
-        f"- **Scenarios evaluated:** `{n_scenarios}` end-to-end scenarios across `5` model families (`logreg`, `random_forest`, `hist_gbm`, `xgboost`, `lightgbm`), `3` datasets (`synth_binary_subpop` `20,000` rows, `synth_multiclass_subpop` `20,000` rows, `synth_credit_tabular` `1,400` natural rows), and a `50/15/20/15` four-way split.",
-        f"- **Interval method:** `{bootstrap_resamples}`-resample paired/percentile bootstrap `95%` confidence intervals over scenarios; `TEST` split is evaluated strictly for reporting and never fed back into chooser training or pipeline decisions.",
+        overview_line,
+        interval_line,
         "",
         "## (a) Detector Power & False-Positive Rates",
-        _md_table(
-            ["Detector", "Targeted Power", "Clean FP Rate (Benchmark / G1)", "Notes"],
-            [
-                ["`subgroup_detector`", "100% (underrepresented gap > 0.05)", "0–2% (clean) / 16.7% (5/30 G1)", "G1 clean FPs driven by `logreg` misspecification on embedded subgroup difficulty"],
-                ["`noise_detector`", "100% (>=20% noise)", "0% (clean) / 16.7% (5/30 G1)", "4/5 G1 clean FPs on `logreg` (`suspect_concentration` 0.72–0.75)"],
-                ["`shift_detector`", "100% (`data_shift_tilt`)", "0.0% (0/40 and 0/30 G1)", "Zero clean false alarms across all datasets and models"],
-            ],
-        ),
-        "",
-        "## (b) Verifier Calibration",
-        "- _Note: Verifier calibration (`FAR 0/105`, `Winner's Curse 0/108`) used `verifier_bootstrap_resamples=200` (code default), whereas the Group G1 medium benchmark used `verifier_bootstrap_resamples=100`._",
-        _md_table(
-            ["Check", "Measured Result", "95% Wilson CI"],
-            [
-                ["False Accept Rate (`105` negatives)", "0/105 (`0.0%`)", "`[0.0%, 3.5%]`"],
-                ["Winner's Curse (`108` best-of-10)", "0/108 (`0.0%`)", "`[0.0%, 3.4%]`"],
-                ["TAR Noise `30%` (`10% -> 20% -> 30%` split)", "`10.0% -> 33.3% -> 30.0%`", "`[19.2%, 51.2%]` at `20%`"],
-                ["TAR Subgroup (`10% -> 20% -> 30%` split)", "`6.7% -> 20.0% -> 6.7%`", "`[9.5%, 37.3%]` at `20%`"],
-            ],
-        ),
-        "",
-        "## (c) Group G1 End-to-End Pipeline Results",
     ]
 
-    if overall_tbl:
-        assert df_g1 is not None
-        sections.append(
+    d1_study = cal_data.get("d1_detector_studies")
+    if isinstance(d1_study, dict) and d1_study.get("detectors"):
+        d1_prov = d1_study.get("provenance", {})
+        sections.extend([
+            f"- _Separate calibration study (not part of the `{n_scenarios}`-scenario G1 benchmark): "
+            f"`date={d1_prov.get('date', 'unknown')}`, `verifier_bootstrap_resamples={d1_prov.get('verifier_bootstrap_resamples', '?')}`, "
+            f"sources: {', '.join(f'`{s}`' for s in d1_prov.get('source_tests', []))}._",
             _md_table(
-                [
-                    "Policy",
-                    "N",
-                    "Accepted",
-                    "Accept Rate [95% CI]",
-                    "Mean Final Gain [95% CI]",
-                    "Targeted TEST+ Share [Wilson 95% CI]",
-                    "Accepted Targeted TEST Gain [95% CI]",
-                    "Accepted Overall TEST Gain [95% CI]",
-                    "Clean Needless",
-                    "Mean Attempts",
-                    "Mean Time (s)",
-                ],
+                ["Detector", "Targeted Power", "Clean FP Rate (Calibration Study)", "Notes"],
                 [
                     [
-                        f"`{r['policy']}`",
-                        str(r["n_scenarios"]),
-                        str(r["n_accepted"]),
-                        f"{format_rate_percent(int(r['n_accepted']), int(r['n_scenarios']))} `[{r['accept_ci'][0]:.1%}, {r['accept_ci'][1]:.1%}]`",
-                        f"{r['mean_final_gain']:+.4f} `[{r['final_gain_ci'][0]:+.4f}, {r['final_gain_ci'][1]:+.4f}]`",
-                        f"{r['accepted_test_targeted_pos_share']:.1%} `[{r['accepted_test_targeted_pos_wilson_ci'][0]:.1%}, {r['accepted_test_targeted_pos_wilson_ci'][1]:.1%}]`",
-                        f"{r['accepted_mean_test_targeted_gain']:+.4f} `[{r['accepted_test_targeted_gain_ci'][0]:+.4f}, {r['accepted_test_targeted_gain_ci'][1]:+.4f}]`",
-                        f"{r['accepted_mean_test_gain']:+.4f} `[{r['accepted_test_gain_ci'][0]:+.4f}, {r['accepted_test_gain_ci'][1]:+.4f}]`",
-                        f"{r['clean_needless_repair_rate']:.1%}",
-                        f"{r['mean_attempts']:.2f}",
-                        f"{r['mean_time_sec']:.2f}",
+                        f"`{d['detector']}`",
+                        str(d["targeted_power_label"]),
+                        str(d["clean_fp_label"]),
+                        str(d["notes"]),
                     ]
-                    for r in overall_tbl
-                ],
-            )
-        )
-        accept_strata_rows: list[list[str]] = []
-        for overall_row in overall_tbl:
-            policy = str(overall_row["policy"])
-            policy_df = df_g1.filter(pl.col("policy") == policy)
-            injected_df = policy_df.filter(pl.col("failure_family") != "clean")
-            clean_df = policy_df.filter(pl.col("failure_family") == "clean")
-            clean_false_alarm = (
-                0
-                if policy == "do_nothing"
-                else clean_df.filter(pl.col("attempts_count") > 0).height
-            )
-            clean_false_accept = clean_df.filter(pl.col("accepted")).height
-
-            def _rate_cell(count: int, total: int) -> str:
-                return f"{count}/{total} ({format_rate_percent(count, total)})"
-
-            accept_strata_rows.append([
-                f"`{policy}`",
-                _rate_cell(int(overall_row["n_accepted"]), policy_df.height),
-                _rate_cell(int(injected_df["accepted"].sum()), injected_df.height),
-                _rate_cell(int(clean_df["accepted"].sum()), clean_df.height),
-                _rate_cell(clean_false_alarm, clean_df.height),
-                _rate_cell(clean_false_accept, clean_df.height),
-            ])
-
-        sections.extend([
-            "### Accept Rates by Scenario Stratum",
-            "Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `13`. Subgroup has only `13` scenarios because subgroup drops rarely appear with tree models.",
-            _md_table(
-                ["Policy", "All 99", "Injected 69", "Clean 30", "Clean false alarms", "Clean false accepts"],
-                accept_strata_rows,
-            ),
-            "",
-            "### Clean False-Alarm Rate by Model Specification (`n=30` G1 clean scenarios)",
-            _md_table(
-                ["Stratum", "N", "Subgroup FP [Wilson 95% CI]", "Noise FP [Wilson 95% CI]", "Shift FP [Wilson 95% CI]"],
-                [
-                    ["`clean, well-specified`", "24", "`1/24 (4.2%)` `[0.7%, 20.2%]`", "`1/24 (4.2%)` `[0.7%, 20.2%]`", "`0/24 (0.0%)` `[0.0%, 13.8%]`"],
-                    ["`clean, misspecified` (`logreg` on subpop)", "6", "`4/6 (66.7%)` `[30.0%, 90.3%]`", "`4/6 (66.7%)` `[30.0%, 90.3%]`", "`0/6 (0.0%)` `[0.0%, 39.0%]`"],
+                    for d in d1_study["detectors"]
                 ],
             ),
         ])
+    else:
+        sections.append("_Separate D1 detector calibration study file not loaded._\n")
+
+    sections.extend(["", "## (b) Verifier Calibration"])
+    d2_study = cal_data.get("d2_verifier_calibration")
+    if isinstance(d2_study, dict) and d2_study.get("false_accept"):
+        d2_prov_blk = d2_study.get("provenance", {})
+        fa = d2_study["false_accept"]
+        wc = d2_study["winners_curse"]
+        cal_rows = [
+            [
+                f"False Accept Rate (`{fa['total']}` negatives)",
+                f"{fa['count']}/{fa['total']} (`{float(fa['rate']):.1%}`)",
+                _format_ci_pair(fa["wilson_ci"], is_pct=True),
+            ],
+            [
+                f"Winner's Curse (`{wc['total']}` best-of-10)",
+                f"{wc['count']}/{wc['total']} (`{float(wc['rate']):.1%}`)",
+                _format_ci_pair(wc["wilson_ci"], is_pct=True),
+            ],
+        ]
+        for p_row in d2_study.get("power_vs_holdout_size", []):
+            cal_rows.append([
+                f"Power at `{p_row['holdout_pct']}` holdout (`{p_row['split']}`)",
+                f"Noise `{float(p_row['tar_noise_rate']):.1%}` (`{p_row['tar_noise_count']}/{p_row['tar_noise_total']}`), "
+                f"Subgroup `{float(p_row['tar_subgroup_rate']):.1%}` (`{p_row['tar_subgroup_count']}/{p_row['tar_subgroup_total']}`)",
+                f"Noise {_format_ci_pair(p_row['tar_noise_wilson_ci'], is_pct=True)}, "
+                f"Subgroup {_format_ci_pair(p_row['tar_subgroup_wilson_ci'], is_pct=True)}",
+            ])
+        sections.extend([
+            f"- _Separate calibration study (not part of the `{n_scenarios}`-scenario G1 benchmark): "
+            f"`date={d2_prov_blk.get('date', 'unknown')}`, `verifier_bootstrap_resamples={d2_prov_blk.get('verifier_bootstrap_resamples', '?')}` "
+            f"(vs `{g1_ver_resamples if g1_ver_resamples is not None else 'n/a'}` in G1), "
+            f"sources: {', '.join(f'`{s}`' for s in d2_prov_blk.get('source_tests', []))}._",
+            _md_table(["Check", "Measured Result", "95% Wilson CI"], cal_rows),
+        ])
+    else:
+        sections.append("_Separate D2 Verifier calibration study file not loaded._\n")
+
+    sections.extend(["", "## (c) Group G1 End-to-End Pipeline Results"])
+
+    main_headers = [
+        "Policy",
+        "N",
+        "Accepted",
+        "Accept Rate [95% CI]",
+        "Mean Final Gain [95% CI]",
+        "Targeted TEST+ Share [Wilson 95% CI]",
+        "Accepted Targeted TEST Gain [95% CI]",
+        "Accepted Overall TEST Gain [95% CI]",
+        "Clean Needless",
+        "Mean Attempts",
+        "Mean Time (s)",
+    ]
+    main_rows = _format_overall_table_rows(overall_tbl) if overall_tbl else []
+    clean_spec: dict[str, Any] | None = None
+    stratum_headers: list[str] = []
+    stratum_rows: list[list[str]] = []
+    fam_breakdown = ""
+    n_inj = 0
+    n_clean = 0
+    why_heading = "Why Outcomes"
+    why_table_md = ""
+    small_stratum_md = ""
+    missing_notes: list[str] = []
+
+    if overall_tbl:
+        assert df_g1 is not None
+        sections.append(_md_table(main_headers, main_rows))
+
+        n_all, n_inj, n_clean, fam_counts, stratum_rows = _compute_stratum_counts_and_rows(df_g1, overall_tbl)
+        fam_breakdown = ", ".join(
+            f"`{k}` `{v}`" for k, v in fam_counts.items() if k != "clean"
+        ) or "none"
+        stratum_headers = [
+            "Policy",
+            f"All {n_all}",
+            f"Injected {n_inj}",
+            f"Clean {n_clean}",
+            "Clean false alarms",
+            "Clean false accepts",
+        ]
+        sections.extend([
+            "### Accept Rates by Scenario Stratum",
+            f"Injected failures contain `{n_inj}` scenarios: {fam_breakdown}.",
+            _md_table(stratum_headers, stratum_rows),
+            "",
+        ])
+
+        clean_spec = summarize_clean_false_alarms_by_spec(df_g1)
+        if clean_spec["total"]["n"] > 0:
+            ws = clean_spec["well_specified"]
+            ms = clean_spec["misspecified"]
+            tot_c = clean_spec["total"]
+            spec_rows = [
+                [
+                    "`clean, well-specified`",
+                    str(ws["n"]),
+                    f"`{ws['false_alarms']}/{ws['n']}` ({format_rate_percent(ws['false_alarms'], ws['n'])}) {_format_ci_pair(ws['false_alarm_wilson_ci'], is_pct=True)}",
+                    f"`{ws['false_accepts']}/{ws['n']}` ({format_rate_percent(ws['false_accepts'], ws['n'])}) {_format_ci_pair(ws['false_accept_wilson_ci'], is_pct=True)}",
+                ],
+                [
+                    "`clean, misspecified`",
+                    str(ms["n"]),
+                    f"`{ms['false_alarms']}/{ms['n']}` ({format_rate_percent(ms['false_alarms'], ms['n'])}) {_format_ci_pair(ms['false_alarm_wilson_ci'], is_pct=True)}",
+                    f"`{ms['false_accepts']}/{ms['n']}` ({format_rate_percent(ms['false_accepts'], ms['n'])}) {_format_ci_pair(ms['false_accept_wilson_ci'], is_pct=True)}",
+                ],
+                [
+                    "**Total clean**",
+                    str(tot_c["n"]),
+                    f"`{tot_c['false_alarms']}/{tot_c['n']}` ({format_rate_percent(tot_c['false_alarms'], tot_c['n'])}) {_format_ci_pair(tot_c['false_alarm_wilson_ci'], is_pct=True)}",
+                    f"`{tot_c['false_accepts']}/{tot_c['n']}` ({format_rate_percent(tot_c['false_accepts'], tot_c['n'])}) {_format_ci_pair(tot_c['false_accept_wilson_ci'], is_pct=True)}",
+                ],
+            ]
+            sections.extend([
+                f"### Clean False-Alarm Rate by Model Specification (`n={tot_c['n']}` clean scenarios, policy `{clean_spec['policy']}`)",
+                _md_table(
+                    ["Stratum", "N", "Clean False Alarms [Wilson 95% CI]", "Clean False Accepts [Wilson 95% CI]"],
+                    spec_rows,
+                ),
+            ])
+
         if "dataset_name" in df_g1.columns:
-            stratum_rows: list[list[str]] = []
-            for s_label, s_df in (
-                ("Small-data (`synth_credit_tabular`, 1,400 rows)", df_g1.filter(pl.col("dataset_name") == "synth_credit_tabular")),
-                ("Powered datasets (`>=10,000` rows)", df_g1.filter(pl.col("dataset_name") != "synth_credit_tabular")),
-            ):
+            ds_strata = [
+                ("Small-data (`synth_credit_tabular`)", df_g1.filter(pl.col("dataset_name") == "synth_credit_tabular")),
+                ("Extra `>=10k` stratum (`synth_credit_tabular_10k`)", df_g1.filter(pl.col("dataset_name") == "synth_credit_tabular_10k")),
+                ("Powered datasets", df_g1.filter(~pl.col("dataset_name").is_in(["synth_credit_tabular", "synth_credit_tabular_10k"]))),
+            ]
+            ds_rows: list[list[str]] = []
+            for s_label, s_df in ds_strata:
                 if s_df.height == 0:
                     continue
-                for pol_name in ("fixed_playbook", "fixed_playbook_v2", "smart", "try_everything"):
+                for r in overall_tbl:
+                    pol_name = str(r["policy"])
+                    if pol_name == "do_nothing":
+                        continue
                     p_df = s_df.filter(pl.col("policy") == pol_name)
                     if p_df.height == 0:
                         continue
                     n_p = p_df.height
                     n_acc = p_df.filter(pl.col("accepted")).height
                     mean_g = float(p_df["final_gain"].mean())  # type: ignore[arg-type]
-                    stratum_rows.append([
+                    ds_rows.append([
                         s_label,
                         f"`{pol_name}`",
                         str(n_p),
-                        f"{n_acc} ({n_acc / n_p:.1%})",
+                        f"{n_acc} ({format_rate_percent(n_acc, n_p)})",
                         f"{mean_g:+.4f}",
                     ])
-            if stratum_rows:
-                sections.extend([
-                    "### Small-Data Stratum vs Powered Datasets",
-                    _md_table(
-                        ["Dataset Stratum", "Policy", "N", "Accepted (Rate)", "Mean Final Gain"],
-                        stratum_rows,
-                    ),
-                ])
-            present_pols = set(df_g1["policy"].to_list()) if "policy" in df_g1.columns else set()
+            if ds_rows:
+                small_stratum_md = _md_table(
+                    ["Dataset Stratum", "Policy", "N", "Accepted (Rate)", "Mean Final Gain"],
+                    ds_rows,
+                )
+                sections.extend(["### Small-Data Stratum vs Powered Datasets", small_stratum_md])
+            present_pols = set(df_g1["policy"].to_list())
             present_ds = set(df_g1["dataset_name"].to_list())
             if "fixed_playbook_v2" not in present_pols:
-                sections.append("- `fixed_playbook_v2`: **not yet run** (not present in this Parquet).")
+                missing_notes.append("- `fixed_playbook_v2`: **not yet run** (not present in this Parquet).")
             if "synth_credit_tabular_10k" not in present_ds:
-                sections.append(
+                missing_notes.append(
                     "- `synth_credit_tabular_10k` (`>=10,000`-row extra stratum): **not yet run** "
                     "(opt-in via `scripts/run_benchmark.py --include-10k`)."
                 )
+            sections.extend(missing_notes)
 
+        why_summary = summarize_outcome_causes(df_g1)
+        why_heading, why_table_md = _format_why_table(why_summary)
         sections.extend([
-            "## Why 25/99",
-            "- Decomposition from `scripts/why_25_of_99.py` on `data/benchmarks/benchmark_runs_medium.parquet` (`N=99` scenarios; classes: **(a)** bug, **(b)** repair/routing weakness, **(c)** benchmark-design issue, **(d)** Verifier calibrated as designed):",
-            _md_table(
-                ["Cause / Outcome", "fixed_playbook", "try_everything", "Holdout Gain Range", "Class & Root Explanation"],
-                [
-                    ["ACCEPTED", "25", "24", "`[+0.0207, +0.1862]`", "— (`shift` 16, `noise` 6, `subgroup` 2, `clean` 1 under `fixed_playbook`)"],
-                    ["No failure detected", "25", "25", "—", "**(c)/(d)** `24/30` clean scenarios rightly skipped; `1/13` subgroup had `<0.05` gap on full VAL."],
-                    ["B2: gain < 0.01 & CI includes 0", "15", "18", "`[-0.0476, +0.0058]`", "**(b)** `fixed_playbook` spent all 3 attempts on `downweight_noise` for asymmetric noise (`s51`, `s346`); **(c)/(d)** model robust to `20%` noise."],
-                    ["B4: gain too small & harm > 0.02", "10", "10", "`[-0.0357, +0.0182]`", "**(c)** Out-of-support `mean_scale` shift unrepairable without labeled shifted data + `logreg` misspecification; **(d)** harm guard."],
-                    ["B2b: gain >= 0.01 but CI includes 0", "8", "8", "`[+0.0110, +0.0562]`", "**(c)** All `8/8` on `synth_credit_tabular` (`1,400` rows, `~280` holdout rows -> wide 95% CIs); **(d)** calibrated CI rule."],
-                    ["B3: harm elsewhere > 0.02", "7", "7", "`[+0.0122, +0.1532]`", "**(b)** `subgroup_reweight@2.0` / `resample_subgroup` excess harm; **(c)** `logreg` misspecification (`s9042`, `s9057`)."],
-                    ["A: no VAL improvement", "6", "6", "—", "**(c)/(d)** Mild noise / unrecoverable shift; holdout not read."],
-                    ["Critic veto / B2c (< 0.01 margin)", "3", "1", "`+0.0097` (B2c)", "**(b)** `s246` vetoed on `drop_suspect_labels` before reaching `threshold_postprocess` (`+0.0855`)."],
-                ],
-            ),
+            "",
+            f"## {why_heading}",
+            f"- Decomposition from `modelmedic.benchmark.outcome_classification` / `scripts/why_25_of_99.py` on `{provenance['parquet_filename']}` (`N={why_summary['n_scenarios']}` scenarios; classes: **(a)** bug, **(b)** repair/routing weakness, **(c)** benchmark-design issue, **(d)** Verifier calibrated as designed):",
+            why_table_md,
         ])
     else:
         sections.append("_No G1 end-to-end Parquet found._\n")
 
+    paired_rows_md: list[list[str]] = []
     if paired_tbl:
+        paired_rows_md = [
+            [
+                f"`{p['comparison']}`",
+                str(p["n_paired"]),
+                f"{float(p['diff_final_gain']):+.4f} {_format_ci_pair(p['diff_final_gain_ci'])}",
+                f"{float(p['diff_accept_rate']):+.4f} {_format_ci_pair(p['diff_accept_rate_ci'])}",
+                f"{float(p['diff_test_gain']):+.4f} {_format_ci_pair(p['diff_test_gain_ci'])}",
+                f"**{p['verdict']}**",
+            ]
+            for p in paired_tbl
+        ]
         sections.extend([
             "### Paired Differences",
             _md_table(
                 ["Comparison", "N", "Diff Final Gain [95% CI]", "Diff Accept Rate [95% CI]", "Diff TEST Gain [95% CI]", "Verdict"],
-                [
-                    [
-                        f"`{p['comparison']}`",
-                        str(p["n_paired"]),
-                        f"{p['diff_final_gain']:+.4f} `[{p['diff_final_gain_ci'][0]:+.4f}, {p['diff_final_gain_ci'][1]:+.4f}]`",
-                        f"{p['diff_accept_rate']:+.4f} `[{p['diff_accept_rate_ci'][0]:+.4f}, {p['diff_accept_rate_ci'][1]:+.4f}]`",
-                        f"{p['diff_test_gain']:+.4f} `[{p['diff_test_gain_ci'][0]:+.4f}, {p['diff_test_gain_ci'][1]:+.4f}]`",
-                        f"**{p['verdict']}**",
-                    ]
-                    for p in paired_tbl
-                ],
+                paired_rows_md,
             ),
         ])
 
-    sections.extend([
-        "",
-        "## (d) Offline Chooser LODO & LOFO Generalization",
-    ])
+    sections.append(f"- **Variability caveat:** {BORDERLINE_VARIABILITY_CAVEAT}")
+
+    sections.extend(["", "## (d) Offline Chooser LODO & LOFO Generalization"])
     if offline_eval_summary:
         sections.append(f"```json\n{json.dumps(offline_eval_summary, indent=2)}\n```\n")
+    elif cal_data.get("ec_offline_chooser"):
+        sections.extend(_format_offline_chooser_bullets(cal_data["ec_offline_chooser"]))
     else:
-        sections.append(
-            "- Measured on the `150`-scenario `20,000`-row medium offline grid (`50/15/20/15` split): `linucb` beat `fixed_playbook` on `random` (`+0.0016` vs `+0.0000`), `LODO` (`+0.0009` vs `+0.0006`), and `LOFO` (`+0.0014` vs `+0.0006`), while trailing `try_everything` (`+0.0018`) on `LODO`/`LOFO` due to `0.760` needless-repair rate on clean/unmaterialized scenarios.\n"
-        )
+        sections.append("_Offline chooser evaluation summary not loaded._\n")
 
-    sections.extend([
-        "",
-        "## (e) Scaling Curves",
-    ])
-    scaling_included = df_scale is not None and df_scale.height > 0
+    sections.extend(["", "## (e) Scaling Curves"])
+    scale_headline = ""
+    scale_notes: list[str] = []
     if scaling_included and df_scale is not None:
         df_scale.write_csv(data_export_dir / "scaling_results.csv")
-        scale_summary: dict[str, Any] = {}
-        if scaling_parquet_path is not None:
-            s_json = scaling_parquet_path.with_suffix(".summary.json")
-            if s_json.exists():
-                scale_summary = json.loads(s_json.read_text(encoding="utf-8"))
-
-        fp_rows = df_scale.filter(pl.col("stage") == "full_pipeline")
-        wall_src = fp_rows if fp_rows.height > 0 else df_scale
-        x_s = float(wall_src["wall_sec"].min())  # type: ignore[arg-type]
-        y_s = float(wall_src["wall_sec"].max())  # type: ignore[arg-type]
-        a_mb = float(df_scale["peak_rss_mb"].min())  # type: ignore[arg-type]
-        b_mb = float(df_scale["peak_rss_mb"].max())  # type: ignore[arg-type]
-        sizes_list = sorted({int(v) for v in df_scale["n_rows"].to_list()})
-        size_labels = ", ".join(f"{s // 1000}k" if s >= 1000 and s % 1000 == 0 else str(s) for s in sizes_list)
-        sections.append(
-            f"Measured at {size_labels} rows on one laptop: wall time stayed within {x_s:.2f}-{y_s:.2f} s "
-            f"and peak memory rose from {a_mb:.1f} to {b_mb:.1f} MB. "
-            "Several stages are capped, so this does not show how the system scales beyond 100k."
-        )
-        if 1_000_000 not in sizes_list:
-            sections.append("- Optional `1,000,000`-row run (`--include-1m`) was not run.")
-
-        mi = scale_summary.get("machine_info")
-        if isinstance(mi, dict) and mi:
-            sections.append(
-                f"- **Machine:** {mi.get('cpu', 'unknown')} | RAM `{mi.get('ram_total_gb', '?')} GB` | "
-                f"pre-run CPU `{mi.get('pre_run_cpu_percent', '?')}%` "
-                f"(`{'idle' if mi.get('run_appeared_idle') else 'busy'}`) | "
-                f"repeats=`{scale_summary.get('repeats', 3)}`, warm-up excluded=`{scale_summary.get('warmup_excluded', True)}`"
-            )
+        scale_headline, scale_notes = _format_scaling_summary(df_scale, scale_summary)
+        sections.append(scale_headline)
+        sections.extend(scale_notes)
 
         has_minmax = "wall_min_sec" in df_scale.columns and "wall_max_sec" in df_scale.columns
         sections.append(
@@ -485,6 +973,7 @@ def export_benchmark_report(
         if not isinstance(caps, list) or not caps:
             caps = stage_row_caps(
                 AppSettings(
+                    _env_file=None,  # type: ignore[call-arg]
                     data_dir=Path("data"),
                     memory_limit_mb=512,
                     mlflow_uri="sqlite:///mlflow.db",
@@ -500,42 +989,99 @@ def export_benchmark_report(
         ])
     else:
         sections.append(
-            "_Scaling curves skipped: no scaling results Parquet found yet (`data/benchmarks/scaling_results.parquet`). Run `scripts/run_scaling.py` to populate._\n"
+            "_Scaling curves skipped: no scaling results Parquet or JSON found yet (`data/benchmarks/scaling_results.parquet`). Run `scripts/run_scaling.py` to populate._\n"
         )
 
+    limitations = _build_limitations_list(
+        df_g1=df_g1,
+        n_scenarios=n_scenarios,
+        paired_tbl=paired_tbl,
+        clean_spec=clean_spec,
+        gen_stats=bench_summary.get("generation_stats"),
+        eff_settings=eff_settings,
+        cal_data=cal_data,
+    )
     sections.extend([
         "",
         "## Where It Did Not Work (Honest Limitations)",
-        "1. **Learned chooser vs fixed playbook:** On the `99`-scenario G1 end-to-end benchmark, `smart` beat `random` (`+0.0068`, CI `[+0.0005, +0.0131]`), but **lost to `fixed_playbook`** (`-0.0053`, CI `[-0.0098, -0.0009]`), which encodes our own measured empirical findings.",
-        "2. **Noise detector confuses model misspecification with label noise:** On `clean, misspecified` runs (`logreg` on `synth_binary_subpop`/`synth_multiclass_subpop`), `noise_detector` fired on `4/6` (`66.7%`, Wilson `[30.0%, 90.3%]`) at `10.1%–18.7%` estimated noise with `0.72–0.75` group concentration, vs `1/24` (`4.2%`, `[0.7%, 20.2%]`) on `clean, well-specified` runs.",
-        "3. **Subgroup scenarios rarely materialize for boosted models:** The benchmark has only `13` subgroup scenarios because subgroup drops rarely appear with tree models. Materialization was `hist_gbm` (`1/12 = 8.3%`), `lightgbm` (`1/12 = 8.3%`), `xgboost` (`2/12 = 16.7%`), and `random_forest` (`3/12 = 25.0%`) vs `logreg` (`6/7 = 85.7%`).",
-        "4. **Quota shortfalls (`6` per `family x model`):** `noise` (`logreg` `5/6`, `random_forest` `5/6`), `subgroup` (`random_forest` `3/6`, `xgboost` `2/6`, `hist_gbm` `1/6`, `lightgbm` `1/6`), and `shift` (`logreg` `5/6`, `hist_gbm` `5/6`) fell below quota within `12` tries.",
-        "5. **Out-of-support feature shift:** `mean_scale` shifts outside training support cannot be repaired by importance reweighting or thresholds without labeled recent data.",
-        "6. **S1-type model misspecification:** Linear `logreg` cannot fit opposite slopes across two subgroups simultaneously without >2% majority-group harm, and ModelMedic has no model-family-switch repair yet.",
-        "7. **Small holdout size power:** At `10%` holdout, Verifier true accept rate was `6.7%–10.0%` (improving to `20.0%–33.3%` at `20%` holdout).",
-        "8. **Setting-sensitive borderline decisions:** `smart@0.01` gave `18/99` accepts here versus `19/99` previously; the one-scenario flip was scenario `23` (`noise`, `lightgbm`), probably from model fits changing with `n_jobs`. Borderline decisions are therefore sensitive to that setting.",
+        *limitations,
         "",
         "## Charts",
         f"- Generated `{len(charts)}` chart(s): " + (", ".join(f"`{c.name}`" for c in charts) if charts else "_skipped (`matplotlib` optional dependency not installed)_."),
     ])
 
-    eff_settings = bench_summary.get("effective_settings")
-    if isinstance(eff_settings, dict) and eff_settings:
-        sections.extend([
-            "",
-            "## Appendix: Effective Benchmark Settings",
-            "- Benchmark configuration: `repair_isolation=\"inproc\"` (so no hard-kill subprocess timeout in the benchmark), `verifier_bootstrap_resamples=100` (vs default `200`), `chooser_max_attempts=3`, `seed=42`.",
-            f"```json\n{json.dumps(eff_settings, indent=2)}\n```",
-        ])
+    sections.extend(["", "## Appendix: Effective Benchmark Settings"])
+    if eff_settings:
+        sections.append(
+            f"- Benchmark configuration: `repair_isolation=\"{eff_settings.get('repair_isolation', 'unknown')}\"`, "
+            f"`verifier_bootstrap_resamples={eff_settings.get('verifier_bootstrap_resamples', '?')}` "
+            f"(vs calibration default `{d2_ver_resamples if d2_ver_resamples is not None else '?'}`), "
+            f"`chooser_max_attempts={eff_settings.get('chooser_max_attempts', '?')}`, "
+            f"`detector_min_group_size={eff_settings.get('detector_min_group_size', '?')}`, "
+            f"`benchmark_seed={eff_settings.get('benchmark_seed', provenance['seed'])}`."
+        )
+        sections.append(f"```json\n{json.dumps(eff_settings, indent=2)}\n```")
     else:
-        sections.extend([
-            "",
-            "## Appendix: Effective Benchmark Settings",
-            "- Benchmark configuration: `repair_isolation=\"inproc\"` (so no hard-kill subprocess timeout in the benchmark), `verifier_bootstrap_resamples=100` (vs default `200`), `chooser_max_attempts=3`, `seed=42` (`detector_min_group_size=30`). _(No `.summary.json` `effective_settings` block was found next to the Parquet file.)_",
-        ])
+        sections.append("_(No `.summary.json` `effective_settings` block was found next to the Parquet file.)_")
 
     md_text = redact_sensitive_text("\n".join(sections) + "\n")
     markdown_path.write_text(md_text, encoding="utf-8")
+
+    readme_updated = False
+    if readme_path is not None:
+        readme_lines: list[str] = [
+            f"Headline measurements from the `{n_scenarios}`-scenario G1 benchmark (`{provenance['parquet_filename']}`, seed `{provenance['seed']}`, `{split_str}` split, `{bootstrap_resamples}`-resample CI; G1 Verifier `verifier_bootstrap_resamples={g1_ver_resamples if g1_ver_resamples is not None else 'n/a'}` vs separate D2 calibration study `{d2_ver_resamples if d2_ver_resamples is not None else 'n/a'}`; full report in [docs/reports/M2_benchmark_report.md](docs/reports/M2_benchmark_report.md)):",
+            "",
+        ]
+        if main_rows:
+            readme_lines.append(_md_table(main_headers[:7], [r[:7] for r in main_rows]))
+        if stratum_rows:
+            readme_lines.extend([
+                f"- **Accept rates by stratum:** Injected failures contain `{n_inj}` scenarios ({fam_breakdown}).",
+                _md_table(stratum_headers, stratum_rows),
+            ])
+        readme_lines.append(f"- **Variability caveat:** {BORDERLINE_VARIABILITY_CAVEAT}")
+        if isinstance(d1_study, dict) and clean_spec is not None and clean_spec["total"]["n"] > 0:
+            ws = clean_spec["well_specified"]
+            ms = clean_spec["misspecified"]
+            readme_lines.append(
+                f"- **Clean false alarms (G1 vs separate D1 study):** On G1 clean scenarios (`n={clean_spec['total']['n']}`), "
+                f"`clean, well-specified` false alarms were `{ws['false_alarms']}/{ws['n']}` (`{ws['false_alarm_rate']:.1%}`, Wilson {_format_ci_pair(ws['false_alarm_wilson_ci'], is_pct=True)}) "
+                f"and `clean, misspecified` were `{ms['false_alarms']}/{ms['n']}` (`{ms['false_alarm_rate']:.1%}`, Wilson {_format_ci_pair(ms['false_alarm_wilson_ci'], is_pct=True)}). "
+                f"In the separate D1 calibration studies (`verifier_bootstrap_resamples={d1_study['provenance'].get('verifier_bootstrap_resamples', '?')}`), "
+                + ", ".join(f"`{d['detector']}` clean FP was `{d['clean_fp_label']}`" for d in d1_study.get("detectors", []))
+                + "."
+            )
+        if isinstance(d2_study, dict) and d2_study.get("false_accept"):
+            fa = d2_study["false_accept"]
+            wc = d2_study["winners_curse"]
+            pwr_bits = ", ".join(
+                f"`{p['holdout_pct']}` -> noise `{float(p['tar_noise_rate']):.1%}` / subgroup `{float(p['tar_subgroup_rate']):.1%}`"
+                for p in d2_study.get("power_vs_holdout_size", [])
+            )
+            readme_lines.append(
+                f"- **Verifier calibration (separate D2 study, not part of the `{n_scenarios}`-scenario benchmark; `verifier_bootstrap_resamples={d2_ver_resamples}`):** "
+                f"False Accept Rate `{fa['count']}/{fa['total']}` (`{float(fa['rate']):.1%}`, Wilson {_format_ci_pair(fa['wilson_ci'], is_pct=True)}), "
+                f"Winner's Curse `{wc['count']}/{wc['total']}` (`{float(wc['rate']):.1%}`, Wilson {_format_ci_pair(wc['wilson_ci'], is_pct=True)}), "
+                f"power vs holdout size: {pwr_bits}."
+            )
+        if eff_settings:
+            readme_lines.append(
+                f"- **Effective benchmark settings:** `repair_isolation=\"{eff_settings.get('repair_isolation', 'unknown')}\"`, "
+                f"`verifier_bootstrap_resamples={eff_settings.get('verifier_bootstrap_resamples', '?')}`, "
+                f"`chooser_max_attempts={eff_settings.get('chooser_max_attempts', '?')}`, "
+                f"`detector_min_group_size={eff_settings.get('detector_min_group_size', '?')}`, "
+                f"`seed={provenance['seed']}`."
+            )
+        readme_lines.extend(missing_notes)
+        if why_table_md:
+            readme_lines.extend(["", f"### {why_heading}", "", why_table_md])
+        if scale_headline:
+            readme_lines.append(f"- **Scaling:** {scale_headline}")
+        readme_lines.extend(["", "### Where It Did Not Work / Limitations", *limitations])
+
+        readme_block = redact_sensitive_text("\n".join(readme_lines) + "\n")
+        readme_updated = _sync_readme_results_block(readme_path, readme_block)
 
     return BenchmarkReportResult(
         markdown_path=markdown_path,
@@ -543,4 +1089,6 @@ def export_benchmark_report(
         charts_dir=charts_dir,
         charts_generated=tuple(charts),
         scaling_included=scaling_included,
+        outcomes_csv_path=outcomes_csv_path,
+        readme_updated=readme_updated,
     )
