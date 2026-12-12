@@ -29,7 +29,8 @@
         "clean_fp_total": 50,
         "clean_fp_rate": 0.0,
         "clean_fp_label": "0/50 (0.0%, B1b 50-seed; 1/156 = 0.6% B5b grid)",
-        "notes": "Bonferroni over all eligible groups; quantile binning on numeric sensitive features."
+        "notes": "Bonferroni over all eligible groups; quantile binning on numeric sensitive features.",
+        "source": "transcribed from de9c515:docs/M2_TRACKER.md - not re-verified (B5b grid numbers backed by data/detector_scores.csv sha256: 64961e8451e652011c97665180ec86c42297e2dbcad4b8fc69018347044939ba)"
       },
       {
         "detector": "noise_detector",
@@ -39,7 +40,8 @@
         "clean_fp_total": 20,
         "clean_fp_rate": 0.0,
         "clean_fp_label": "0/20 (0.0%, B2 20-seed; 3/156 = 1.9% B5b grid)",
-        "notes": "5-fold OOF confident learning; flagged G1 misspecified logreg errors as suspect labels."
+        "notes": "5-fold OOF confident learning; flagged G1 misspecified logreg errors as suspect labels.",
+        "source": "transcribed from f4c0ba7:docs/M2_TRACKER.md - not re-verified (B5b grid numbers backed by data/detector_scores.csv sha256: 64961e8451e652011c97665180ec86c42297e2dbcad4b8fc69018347044939ba)"
       },
       {
         "detector": "shift_detector",
@@ -49,9 +51,18 @@
         "clean_fp_total": 40,
         "clean_fp_rate": 0.0,
         "clean_fp_label": "0/40 (0.0%, Wilson [0.0%, 8.8%])",
-        "notes": "Feature-only PSI + KS/chi2 + domain classifier; zero clean false alarms."
+        "notes": "Feature-only PSI + KS/chi2 + domain classifier; zero clean false alarms.",
+        "source": "transcribed from 9d17b91:docs/M2_TRACKER.md - not re-verified"
       }
-    ]
+    ],
+    "source": "transcribed from de9c515:docs/M2_TRACKER.md, f4c0ba7:docs/M2_TRACKER.md, 9d17b91:docs/M2_TRACKER.md - not re-verified",
+    "b5b_detector_grid": {
+      "source": "data/detector_scores.csv (sha256: 64961e8451e652011c97665180ec86c42297e2dbcad4b8fc69018347044939ba)",
+      "clean_total": 156,
+      "subgroup_clean_fp": 1,
+      "noise_clean_fp": 3,
+      "shift_clean_fp": 0
+    }
   },
   "d2_verifier_calibration": {
     "provenance": {
@@ -75,7 +86,8 @@
       "wilson_ci": [
         0.0,
         0.035
-      ]
+      ],
+      "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
     },
     "winners_curse": {
       "count": 0,
@@ -84,7 +96,8 @@
       "wilson_ci": [
         0.0,
         0.034
-      ]
+      ],
+      "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
     },
     "power_vs_holdout_size": [
       {
@@ -106,7 +119,8 @@
         "tar_subgroup_wilson_ci": [
           0.018,
           0.213
-        ]
+        ],
+        "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
       },
       {
         "holdout_pct": "20%",
@@ -127,7 +141,8 @@
         "tar_subgroup_wilson_ci": [
           0.095,
           0.373
-        ]
+        ],
+        "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
       },
       {
         "holdout_pct": "30%",
@@ -148,9 +163,11 @@
         "tar_subgroup_wilson_ci": [
           0.018,
           0.213
-        ]
+        ],
+        "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
       }
-    ]
+    ],
+    "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
   },
   "ec_offline_chooser": {
     "provenance": {
@@ -5227,6 +5244,7 @@
         "csv_path": "data\\chooser_eval_leave_one_family_out.csv",
         "family_csv_path": "data\\chooser_eval_leave_one_family_out_by_family.csv"
       }
-    }
+    },
+    "source": "data/chooser_eval_medium_summary.json (sha256: f256e1ce0a41fa5d5c9589680dc22527d62f56696d32cef6846f74b8ae8e2311)"
   }
 }

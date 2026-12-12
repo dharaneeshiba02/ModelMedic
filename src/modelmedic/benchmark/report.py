@@ -291,8 +291,10 @@ def _format_offline_chooser_bullets(offline_summary: dict[str, Any]) -> list[str
     n_rows = prov.get("target_rows", "?")
     ratios = prov.get("split_ratios", [])
     ratio_str = "/".join(str(round(float(r) * 100)) for r in ratios) if ratios else "n/a"
+    src_text = offline_summary.get("source")
+    src_note = f", `source={src_text}`" if src_text else ""
     lines = [
-        f"- _Separate offline E-c study (`{n_sc}` scenarios, `{n_rows}` rows, `{ratio_str}` split, `eval_bootstrap_resamples={prov.get('eval_bootstrap_resamples', '?')}`, `verifier_bootstrap_resamples={prov.get('verifier_bootstrap_resamples', '?')}`)._"
+        f"- _Separate offline E-c study (`{n_sc}` scenarios, `{n_rows}` rows, `{ratio_str}` split, `eval_bootstrap_resamples={prov.get('eval_bootstrap_resamples', '?')}`, `verifier_bootstrap_resamples={prov.get('verifier_bootstrap_resamples', '?')}`{src_note})._"
     ]
     for mode_key in ("random", "leave_one_dataset_out", "leave_one_family_out"):
         mode_block = splits.get(mode_key)
@@ -713,7 +715,8 @@ def export_benchmark_report(
         sections.extend([
             f"- _Separate calibration study (not part of the `{n_scenarios}`-scenario G1 benchmark): "
             f"`date={d1_prov.get('date', 'unknown')}`, `verifier_bootstrap_resamples={d1_prov.get('verifier_bootstrap_resamples', '?')}`, "
-            f"sources: {', '.join(f'`{s}`' for s in d1_prov.get('source_tests', []))}._",
+            f"source=`{d1_study.get('source', 'unknown')}`, "
+            f"tests: {', '.join(f'`{s}`' for s in d1_prov.get('source_tests', []))}._",
             _md_table(
                 ["Detector", "Targeted Power", "Clean FP Rate (Calibration Study)", "Notes"],
                 [
@@ -760,8 +763,9 @@ def export_benchmark_report(
             f"- _Separate calibration study (not part of the `{n_scenarios}`-scenario G1 benchmark): "
             f"`date={d2_prov_blk.get('date', 'unknown')}`, `verifier_bootstrap_resamples={d2_prov_blk.get('verifier_bootstrap_resamples', '?')}` "
             f"(vs `{g1_ver_resamples if g1_ver_resamples is not None else 'n/a'}` in G1), "
-            f"sources: {', '.join(f'`{s}`' for s in d2_prov_blk.get('source_tests', []))}._",
-            _md_table(["Check", "Measured Result", "95% Wilson CI"], cal_rows),
+            f"source=`{d2_study.get('source', 'unknown')}`, "
+            f"tests: {', '.join(f'`{s}`' for s in d2_prov_blk.get('source_tests', []))}._",
+            _md_table(["Check", "Recorded Result (transcribed, not re-verified)", "95% Wilson CI"], cal_rows),
         ])
     else:
         sections.append("_Separate D2 Verifier calibration study file not loaded._\n")
@@ -1058,7 +1062,7 @@ def export_benchmark_report(
                 for p in d2_study.get("power_vs_holdout_size", [])
             )
             readme_lines.append(
-                f"- **Verifier calibration (separate D2 study, not part of the `{n_scenarios}`-scenario benchmark; `verifier_bootstrap_resamples={d2_ver_resamples}`):** "
+                f"- **Verifier calibration (separate D2 study, not part of the `{n_scenarios}`-scenario benchmark; `verifier_bootstrap_resamples={d2_ver_resamples}`; `{d2_study.get('source', 'unknown')}`):** "
                 f"False Accept Rate `{fa['count']}/{fa['total']}` (`{float(fa['rate']):.1%}`, Wilson {_format_ci_pair(fa['wilson_ci'], is_pct=True)}), "
                 f"Winner's Curse `{wc['count']}/{wc['total']}` (`{float(wc['rate']):.1%}`, Wilson {_format_ci_pair(wc['wilson_ci'], is_pct=True)}), "
                 f"power vs holdout size: {pwr_bits}."

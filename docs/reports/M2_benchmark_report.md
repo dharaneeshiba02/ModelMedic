@@ -5,7 +5,7 @@
 - **SHA-256:** `c8ac66e1b1576904b1882daa70700264983e36f0fa902a66102fb2f37b3edf28`
 - **Last modified (UTC):** `2026-12-07T08:31:07+00:00`
 - **Seed:** `42`
-- **Git commit:** `9a02e7f`
+- **Git commit:** `29a7997`
 - **Scenario count:** `99`
 - **Policies:** `do_nothing`, `fixed_playbook`, `random`, `smart`, `smart@0.01`, `try_everything`
 
@@ -14,7 +14,7 @@
 - **Resampling & Evaluation:** `500`-resample paired/percentile bootstrap `95%` confidence intervals for scenario summaries; G1 Verifier accept gates used `verifier_bootstrap_resamples=100` (vs `verifier_bootstrap_resamples=200` in the separate D2 calibration study). `TEST` split is evaluated strictly for reporting.
 
 ## (a) Detector Power & False-Positive Rates
-- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-03 to 2026-12-04`, `verifier_bootstrap_resamples=200`, sources: `tests/test_subgroup_detector.py::test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds`, `tests/test_noise_detector.py::test_noise_detector_false_positive_rate_across_20_clean_seeds`, `tests/test_shift_blackbox_repairs.py::test_c4b_fair_evaluation_mean_scale_vs_tilt`, `src/modelmedic/detectors/scoring.py`._
+- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-03 to 2026-12-04`, `verifier_bootstrap_resamples=200`, source=`transcribed from de9c515:docs/M2_TRACKER.md, f4c0ba7:docs/M2_TRACKER.md, 9d17b91:docs/M2_TRACKER.md - not re-verified`, tests: `tests/test_subgroup_detector.py::test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds`, `tests/test_noise_detector.py::test_noise_detector_false_positive_rate_across_20_clean_seeds`, `tests/test_shift_blackbox_repairs.py::test_c4b_fair_evaluation_mean_scale_vs_tilt`, `src/modelmedic/detectors/scoring.py`._
 | Detector | Targeted Power | Clean FP Rate (Calibration Study) | Notes |
 | --- | --- | --- | --- |
 | `subgroup_detector` | 100.0% (realized drop >= 0.10; 66/69 = 95.7% at gap > 0.05) | 0/50 (0.0%, B1b 50-seed; 1/156 = 0.6% B5b grid) | Bonferroni over all eligible groups; quantile binning on numeric sensitive features. |
@@ -23,8 +23,8 @@
 
 
 ## (b) Verifier Calibration
-- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-05`, `verifier_bootstrap_resamples=200` (vs `100` in G1), sources: `tests/test_verifier.py::test_d_verifier_calibration_and_winners_curse`, `tests/test_verifier.py::test_d2_power_vs_vault_size`._
-| Check | Measured Result | 95% Wilson CI |
+- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-05`, `verifier_bootstrap_resamples=200` (vs `100` in G1), source=`transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified`, tests: `tests/test_verifier.py::test_d_verifier_calibration_and_winners_curse`, `tests/test_verifier.py::test_d2_power_vs_vault_size`._
+| Check | Recorded Result (transcribed, not re-verified) | 95% Wilson CI |
 | --- | --- | --- |
 | False Accept Rate (`105` negatives) | 0/105 (`0.0%`) | `[0.0%, 3.5%]` |
 | Winner's Curse (`108` best-of-10) | 0/108 (`0.0%`) | `[0.0%, 3.4%]` |
@@ -103,7 +103,7 @@ Injected failures contain `69` scenarios: `noise` `28`, `shift` `28`, `subgroup`
 - **Variability caveat:** Borderline policies (random, smart@0.01) varied by +/-1 scenario between reruns of the same seed (random 15 vs 14, smart@0.01 19 vs 18), consistent with n_jobs-sensitive model fitting.
 
 ## (d) Offline Chooser LODO & LOFO Generalization
-- _Separate offline E-c study (`150` scenarios, `20000` rows, `50/15/20/15` split, `eval_bootstrap_resamples=500`, `verifier_bootstrap_resamples=200`)._
+- _Separate offline E-c study (`150` scenarios, `20000` rows, `50/15/20/15` split, `eval_bootstrap_resamples=500`, `verifier_bootstrap_resamples=200`, `source=data/chooser_eval_medium_summary.json (sha256: f256e1ce0a41fa5d5c9589680dc22527d62f56696d32cef6846f74b8ae8e2311)`)._
 - **`random` (`n=45`):** `linucb` mean gain `+0.0016` (`[+0.0000, +0.0049]`) vs `fixed_playbook` (`+0.0000`), `try_everything` (`+0.0016`); needless-repair rate `0.844`.
 - **`leave_one_dataset_out` (`n=150`):** `linucb` mean gain `+0.0008` (`[+0.0000, +0.0025]`) vs `fixed_playbook` (`+0.0006`), `try_everything` (`+0.0018`); needless-repair rate `0.760`.
 - **`leave_one_family_out` (`n=150`):** `linucb` mean gain `+0.0014` (`[+0.0000, +0.0035]`) vs `fixed_playbook` (`+0.0006`), `try_everything` (`+0.0018`); needless-repair rate `0.760`.
