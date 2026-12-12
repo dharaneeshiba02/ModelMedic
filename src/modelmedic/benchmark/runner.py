@@ -67,7 +67,7 @@ from modelmedic.types import (
     SplitName,
 )
 
-_BENCHMARK_DATASETS: tuple[str, ...] = (*_GRID_DATASETS, "synth_credit_tabular_10k")
+_BENCHMARK_DATASETS_WITH_10K: tuple[str, ...] = (*_GRID_DATASETS, "synth_credit_tabular_10k")
 
 
 def is_model_well_specified(dataset_name: str, model_family: str) -> bool:
@@ -823,7 +823,7 @@ def run_benchmark_grid(
 
     fast_mode = mode in ("tiny", "small")
     resolved_datasets = tuple(datasets) if datasets is not None else (
-        ("synth_binary_subpop", "synth_credit_tabular") if fast_mode else _BENCHMARK_DATASETS
+        ("synth_binary_subpop", "synth_credit_tabular") if fast_mode else _GRID_DATASETS
     )
     resolved_families = tuple(families) if families is not None else (
         ("logreg", "hist_gbm") if fast_mode else _GRID_FAMILIES

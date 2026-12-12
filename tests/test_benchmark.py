@@ -630,10 +630,91 @@ def test_synth_credit_10k_stratum_and_run_benchmark_seed_cli(tmp_path: Path) -> 
     assert sum(m_10k.row_counts.values()) >= 10_000
 
     ns_def = _parse_args([])
-    ns_s = _parse_args(["--seed", "101", "--size", "medium"])
+    ns_s = _parse_args(["--seed", "101", "--size", "medium", "--include-10k"])
     assert ns_def.seed == 42
+    assert ns_def.include_10k is False
     assert ns_s.seed == 101
     assert ns_s.size == "medium"
+    assert ns_s.include_10k is True
+
+
+def test_medium_scenario_ids_match_shiba_m2_fixture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Assert default medium benchmark selects the exact 99 Shiba-m2 scenario_ids without drift."""
+    import json
+    from types import SimpleNamespace
+
+    import numpy as np
+    import pandas as pd
+
+    import modelmedic.benchmark.runner as bench_mod
+    from modelmedic.benchmark.runner import (
+        _select_benchmark_scenarios,
+        build_pinned_benchmark_settings,
+    )
+    from modelmedic.chooser.grid import _GRID_DATASETS, _GRID_FAMILIES
+
+    fixture_path = Path("tests/fixtures/shiba_m2_medium_99_scenarios.json")
+    expected_ids = json.loads(fixture_path.read_text(encoding="utf-8"))
+    assert len(expected_ids) == 99
+    expected_set = set(expected_ids)
+
+    dummy_m = SimpleNamespace(parquet_path=tmp_path / "dummy.parquet")
+    dummy_s = SimpleNamespace(target_column="target", sensitive_columns=["group"])
+    dummy_df = pd.DataFrame({"x0": [0.0, 1.0], "group": ["A", "B"], "target": [0, 1]})
+    dummy_ad = SimpleNamespace(
+        feature_names=["x0", "group"],
+        classes_=np.array([0, 1]),
+        predict_proba=lambda X: np.tile([0.4, 0.6], (len(X), 1)),
+    )
+    monkeypatch.setattr(bench_mod, "_make_grid_dataset", lambda *a, **kw: (dummy_m, dummy_s))
+    monkeypatch.setattr(bench_mod, "load_repair_splits", lambda *a, **kw: (dummy_df, dummy_df, None))
+    monkeypatch.setattr(bench_mod, "_fit_bench_adapter", lambda *a, **kw: dummy_ad)
+    monkeypatch.setattr(bench_mod, "to_public_manifest", lambda m: m)
+    monkeypatch.setattr(bench_mod, "detect_subgroup_drop", lambda *a, **kw: None)
+    monkeypatch.setattr(bench_mod, "detect_noisy_labels", lambda *a, **kw: None)
+    monkeypatch.setattr(bench_mod, "detect_data_shift", lambda *a, **kw: None)
+    monkeypatch.setattr(bench_mod, "_split_validation_halves", lambda y, *a, **kw: (np.array([True, False]), np.array([False, True])))
+    monkeypatch.setattr(bench_mod, "_prepare_binned_sensitive_maps", lambda *a, **kw: ({}, {}))
+
+    last_sc_id = {"id": ""}
+
+    def _fake_inj(
+        manifest: Any,
+        settings: Any,
+        mode_name: str,
+        sev: float,
+        seed: int,
+        out_dir: Path,
+    ) -> dict[Any, Path]:
+        last_sc_id["id"] = out_dir.name
+        return {}
+
+    monkeypatch.setattr(bench_mod, "_apply_scenario_injection", _fake_inj)
+
+    monkeypatch.setattr(
+        bench_mod,
+        "_check_materialized_half_a",
+        lambda *a, **kw: (last_sc_id["id"] in expected_set, 0.1 if last_sc_id["id"] in expected_set else 0.0),
+    )
+
+    settings = build_pinned_benchmark_settings(data_dir=tmp_path / "data")
+    scenarios, _ = _select_benchmark_scenarios(
+        datasets=_GRID_DATASETS,
+        families=_GRID_FAMILIES,
+        quota_per_cell=settings.benchmark_quota_per_cell,
+        clean_quota=settings.benchmark_clean_quota,
+        max_seed_tries=settings.benchmark_max_seed_tries,
+        target_rows=settings.chooser_grid_rows,
+        fast_mode=False,
+        work_dir=tmp_path / "work",
+        app_settings=settings,
+        base_seed=42,
+    )
+    actual_ids = [str(sc["scenario_id"]) for sc in scenarios]
+    assert len(actual_ids) == 99
+    assert sorted(actual_ids) == sorted(expected_ids)
 
 
 def test_accept_rate_format_uses_integer_counts_and_round_half_up() -> None:

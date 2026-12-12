@@ -60,6 +60,8 @@ Injected failures contain `69` scenarios: noise `28`, shift `28`, and subgroup `
 | Powered datasets (`>=10,000` rows) | `smart` | 58 | 12 (20.7%) | +0.0167 |
 | Powered datasets (`>=10,000` rows) | `try_everything` | 58 | 15 (25.9%) | +0.0236 |
 
+- `fixed_playbook_v2`: **not yet run** (not present in this Parquet).
+- `synth_credit_tabular_10k` (`>=10,000`-row extra stratum): **not yet run** (opt-in via `scripts/run_benchmark.py --include-10k`).
 ## Why 25/99
 - Decomposition from `scripts/why_25_of_99.py` on `data/benchmarks/benchmark_runs_medium.parquet` (`N=99` scenarios; classes: **(a)** bug, **(b)** repair/routing weakness, **(c)** benchmark-design issue, **(d)** Verifier calibrated as designed):
 | Cause / Outcome | fixed_playbook | try_everything | Holdout Gain Range | Class & Root Explanation |

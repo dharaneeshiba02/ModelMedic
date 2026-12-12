@@ -360,6 +360,15 @@ def export_benchmark_report(
                         stratum_rows,
                     ),
                 ])
+            present_pols = set(df_g1["policy"].to_list()) if "policy" in df_g1.columns else set()
+            present_ds = set(df_g1["dataset_name"].to_list())
+            if "fixed_playbook_v2" not in present_pols:
+                sections.append("- `fixed_playbook_v2`: **not yet run** (not present in this Parquet).")
+            if "synth_credit_tabular_10k" not in present_ds:
+                sections.append(
+                    "- `synth_credit_tabular_10k` (`>=10,000`-row extra stratum): **not yet run** "
+                    "(opt-in via `scripts/run_benchmark.py --include-10k`)."
+                )
 
         sections.extend([
             "## Why 25/99",
