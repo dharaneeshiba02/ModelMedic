@@ -1,7 +1,7 @@
 """Shared benchmark outcome classification and stratum summary helpers.
 
 Used by both ``scripts/why_25_of_99.py`` and ``src/modelmedic/benchmark/report.py``
-so report numbers and diagnostic breakdowns never diverge. Never accesses VAULT.
+so report numbers and diagnostic breakdowns never diverge. Reads only aggregate benchmark result columns (no protected holdout splits).
 """
 
 from __future__ import annotations
@@ -40,21 +40,21 @@ def classify_benchmark_outcome(status: str, reason: str) -> str:
     if status in ("no_failure_detected", "NO_FAILURE_DETECTED"):
         return "no failure detected (nothing to repair)"
     if status in ("critic_veto", "CRITIC_VETO"):
-        return "critic veto on validation (vault not read)"
+        return "critic veto on validation (holdout not read)"
     if status in ("no_safe_repair_original_kept", "NO_SAFE_REPAIR_ORIGINAL_KEPT"):
         if "no candidate beat original" in r:
-            return "A: no attempt improved on VALIDATION (vault never read)"
-        if "insufficient vault evidence" in r:
-            return "B1: target group too small in vault"
+            return "A: no attempt improved on VALIDATION (holdout never read)"
+        if "insufficient" in r and "evidence" in r:
+            return "B1: target group too small in holdout"
         has_margin = "below required margin" in r
         has_ci = "does not exclude zero" in r
         has_harm = "harm elsewhere" in r
         if has_harm and (has_margin or has_ci):
-            return "B4: vault gain too small AND harm over tolerance"
+            return "B4: holdout gain too small AND harm over tolerance"
         if has_harm:
             return "B3: harm elsewhere over tolerance"
         if has_margin and has_ci:
-            return "B2: vault gain below margin and CI includes 0"
+            return "B2: holdout gain below margin and CI includes 0"
         if has_ci:
             return "B2b: gain ok but CI includes 0 (too little evidence)"
         if has_margin:
@@ -178,12 +178,12 @@ def summarize_outcome_causes(
         ),
         (
             "B2: gain < margin & CI includes 0",
-            ("B2: vault gain below margin and CI includes 0",),
+            ("B2: holdout gain below margin and CI includes 0",),
             "**(b)** Playbook spent budget on sub-optimal repair or **(c)/(d)** model tolerant to mild noise.",
         ),
         (
             "B4: gain too small & harm > tol",
-            ("B4: vault gain too small AND harm over tolerance",),
+            ("B4: holdout gain too small AND harm over tolerance",),
             "**(c)** Out-of-support feature shift or misspecification unrepairable within harm limit; **(d)** harm guard.",
         ),
         (
@@ -198,17 +198,17 @@ def summarize_outcome_causes(
         ),
         (
             "A: no VAL improvement",
-            ("A: no attempt improved on VALIDATION (vault never read)",),
+            ("A: no attempt improved on VALIDATION (holdout never read)",),
             "**(c)/(d)** Mild noise / unrecoverable shift; holdout not read.",
         ),
         (
             "Critic veto / B2c (< margin)",
-            ("critic veto on validation (vault not read)", "B2c: gain below the 0.01 margin"),
+            ("critic veto on validation (holdout not read)", "B2c: gain below the 0.01 margin"),
             "**(b)** Critic veto on validation before trying later repair or gain just below margin.",
         ),
         (
-            "B1: target group too small in vault",
-            ("B1: target group too small in vault",),
+            "B1: target group too small in holdout",
+            ("B1: target group too small in holdout",),
             "**(c)/(d)** Insufficient target-group holdout evidence.",
         ),
     ]
@@ -221,10 +221,10 @@ def summarize_outcome_causes(
         c_sub = comp_df.filter(pl.col("cause").is_in(list(match_causes))) if comp_df is not None else None
         p_cnt = p_sub.height
         c_cnt = c_sub.height if c_sub is not None else None
-        if label == "B1: target group too small in vault" and p_cnt == 0 and (c_cnt or 0) == 0:
+        if label == "B1: target group too small in holdout" and p_cnt == 0 and (c_cnt or 0) == 0:
             continue
-        reaches_vault = label == "ACCEPTED" or label.startswith("B") or "B2c" in label
-        gr = _gain_range(p_sub) if reaches_vault else None
+        reaches_verifier = label == "ACCEPTED" or label.startswith("B") or "B2c" in label
+        gr = _gain_range(p_sub) if reaches_verifier else None
         rows.append({
             "label": label,
             "primary_count": p_cnt,

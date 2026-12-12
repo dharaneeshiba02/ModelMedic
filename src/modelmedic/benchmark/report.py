@@ -339,13 +339,11 @@ def _format_scaling_summary(
     repeats = scale_summary.get("repeats", df_scale["repeats"][0] if "repeats" in df_scale.columns else "?")
     warmup_ex = scale_summary.get("warmup_excluded", True)
     includes_1m = bool(scale_summary.get("includes_1m", 1_000_000 in sizes_list))
-    max_cap_label = size_labels.split(",")[-1].strip() if size_labels else "max tested size"
-
     headline = (
         f"Measured at {size_labels} rows on one laptop ({', '.join(per_size_fp) if per_size_fp else f'{x_s:.2f}–{y_s:.2f} s'} full-pipeline medians; "
         f"`{repeats}` repeats, warm-up excluded=`{warmup_ex}`): "
         f"wall time stayed within {x_s:.2f}–{y_s:.2f} s and process resident memory rose from {a_mb:.1f} to {b_mb:.1f} MB "
-        f"(measured in one process, includes earlier runs). Several stages are capped, so this does not show how the system scales beyond {max_cap_label}."
+        f"(measured in one process, includes earlier runs). Several stages are capped, so this does not show how the system scales beyond 100k."
     )
     notes: list[str] = []
     if not includes_1m:

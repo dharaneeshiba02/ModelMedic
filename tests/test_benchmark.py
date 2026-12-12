@@ -564,37 +564,61 @@ def test_g2b_candidate_predictions_differ_and_yield_nonzero_test_gain(tmp_path: 
         assert ov_g != 0.0 or wk_g != 0.0
 
 
-def test_build_report_requires_g2b_columns_and_finds_newest(tmp_path: Path) -> None:
-    """Verify report builder reads newest data/benchmarks/*.parquet and fails loudly without G2b fields."""
-    import os
-    import time
-
+def test_build_report_cli_parquet_flag_and_99_guard(tmp_path: Path) -> None:
+    """Verify build_report --parquet fails loudly when missing, non-99, or missing G2b fields."""
     import polars as pl
     import pytest
 
-    from modelmedic.benchmark import export_benchmark_report, find_latest_benchmark_parquet
+    from modelmedic.benchmark import export_benchmark_report
+    from scripts.build_report import main as build_report_main
 
-    with pytest.raises(FileNotFoundError):
-        find_latest_benchmark_parquet(tmp_path)
+    missing = tmp_path / "does_not_exist.parquet"
+    with pytest.raises(FileNotFoundError, match="does_not_exist.parquet"):
+        build_report_main(["--parquet", str(missing), "--no-readme"])
 
-    older = tmp_path / "benchmark_runs_small.parquet"
-    newer = tmp_path / "benchmark_runs_medium.parquet"
-    df_bad = pl.DataFrame({"scenario_id": ["s1"], "policy": ["smart"]})
-    df_bad.write_parquet(older)
-    df_bad.write_parquet(newer)
-    now = time.time()
-    os.utime(older, (now - 10, now - 10))
-    os.utime(newer, (now, now))
-    assert find_latest_benchmark_parquet(tmp_path) == newer
-
+    bad_g2b = tmp_path / "bad_g2b.parquet"
+    pl.DataFrame({"scenario_id": ["s1"], "policy": ["smart"]}).write_parquet(bad_g2b)
     with pytest.raises(ValueError, match="test_targeted_gain"):
         export_benchmark_report(
-            benchmark_parquet_path=newer,
+            benchmark_parquet_path=bad_g2b,
             scaling_parquet_path=None,
             markdown_path=tmp_path / "out.md",
             data_export_dir=tmp_path / "exports",
             charts_dir=tmp_path / "charts",
         )
+
+    non_99 = tmp_path / "only_one_scenario.parquet"
+    pl.DataFrame([
+        {
+            "scenario_id": "sc_1",
+            "dataset_name": "synth_binary_subpop",
+            "model_family": "logreg",
+            "failure_family": "clean",
+            "failure_mode": "clean",
+            "severity": 0.0,
+            "seed": 42,
+            "materialized": False,
+            "materialized_drop": 0.0,
+            "model_well_specified": False,
+            "policy": "smart",
+            "chooser_min_expected_gain": 0.0,
+            "run_id": "r_1",
+            "final_status": "NO_FAILURE_DETECTED",
+            "accepted": False,
+            "verifier_gain": 0.0,
+            "verifier_harm": 0.0,
+            "final_gain": 0.0,
+            "attempts_count": 0,
+            "attempts_json": "[]",
+            "time_sec": 0.1,
+            "stop_reason": "No failure detected",
+            "test_overall_gain": 0.0,
+            "test_weak_group_gain": 0.0,
+            "test_targeted_gain": 0.0,
+        }
+    ]).write_parquet(non_99)
+    with pytest.raises(ValueError, match="Expected 99 benchmark scenarios, got 1"):
+        build_report_main(["--parquet", str(non_99), "--no-readme"])
 
 
 def test_build_pinned_benchmark_settings_ignores_ambient_env(
@@ -720,3 +744,236 @@ def test_medium_scenario_ids_match_shiba_m2_fixture(
 def test_accept_rate_format_uses_integer_counts_and_round_half_up() -> None:
     assert format_rate_percent(25, 99) == "25.3%"
     assert format_rate_percent(1, 8) == "12.5%"
+
+
+def test_report_and_readme_consistency_from_fixture_parquet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify every headline count in report + README block matches independent fixture sums."""
+    import hashlib
+    import json
+
+    from modelmedic.benchmark import (
+        export_benchmark_report,
+        summarize_clean_false_alarms_by_spec,
+        summarize_outcome_causes,
+    )
+    from modelmedic.benchmark.report import (
+        BORDERLINE_VARIABILITY_CAVEAT,
+        README_RESULTS_BEGIN,
+        README_RESULTS_END,
+    )
+
+    monkeypatch.setattr("modelmedic.benchmark.report._try_import_matplotlib", lambda: None)
+
+    policies = ("do_nothing", "fixed_playbook", "random", "smart", "try_everything")
+    # 6 scenarios: 3 clean (2 well-specified [1 FA], 1 misspecified [1 FA]), 2 shift, 1 noise
+    scenario_specs = [
+        ("sc_c_ws_ok", "synth_binary_subpop", "hist_gbm", "clean", "clean", True, 0, False, "NO_FAILURE_DETECTED", "No failure", 0.0, 0.0),
+        ("sc_c_ws_fa", "synth_credit_tabular", "random_forest", "clean", "clean", True, 2, False, "NO_SAFE_REPAIR_ORIGINAL_KEPT", "Below required margin and CI does not exclude zero", 0.002, 0.0),
+        ("sc_c_ms_fa", "synth_binary_subpop", "logreg", "clean", "clean", False, 3, False, "NO_SAFE_REPAIR_ORIGINAL_KEPT", "Harm elsewhere exceeds tolerance", 0.015, 0.0),
+        ("sc_shift_acc", "synth_binary_subpop", "logreg", "shift", "data_shift_tilt", False, 1, True, "ACCEPTED_AWAITING_APPROVAL", "ok", 0.085, 0.06),
+        ("sc_shift_b4", "synth_multiclass_subpop", "xgboost", "shift", "mean_scale", True, 2, False, "NO_SAFE_REPAIR_ORIGINAL_KEPT", "Below required margin and harm elsewhere", -0.01, 0.0),
+        ("sc_noise_b2b", "synth_credit_tabular", "lightgbm", "noise", "noisy_labels_uniform", True, 2, False, "NO_SAFE_REPAIR_ORIGINAL_KEPT", "CI does not exclude zero", 0.021, 0.0),
+    ]
+    rows = []
+    for sc_id, ds, mod, fam, mode, ws, att, fp_acc, fp_stat, fp_reason, v_gain, t_gain in scenario_specs:
+        for pol in policies:
+            if pol == "do_nothing":
+                acc, stat, reason, attempts, gain, tg = False, "no_repair_reference", "do_nothing", 0, 0.0, 0.0
+            elif pol == "random":
+                acc = False
+                stat = "NO_FAILURE_DETECTED" if fam == "clean" and att == 0 else "NO_SAFE_REPAIR_ORIGINAL_KEPT"
+                reason = "No failure" if fam == "clean" and att == 0 else "No candidate beat original on validation"
+                attempts, gain, tg = att, 0.0, 0.0
+            elif pol == "smart":
+                acc = sc_id == "sc_shift_acc"
+                stat = "ACCEPTED_AWAITING_APPROVAL" if acc else fp_stat
+                reason = fp_reason
+                attempts, gain, tg = att, (v_gain if acc else 0.0), (t_gain if acc else 0.0)
+            else:
+                acc = fp_acc
+                stat, reason, attempts, gain, tg = fp_stat, fp_reason, att, (v_gain if acc else 0.0), (t_gain if acc else 0.0)
+            rows.append({
+                "scenario_id": sc_id,
+                "dataset_name": ds,
+                "model_family": mod,
+                "failure_family": fam,
+                "failure_mode": mode,
+                "severity": 0.0 if fam == "clean" else 0.3,
+                "seed": 77,
+                "materialized": fam != "clean",
+                "materialized_drop": 0.0 if fam == "clean" else 0.08,
+                "model_well_specified": ws,
+                "policy": pol,
+                "chooser_min_expected_gain": 0.0,
+                "run_id": f"{sc_id}__{pol}",
+                "final_status": stat,
+                "accepted": acc,
+                "verifier_gain": v_gain if attempts > 0 else 0.0,
+                "verifier_harm": 0.0,
+                "final_gain": gain,
+                "attempts_count": attempts,
+                "attempts_json": "[]",
+                "time_sec": 0.25 if attempts else 0.01,
+                "stop_reason": reason,
+                "test_overall_gain": tg,
+                "test_weak_group_gain": tg,
+                "test_targeted_gain": tg,
+            })
+
+    fix_df = pl.DataFrame(rows)
+    pq_path = tmp_path / "fixture_bench.parquet"
+    fix_df.write_parquet(pq_path)
+    pq_path.with_suffix(".summary.json").write_text(
+        json.dumps({
+            "mode": "tiny",
+            "n_rows": 500,
+            "effective_settings": {
+                "benchmark_seed": 77,
+                "chooser_max_attempts": 3,
+                "detector_min_group_size": 30,
+                "repair_isolation": "inproc",
+                "split_ratios": [0.5, 0.15, 0.2, 0.15],
+                "verifier_bootstrap_resamples": 100,
+                "verifier_max_harm_tolerance": 0.02,
+            },
+            "generation_stats": [
+                {"failure_family": "subgroup", "model_family": "logreg", "generated": 4, "materialized": 2, "quota": 6, "materialization_rate": 0.5},
+                {"failure_family": "noise", "model_family": "lightgbm", "generated": 6, "materialized": 1, "quota": 6, "materialization_rate": 0.1667},
+            ],
+        }),
+        encoding="utf-8",
+    )
+
+    readme_path = tmp_path / "README.md"
+    readme_path.write_text(
+        f"# Test README\n\n{README_RESULTS_BEGIN}\nstale\n{README_RESULTS_END}\n",
+        encoding="utf-8",
+    )
+    report_path = tmp_path / "report.md"
+    outcomes_dir = tmp_path / "outcomes_data"
+    res = export_benchmark_report(
+        benchmark_parquet_path=pq_path,
+        scaling_parquet_path=None,
+        scaling_json_path=Path("docs/reports/data/scaling_results.json"),
+        calibration_json_path=Path("docs/reports/data/calibration_studies.json"),
+        markdown_path=report_path,
+        data_export_dir=tmp_path / "exports",
+        outcomes_csv_dir=outcomes_dir,
+        charts_dir=tmp_path / "charts",
+        readme_path=readme_path,
+        bootstrap_resamples=40,
+        seed=77,
+    )
+
+    rep_text = report_path.read_text(encoding="utf-8")
+    rm_text = readme_path.read_text(encoding="utf-8")
+    rm_block = rm_text.split(README_RESULTS_BEGIN, 1)[1].split(README_RESULTS_END, 1)[0]
+
+    # (a) Independently verify counts, provenance, clean-spec sum invariant, and Why X/Y
+    expected_sha = hashlib.sha256(pq_path.read_bytes()).hexdigest()
+    assert f"`{pq_path.name}`" in rep_text
+    assert f"`{expected_sha}`" in rep_text
+    assert "**Seed:** `77`" in rep_text
+    assert "**Scenario count:** `6`" in rep_text
+    assert BORDERLINE_VARIABILITY_CAVEAT in rep_text
+    assert BORDERLINE_VARIABILITY_CAVEAT in rm_block
+    assert "fixed_playbook_v2`: **not yet run**" in rep_text
+    assert "synth_credit_tabular_10k` (`>=10,000`-row extra stratum): **not yet run**" in rep_text
+
+    # Recompute clean spec strata sum == overall clean false alarms
+    clean_spec = summarize_clean_false_alarms_by_spec(fix_df, policy="fixed_playbook")
+    assert clean_spec["well_specified"]["n"] + clean_spec["misspecified"]["n"] == clean_spec["total"]["n"] == 3
+    assert (
+        clean_spec["well_specified"]["false_alarms"] + clean_spec["misspecified"]["false_alarms"]
+        == clean_spec["total"]["false_alarms"]
+        == 2
+    )
+    assert "`1/2` (50.0%)" in rep_text
+    assert "`1/1` (100.0%)" in rep_text
+    assert "`2/3` (66.7%)" in rep_text
+
+    # Why X/Y dynamic heading
+    why = summarize_outcome_causes(fix_df)
+    assert f"## Why {why['primary_accepted']}/{why['n_scenarios']}" in rep_text
+    assert f"### Why {why['primary_accepted']}/{why['n_scenarios']}" in rm_block
+
+    # Committed outcomes CSV schema & row count
+    assert res.outcomes_csv_path is not None and res.outcomes_csv_path.exists()
+    out_csv = pl.read_csv(res.outcomes_csv_path)
+    assert out_csv.columns == ["scenario_id", "policy", "status", "accepted"]
+    assert out_csv.height == 30
+
+    # (b) README headline policy & stratum numbers equal report numbers
+    for pol in policies:
+        sub = fix_df.filter(pl.col("policy") == pol)
+        acc = sub.filter(pl.col("accepted")).height
+        rate = format_rate_percent(acc, sub.height)
+        prefix = f"| `{pol}` | {sub.height} | {acc} | {rate}"
+        assert prefix in rep_text
+        assert prefix in rm_block
+        stratum_cell = f"| `{pol}` | {acc}/{sub.height} ({rate}) |"
+        assert stratum_cell in rep_text
+        assert stratum_cell in rm_block
+
+
+def test_no_hardcoded_ci_or_narrative_numbers_in_report_source() -> None:
+    """Guard against re-introducing hardcoded numbers-with-CI strings in report.py narrative."""
+    import re
+
+    ci_pattern = re.compile(r"\d[^`\"\n]{0,40}\[\s*[+-]?\d+\.?\d*%?\s*,\s*[+-]?\d+\.?\d*%?\s*\]")
+    for path in (
+        Path("src/modelmedic/benchmark/report.py"),
+        Path("src/modelmedic/benchmark/outcome_classification.py"),
+    ):
+        src = path.read_text(encoding="utf-8")
+        matches = ci_pattern.findall(src)
+        assert matches == [], f"Hardcoded number-with-CI pattern found in {path}: {matches}"
+
+
+def test_committed_docs_and_calibration_data_consistent() -> None:
+    """Verify committed README block, M2_benchmark_report.md, and g1_outcomes_42.csv agree."""
+    import json
+
+    from modelmedic.benchmark.outcome_classification import summarize_clean_false_alarms_by_spec
+    from modelmedic.benchmark.report import README_RESULTS_BEGIN, README_RESULTS_END
+
+    rep = Path("docs/reports/M2_benchmark_report.md").read_text(encoding="utf-8")
+    rm = Path("README.md").read_text(encoding="utf-8")
+    rm_block = rm.split(README_RESULTS_BEGIN, 1)[1].split(README_RESULTS_END, 1)[0]
+
+    # Calibration & scaling committed JSONs exist and parse
+    cal = json.loads(Path("docs/reports/data/calibration_studies.json").read_text(encoding="utf-8"))
+    sc = json.loads(Path("docs/reports/data/scaling_results.json").read_text(encoding="utf-8"))
+    assert cal["d2_verifier_calibration"]["false_accept"]["total"] == 105
+    assert len(sc["rows"]) == 30
+
+    # Committed per-scenario CSV reproduces headline accepted counts
+    out_csv = pl.read_csv("docs/reports/data/g1_outcomes_42.csv")
+    assert out_csv.columns == ["scenario_id", "policy", "status", "accepted"]
+    assert out_csv.select("scenario_id").n_unique() == 99
+    for pol in sorted({str(p) for p in out_csv["policy"].to_list()}):
+        sub = out_csv.filter(pl.col("policy") == pol)
+        acc = sub.filter(pl.col("accepted")).height
+        rate = format_rate_percent(acc, sub.height)
+        assert f"| `{pol}` | {sub.height} | {acc} | {rate}" in rep
+        assert f"| `{pol}` | {sub.height} | {acc} | {rate}" in rm_block
+
+    # Every line inside README Policy & Stratum tables matches report verbatim
+    for line in rm_block.splitlines():
+        if line.startswith("| `") and line.count("|") >= 6:
+            # First 6 columns of main policy table and all columns of stratum table appear in report
+            prefix = "|".join(line.split("|")[:6])
+            assert prefix in rep, f"README row out of sync with report: {line}"
+
+    # If local benchmark parquet exists, clean-spec sum invariant holds on real data too
+    real_pq = Path("data/benchmarks/benchmark_runs_medium.parquet")
+    if real_pq.exists():
+        real_df = pl.read_parquet(real_pq)
+        cs = summarize_clean_false_alarms_by_spec(real_df, policy="fixed_playbook")
+        assert cs["well_specified"]["n"] + cs["misspecified"]["n"] == cs["total"]["n"]
+        assert (
+            cs["well_specified"]["false_alarms"] + cs["misspecified"]["false_alarms"]
+            == cs["total"]["false_alarms"]
+        )
