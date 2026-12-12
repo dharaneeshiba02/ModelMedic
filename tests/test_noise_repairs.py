@@ -952,6 +952,9 @@ def test_c3b_subgroup_label_flip_rates_and_asymmetric_noise(tmp_path: Path) -> N
                     det_records.append(
                         {
                             "p": p_sev,
+                            "dataset": ds_name,
+                            "model_family": mf,
+                            "seed": seed,
                             "flagged": det.finding is not None,
                             "est_rate": det.estimated_noise_rate,
                             "true_rate": true_overall_rate,
@@ -1035,3 +1038,23 @@ def test_c3b_subgroup_label_flip_rates_and_asymmetric_noise(tmp_path: Path) -> N
         )
 
     print("\n".join(lines))
+
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+
+    cats_c3b: dict[str, Any] = {}
+    for p_sev in (0.10, 0.20, 0.30):
+        det_p = det_df[det_df["p"] == p_sev]
+        cnt = int(det_p["flagged"].sum())
+        tot = int(len(det_p))
+        key = f"asymmetric_p_{str(f'{p_sev:.2f}').replace('.', '_')}"
+        cats_c3b[key] = {"count": cnt, "total": tot, "rate": round(cnt / tot, 6) if tot else 0.0}
+    write_calibration_artifact(
+        "d1_noise_c3b_asymmetric_power",
+        categories=cats_c3b,
+        trials=det_records,
+        settings={
+            "detector_noise_kfold": 5,
+            "detector_noise_conf_threshold": 0.75,
+            "verifier_bootstrap_resamples": 200,
+        },
+    )

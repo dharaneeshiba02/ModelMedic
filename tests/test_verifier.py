@@ -978,6 +978,21 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
         "point": {"retrain": [], "cloned": [], "harmful": []},
         "upper_bound": {"retrain": [], "cloned": [], "harmful": []},
     }
+    d2_trials: list[dict[str, Any]] = []
+
+    def _rec_d2_trial(
+        cat: str, mode: str, ds_name: str, mf: str, seed: int, vr: VerificationResult
+    ) -> None:
+        d2_trials.append({
+            "category": cat,
+            "harm_mode": mode,
+            "dataset": ds_name,
+            "model_family": mf,
+            "seed": int(seed),
+            "accepted": bool(vr.accepted),
+            "targeted_gain": round(float(vr.targeted_gain), 6),
+            "harm_elsewhere": round(float(vr.harm_elsewhere), 6),
+        })
 
     for ds_idx, ds_name in enumerate(datasets):
         for seed in (101, 102, 103):
@@ -991,6 +1006,7 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                         orig, cand_ret, manifest, settings, run_id=f"fa_ret_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
                     )
                     fa_by_mode[mode_name]["retrain"].append(vr)
+                    _rec_d2_trial("fa_retrain", mode_name, ds_name, mf, seed, vr)
 
                 if seed in (101, 102):
                     cand_same = _fit_calibration_adapter(tr_df, settings, mf, seed=seed)
@@ -1008,6 +1024,8 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                         )
                         fa_by_mode[mode_name]["cloned"].append(vs)
                         fa_by_mode[mode_name]["harmful"].append(vh)
+                        _rec_d2_trial("fa_cloned", mode_name, ds_name, mf, seed, vs)
+                        _rec_d2_trial("fa_harmful", mode_name, ds_name, mf, seed, vh)
 
     for mode_name in ("point", "upper_bound"):
         tot_res = fa_by_mode[mode_name]["retrain"] + fa_by_mode[mode_name]["cloned"] + fa_by_mode[mode_name]["harmful"]
@@ -1058,6 +1076,7 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                         app_settings=cfg,
                     )
                     tar_noise_res[mode_name].append(vn)
+                    _rec_d2_trial("tar_noise", mode_name, ds_name, mf, seed, vn)
 
     for ds_name in ("cal_synth_binary", "cal_synth_income"):
         for seed in (401, 402, 403, 404, 405, 406):
@@ -1119,6 +1138,7 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                         finding=sub_finding,
                     )
                     tar_sub_res[mode_name].append(vs_gb)
+                    _rec_d2_trial("tar_subgroup", mode_name, ds_name, mf, seed, vs_gb)
                     if rep_rw.status == RepairStatus.OK and rep_rw.candidate_adapter is not None:
                         vs_rw = verify_repair(
                             orig_u,
@@ -1169,6 +1189,7 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
                         app_settings=cfg,
                     )
                     wc_res[mode_name].append(vw)
+                    _rec_d2_trial("winners_curse", mode_name, ds_name, mf, seed, vw)
 
     assert len(wc_res["point"]) >= 100
     # Winner's Curse candidates were selected on VAL and must still never pass the VAULT gate.
@@ -1199,6 +1220,32 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
             f"mean_apparent_val_gain={float(np.mean(wc_val_gains)):+.4f}"
         )
 
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+
+    pt_fa_tot = _summarize_ver_outcomes(
+        fa_by_mode["point"]["retrain"] + fa_by_mode["point"]["cloned"] + fa_by_mode["point"]["harmful"]
+    )
+    pt_wc = _summarize_ver_outcomes(wc_res["point"])
+    pt_tn = _summarize_ver_outcomes(tar_noise_res["point"])
+    pt_ts = _summarize_ver_outcomes(tar_sub_res["point"])
+    write_calibration_artifact(
+        "d2_verifier_calibration",
+        categories={
+            "false_accept": {"count": int(pt_fa_tot["k"]), "total": int(pt_fa_tot["n"]), "rate": round(float(pt_fa_tot["rate"]), 6)},
+            "winners_curse": {"count": int(pt_wc["k"]), "total": int(pt_wc["n"]), "rate": round(float(pt_wc["rate"]), 6)},
+            "tar_noise": {"count": int(pt_tn["k"]), "total": int(pt_tn["n"]), "rate": round(float(pt_tn["rate"]), 6)},
+            "tar_subgroup": {"count": int(pt_ts["k"]), "total": int(pt_ts["n"]), "rate": round(float(pt_ts["rate"]), 6)},
+        },
+        trials=d2_trials,
+        settings={
+            "verifier_harm_mode": app_point.verifier_harm_mode,
+            "verifier_bootstrap_resamples": int(app_point.verifier_bootstrap_resamples),
+            "verifier_min_gain_margin": float(app_point.verifier_min_gain_margin),
+            "verifier_max_harm_tolerance": float(app_point.verifier_max_harm_tolerance),
+            "detector_min_group_size": int(app_point.detector_min_group_size),
+        },
+    )
+
 
 @pytest.mark.slow
 def test_d2_power_vs_vault_size(tmp_path: Path) -> None:
@@ -1217,6 +1264,8 @@ def test_d2_power_vs_vault_size(tmp_path: Path) -> None:
     )
 
     print("\n=== D2 Power vs VAULT Size Report (10% / 20% / 30% VAULT, >=30 scenarios each) ===")
+    pwr_summary_by_pct: dict[str, Any] = {}
+    pwr_trials: list[dict[str, Any]] = []
     for label, ratios in ratio_configs:
         far_res: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
         tar_noise: dict[str, list[VerificationResult]] = {"point": [], "upper_bound": []}
@@ -1290,25 +1339,49 @@ def test_d2_power_vs_vault_size(tmp_path: Path) -> None:
                     assert rep_gb.status == RepairStatus.OK and rep_gb.candidate_adapter is not None
 
                     for mode_name, cfg, tok in (("point", app_point, tok_pt), ("upper_bound", app_ub, tok_ub)):
-                        far_res[mode_name].append(
-                            verify_repair(
-                                orig, cand_ret, manifest, settings, run_id=f"p_far_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
-                            )
+                        v_far = verify_repair(
+                            orig, cand_ret, manifest, settings, run_id=f"p_far_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
                         )
-                        tar_noise[mode_name].append(
-                            verify_repair(
-                                orig_n, rep_n.candidate_adapter, manifest, settings, run_id=f"p_tn_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
-                            )
+                        v_tn = verify_repair(
+                            orig_n, rep_n.candidate_adapter, manifest, settings, run_id=f"p_tn_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg
                         )
-                        tar_sub[mode_name].append(
-                            verify_repair(
-                                orig_u, rep_gb.candidate_adapter, manifest, settings, run_id=f"p_ts_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg, finding=sub_finding
-                            )
+                        v_ts = verify_repair(
+                            orig_u, rep_gb.candidate_adapter, manifest, settings, run_id=f"p_ts_{label}_{ds_name}_{mf}_{seed}", vault_access=tok, app_settings=cfg, finding=sub_finding
                         )
+                        far_res[mode_name].append(v_far)
+                        tar_noise[mode_name].append(v_tn)
+                        tar_sub[mode_name].append(v_ts)
+                        for cat_lbl, vr_item in (("far", v_far), ("tar_noise", v_tn), ("tar_subgroup", v_ts)):
+                            pwr_trials.append({
+                                "holdout_pct": label,
+                                "category": cat_lbl,
+                                "harm_mode": mode_name,
+                                "dataset": ds_name,
+                                "model_family": mf,
+                                "seed": int(seed),
+                                "accepted": bool(vr_item.accepted),
+                                "targeted_gain": round(float(vr_item.targeted_gain), 6),
+                                "harm_elsewhere": round(float(vr_item.harm_elsewhere), 6),
+                            })
 
         assert len(far_res["point"]) == 30
         assert len(tar_noise["point"]) == 30
         assert len(tar_sub["point"]) == 30
+        sf_pt = _summarize_ver_outcomes(far_res["point"])
+        stn_pt = _summarize_ver_outcomes(tar_noise["point"])
+        sts_pt = _summarize_ver_outcomes(tar_sub["point"])
+        pwr_summary_by_pct[label] = {
+            "split": "/".join(str(round(r * 100)) for r in ratios),
+            "far_count": int(sf_pt["k"]),
+            "far_total": int(sf_pt["n"]),
+            "far_rate": round(float(sf_pt["rate"]), 6),
+            "tar_noise_count": int(stn_pt["k"]),
+            "tar_noise_total": int(stn_pt["n"]),
+            "tar_noise_rate": round(float(stn_pt["rate"]), 6),
+            "tar_subgroup_count": int(sts_pt["k"]),
+            "tar_subgroup_total": int(sts_pt["n"]),
+            "tar_subgroup_rate": round(float(sts_pt["rate"]), 6),
+        }
         print(f"VAULT ratio={label} (ratios={ratios}, n_vault={vault_sizes[0]}):")
         for mode_name in ("point", "upper_bound"):
             sf = _summarize_ver_outcomes(far_res[mode_name])
@@ -1317,6 +1390,21 @@ def test_d2_power_vs_vault_size(tmp_path: Path) -> None:
             )
             print("  [" + mode_name + "] " + _fmt_tar_line("noise_downweight@30%", _summarize_ver_outcomes(tar_noise[mode_name])))
             print("  [" + mode_name + "] " + _fmt_tar_line("group_oversample@underrep", _summarize_ver_outcomes(tar_sub[mode_name])))
+
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+
+    write_calibration_artifact(
+        "d2_power_vs_vault_size",
+        categories={"power_by_holdout": pwr_summary_by_pct},
+        trials=pwr_trials,
+        settings={
+            "verifier_harm_mode": app_point.verifier_harm_mode,
+            "verifier_bootstrap_resamples": int(app_point.verifier_bootstrap_resamples),
+            "verifier_min_gain_margin": float(app_point.verifier_min_gain_margin),
+            "verifier_max_harm_tolerance": float(app_point.verifier_max_harm_tolerance),
+            "detector_min_group_size": int(app_point.detector_min_group_size),
+        },
+    )
 
 
 @pytest.mark.slow

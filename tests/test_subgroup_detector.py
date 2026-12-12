@@ -513,9 +513,12 @@ def _wilson_interval(k: int, n: int, z: float = 1.959963984540054) -> tuple[floa
     return max(0.0, float(center - half)), min(1.0, float(center + half))
 
 
-def _run_b1b_clean_fp(tmp_path: Path, n_seeds: int, min_capped: int) -> None:
+def _run_b1b_clean_fp(
+    tmp_path: Path, n_seeds: int, min_capped: int, *, emit_artifact: bool = False
+) -> None:
     false_positives = 0
     capped_runs = 0
+    trials: list[dict[str, Any]] = []
     for seed in range(600, 600 + n_seeds):
         sc_dir = tmp_path / f"b1b_clean_{seed}"
         sc_dir.mkdir(parents=True, exist_ok=True)
@@ -563,10 +566,18 @@ def _run_b1b_clean_fp(tmp_path: Path, n_seeds: int, min_capped: int) -> None:
             gap_threshold=0.05,
             seed=seed,
         )
+        flagged = rep.primary_finding is not None
         if rep.n_groups_dropped_by_cap > 0:
             capped_runs += 1
-        if rep.primary_finding is not None:
+        if flagged:
             false_positives += 1
+        trials.append({
+            "seed": int(seed),
+            "black_box": bool(seed % 2 == 0),
+            "flagged": flagged,
+            "n_groups_dropped_by_cap": int(rep.n_groups_dropped_by_cap),
+            "bootstrap_resamples_used": int(rep.bootstrap_resamples_used),
+        })
 
     fp_rate = false_positives / n_seeds
     ci_low, ci_high = _wilson_interval(false_positives, n_seeds)
@@ -577,6 +588,34 @@ def _run_b1b_clean_fp(tmp_path: Path, n_seeds: int, min_capped: int) -> None:
     assert capped_runs >= min_capped
     assert fp_rate <= 0.15
 
+    if emit_artifact:
+        from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+
+        write_calibration_artifact(
+            "d1_subgroup_b1b_clean_fp",
+            categories={
+                "clean_fp": {
+                    "count": int(false_positives),
+                    "total": int(n_seeds),
+                    "rate": round(float(fp_rate), 6),
+                },
+                "cap_active": {
+                    "count": int(capped_runs),
+                    "total": int(n_seeds),
+                },
+            },
+            trials=trials,
+            settings={
+                "min_group_size": 30,
+                "max_groups": 20,
+                "n_bins": 4,
+                "pairwise": True,
+                "gap_threshold": 0.05,
+                "verifier_bootstrap_resamples": 200,
+                "n_seeds": int(n_seeds),
+            },
+        )
+
 
 def test_b1b_clean_false_positive_rate_binned_and_capped_smoke(tmp_path: Path) -> None:
     _run_b1b_clean_fp(tmp_path, n_seeds=6, min_capped=5)
@@ -584,7 +623,7 @@ def test_b1b_clean_false_positive_rate_binned_and_capped_smoke(tmp_path: Path) -
 
 @pytest.mark.slow
 def test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds(tmp_path: Path) -> None:
-    _run_b1b_clean_fp(tmp_path, n_seeds=50, min_capped=40)
+    _run_b1b_clean_fp(tmp_path, n_seeds=50, min_capped=40, emit_artifact=True)
 
 
 def test_b1b_bootstrap_resolution_stable_across_seeds_with_40_eligible_groups(

@@ -1161,6 +1161,8 @@ def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
         rec = 1.0 if true_feat in det_feats else 0.0
         det_tilt_rows.append(
             {
+                "category": "tilt_detection",
+                "seed": int(seed),
                 "flagged": flagged_t,
                 "precision": prec,
                 "recall": rec,
@@ -1188,7 +1190,12 @@ def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
             seed=seed,
             n_jobs=1,
         )
-        det_clean_rows.append({"flagged": res_c.finding is not None, "n_val": int(n_kept)})
+        det_clean_rows.append({
+            "category": "same_size_clean_fp",
+            "seed": int(seed),
+            "flagged": res_c.finding is not None,
+            "n_val": int(n_kept),
+        })
 
     dt_df = pd.DataFrame(det_tilt_rows)
     dc_df = pd.DataFrame(det_clean_rows)
@@ -1216,6 +1223,31 @@ def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
         f"{n_cl_flag}/{n_cl} ({n_cl_flag / n_cl:.1%}, Wilson [{cl_w[0]:.1%}, {cl_w[1]:.1%}])"
     )
     print("\n".join(lines))
+
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+
+    write_calibration_artifact(
+        "d1_shift_c4b_tilt_power_fp",
+        categories={
+            "tilt_detection": {
+                "count": int(n_det_flag),
+                "total": int(n_det),
+                "rate": round(float(n_det_flag / n_det), 6) if n_det else 0.0,
+            },
+            "same_size_clean_fp": {
+                "count": int(n_cl_flag),
+                "total": int(n_cl),
+                "rate": round(float(n_cl_flag / n_cl), 6) if n_cl else 0.0,
+            },
+        },
+        trials=[*det_tilt_rows, *det_clean_rows],
+        settings={
+            "detector_shift_psi_threshold": 0.20,
+            "detector_shift_auc_threshold": 0.65,
+            "detector_shift_alpha": 0.05,
+            "verifier_bootstrap_resamples": 200,
+        },
+    )
 
 
 def test_f2_threshold_adapter_class_mapping_consistency_and_min_val_rows(tmp_path: Path) -> None:

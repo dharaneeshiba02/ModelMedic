@@ -296,12 +296,16 @@ def test_noise_detector_levels_detection_rate_error_and_top_k_precision(tmp_path
     assert mean_prec >= 0.70
 
 
-def _run_noise_clean_fp(tmp_path: Path, n_seeds: int, k_folds: int) -> None:
+def _run_noise_clean_fp(
+    tmp_path: Path, n_seeds: int, k_folds: int, *, emit_artifact: bool = False
+) -> None:
     false_positives = 0
+    trials: list[dict[str, Any]] = []
     for seed in range(300, 300 + n_seeds):
         sc_dir = tmp_path / f"clean_{seed}"
+        is_mc = seed % 2 == 0
         manifest, settings = _make_dataset(
-            sc_dir, seed=seed, n_rows=1500, multiclass=(seed % 2 == 0)
+            sc_dir, seed=seed, n_rows=1500, multiclass=is_mc
         )
         train_df = load_split_lazy(manifest, SplitName.TRAIN).sort(ROW_ID_COL).collect().to_pandas()
         adapter = _fit_hgb(train_df, settings, seed=seed, black_box=False)
@@ -314,12 +318,39 @@ def _run_noise_clean_fp(tmp_path: Path, n_seeds: int, k_folds: int) -> None:
             noise_rate_threshold=0.025,
             seed=seed,
         )
-        if finding is not None:
+        flagged = finding is not None
+        if flagged:
             false_positives += 1
+        trials.append({
+            "seed": int(seed),
+            "multiclass": bool(is_mc),
+            "flagged": flagged,
+        })
 
     fp_rate = false_positives / n_seeds
     print(f"\n[B2] Clean data false-positive rate ({n_seeds} seeds): {false_positives}/{n_seeds} ({fp_rate:.1%})")
     assert fp_rate <= 0.05
+
+    if emit_artifact:
+        from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+
+        write_calibration_artifact(
+            "d1_noise_b2_clean_fp",
+            categories={
+                "clean_fp": {
+                    "count": int(false_positives),
+                    "total": int(n_seeds),
+                    "rate": round(float(fp_rate), 6),
+                },
+            },
+            trials=trials,
+            settings={
+                "k_folds": int(k_folds),
+                "noise_rate_threshold": 0.025,
+                "verifier_bootstrap_resamples": 200,
+                "n_seeds": int(n_seeds),
+            },
+        )
 
 
 def test_noise_detector_false_positive_rate_clean_smoke(tmp_path: Path) -> None:
@@ -328,7 +359,7 @@ def test_noise_detector_false_positive_rate_clean_smoke(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 def test_noise_detector_false_positive_rate_across_20_clean_seeds(tmp_path: Path) -> None:
-    _run_noise_clean_fp(tmp_path, n_seeds=20, k_folds=5)
+    _run_noise_clean_fp(tmp_path, n_seeds=20, k_folds=5, emit_artifact=True)
 
 
 def test_noise_detector_suspect_group_concentration_separates_subgroup_drop_from_uniform_noise(
