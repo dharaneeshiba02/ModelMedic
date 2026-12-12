@@ -1162,7 +1162,7 @@ def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
         det_tilt_rows.append(
             {
                 "category": "tilt_detection",
-                "seed": int(seed),
+                "seed": seed,
                 "flagged": flagged_t,
                 "precision": prec,
                 "recall": rec,
@@ -1192,7 +1192,7 @@ def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
         )
         det_clean_rows.append({
             "category": "same_size_clean_fp",
-            "seed": int(seed),
+            "seed": seed,
             "flagged": res_c.finding is not None,
             "n_val": int(n_kept),
         })
@@ -1230,13 +1230,13 @@ def test_c4b_fair_evaluation_mean_scale_vs_tilt(tmp_path: Path) -> None:
         "d1_shift_c4b_tilt_power_fp",
         categories={
             "tilt_detection": {
-                "count": int(n_det_flag),
-                "total": int(n_det),
+                "count": n_det_flag,
+                "total": n_det,
                 "rate": round(float(n_det_flag / n_det), 6) if n_det else 0.0,
             },
             "same_size_clean_fp": {
-                "count": int(n_cl_flag),
-                "total": int(n_cl),
+                "count": n_cl_flag,
+                "total": n_cl,
                 "rate": round(float(n_cl_flag / n_cl), 6) if n_cl else 0.0,
             },
         },

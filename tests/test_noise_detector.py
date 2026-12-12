@@ -322,8 +322,8 @@ def _run_noise_clean_fp(
         if flagged:
             false_positives += 1
         trials.append({
-            "seed": int(seed),
-            "multiclass": bool(is_mc),
+            "seed": seed,
+            "multiclass": is_mc,
             "flagged": flagged,
         })
 
@@ -338,17 +338,17 @@ def _run_noise_clean_fp(
             "d1_noise_b2_clean_fp",
             categories={
                 "clean_fp": {
-                    "count": int(false_positives),
-                    "total": int(n_seeds),
+                    "count": false_positives,
+                    "total": n_seeds,
                     "rate": round(float(fp_rate), 6),
                 },
             },
             trials=trials,
             settings={
-                "k_folds": int(k_folds),
+                "k_folds": k_folds,
                 "noise_rate_threshold": 0.025,
                 "verifier_bootstrap_resamples": 200,
-                "n_seeds": int(n_seeds),
+                "n_seeds": n_seeds,
             },
         )
 

@@ -572,11 +572,11 @@ def _run_b1b_clean_fp(
         if flagged:
             false_positives += 1
         trials.append({
-            "seed": int(seed),
-            "black_box": bool(seed % 2 == 0),
+            "seed": seed,
+            "black_box": seed % 2 == 0,
             "flagged": flagged,
-            "n_groups_dropped_by_cap": int(rep.n_groups_dropped_by_cap),
-            "bootstrap_resamples_used": int(rep.bootstrap_resamples_used),
+            "n_groups_dropped_by_cap": rep.n_groups_dropped_by_cap,
+            "bootstrap_resamples_used": rep.bootstrap_resamples_used,
         })
 
     fp_rate = false_positives / n_seeds
@@ -595,13 +595,13 @@ def _run_b1b_clean_fp(
             "d1_subgroup_b1b_clean_fp",
             categories={
                 "clean_fp": {
-                    "count": int(false_positives),
-                    "total": int(n_seeds),
+                    "count": false_positives,
+                    "total": n_seeds,
                     "rate": round(float(fp_rate), 6),
                 },
                 "cap_active": {
-                    "count": int(capped_runs),
-                    "total": int(n_seeds),
+                    "count": capped_runs,
+                    "total": n_seeds,
                 },
             },
             trials=trials,
@@ -612,7 +612,7 @@ def _run_b1b_clean_fp(
                 "pairwise": True,
                 "gap_threshold": 0.05,
                 "verifier_bootstrap_resamples": 200,
-                "n_seeds": int(n_seeds),
+                "n_seeds": n_seeds,
             },
         )
 

@@ -988,8 +988,8 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
             "harm_mode": mode,
             "dataset": ds_name,
             "model_family": mf,
-            "seed": int(seed),
-            "accepted": bool(vr.accepted),
+            "seed": seed,
+            "accepted": vr.accepted,
             "targeted_gain": round(float(vr.targeted_gain), 6),
             "harm_elsewhere": round(float(vr.harm_elsewhere), 6),
         })
@@ -1239,10 +1239,10 @@ def test_d_verifier_calibration_and_winners_curse(tmp_path: Path) -> None:
         trials=d2_trials,
         settings={
             "verifier_harm_mode": app_point.verifier_harm_mode,
-            "verifier_bootstrap_resamples": int(app_point.verifier_bootstrap_resamples),
+            "verifier_bootstrap_resamples": app_point.verifier_bootstrap_resamples,
             "verifier_min_gain_margin": float(app_point.verifier_min_gain_margin),
             "verifier_max_harm_tolerance": float(app_point.verifier_max_harm_tolerance),
-            "detector_min_group_size": int(app_point.detector_min_group_size),
+            "detector_min_group_size": app_point.detector_min_group_size,
         },
     )
 
@@ -1359,7 +1359,7 @@ def test_d2_power_vs_vault_size(tmp_path: Path) -> None:
                                 "dataset": ds_name,
                                 "model_family": mf,
                                 "seed": int(seed),
-                                "accepted": bool(vr_item.accepted),
+                                "accepted": vr_item.accepted,
                                 "targeted_gain": round(float(vr_item.targeted_gain), 6),
                                 "harm_elsewhere": round(float(vr_item.harm_elsewhere), 6),
                             })
@@ -1399,10 +1399,10 @@ def test_d2_power_vs_vault_size(tmp_path: Path) -> None:
         trials=pwr_trials,
         settings={
             "verifier_harm_mode": app_point.verifier_harm_mode,
-            "verifier_bootstrap_resamples": int(app_point.verifier_bootstrap_resamples),
+            "verifier_bootstrap_resamples": app_point.verifier_bootstrap_resamples,
             "verifier_min_gain_margin": float(app_point.verifier_min_gain_margin),
             "verifier_max_harm_tolerance": float(app_point.verifier_max_harm_tolerance),
-            "detector_min_group_size": int(app_point.detector_min_group_size),
+            "detector_min_group_size": app_point.detector_min_group_size,
         },
     )
 

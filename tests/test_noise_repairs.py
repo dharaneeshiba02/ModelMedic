@@ -1045,8 +1045,8 @@ def test_c3b_subgroup_label_flip_rates_and_asymmetric_noise(tmp_path: Path) -> N
     for p_sev in (0.10, 0.20, 0.30):
         det_p = det_df[det_df["p"] == p_sev]
         cnt = int(det_p["flagged"].sum())
-        tot = int(len(det_p))
-        key = f"asymmetric_p_{str(f'{p_sev:.2f}').replace('.', '_')}"
+        tot = len(det_p)
+        key = f"asymmetric_p_{f'{p_sev:.2f}'.replace('.', '_')}"
         cats_c3b[key] = {"count": cnt, "total": tot, "rate": round(cnt / tot, 6) if tot else 0.0}
     write_calibration_artifact(
         "d1_noise_c3b_asymmetric_power",

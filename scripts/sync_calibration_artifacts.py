@@ -35,7 +35,7 @@ def _source_tag(dest_path: Path, sha256_hex: str) -> str:
 
 
 def _check_count(label: str, actual_cnt: Any, actual_tot: Any, expected_cnt: int, expected_tot: int) -> None:
-    if int(actual_cnt) != int(expected_cnt) or int(actual_tot) != int(expected_tot):
+    if int(actual_cnt) != expected_cnt or int(actual_tot) != expected_tot:
         raise ValueError(
             f"Count mismatch for {label}: artifact has {actual_cnt}/{actual_tot}, "
             f"calibration_studies.json has {expected_cnt}/{expected_tot}."
