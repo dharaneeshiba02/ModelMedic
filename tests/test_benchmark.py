@@ -943,11 +943,27 @@ def test_committed_docs_and_calibration_data_consistent() -> None:
     rm = Path("README.md").read_text(encoding="utf-8")
     rm_block = rm.split(README_RESULTS_BEGIN, 1)[1].split(README_RESULTS_END, 1)[0]
 
-    # Calibration & scaling committed JSONs exist and parse
+    # Calibration & scaling committed JSONs exist, parse, and carry explicit source fields
     cal = json.loads(Path("docs/reports/data/calibration_studies.json").read_text(encoding="utf-8"))
     sc = json.loads(Path("docs/reports/data/scaling_results.json").read_text(encoding="utf-8"))
     assert cal["d2_verifier_calibration"]["false_accept"]["total"] == 105
     assert len(sc["rows"]) == 30
+
+    entries_with_source: list[dict[str, object]] = [
+        cal["d1_detector_studies"],
+        *cal["d1_detector_studies"]["detectors"],
+        cal["d1_detector_studies"]["b5b_detector_grid"],
+        cal["d2_verifier_calibration"],
+        cal["d2_verifier_calibration"]["false_accept"],
+        cal["d2_verifier_calibration"]["winners_curse"],
+        *cal["d2_verifier_calibration"]["power_vs_holdout_size"],
+        cal["ec_offline_chooser"],
+    ]
+    for entry in entries_with_source:
+        src_val = str(entry.get("source", ""))
+        assert src_val, f"Missing source provenance field on calibration entry: {entry}"
+        assert "sha256:" in src_val or src_val.startswith("transcribed from ")
+        assert " - not re-verified" in src_val or "sha256:" in src_val
 
     # Committed per-scenario CSV reproduces headline accepted counts
     out_csv = pl.read_csv("docs/reports/data/g1_outcomes_42.csv")
