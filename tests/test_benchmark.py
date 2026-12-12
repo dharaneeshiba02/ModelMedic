@@ -1306,3 +1306,64 @@ def test_section_b_header_and_readme_derive_from_calibration_sources(
     )
     assert expected_detail in rep_mix
     assert expected_detail in rm_mix
+
+
+def test_calibration_artifact_serializes_numpy_path_set_and_warns_on_unserializable(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Verify calibration artifacts serialize numpy/Path/set values and log named warning on failure."""
+    import json
+    import logging
+
+    import numpy as np
+
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+
+    out_path = write_calibration_artifact(
+        "numpy_types_study",
+        categories={
+            "counts": {"count": np.int64(7), "rate": np.float64(0.35), "ok": np.bool_(True)},
+        },
+        trials=[
+            {
+                "vec": np.array([1, 2, 3]),
+                "artifact_dir": Path("data/sub/file.parquet"),
+                "tags": {"b", "a"},
+            }
+        ],
+        settings={"seed": np.int64(42), "thr": np.float64(0.05)},
+        out_dir=tmp_path,
+    )
+    assert out_path is not None and out_path.exists()
+    loaded = json.loads(out_path.read_text(encoding="utf-8"))
+    cnt = loaded["categories"]["counts"]["count"]
+    rate = loaded["categories"]["counts"]["rate"]
+    ok = loaded["categories"]["counts"]["ok"]
+    vec = loaded["trials"][0]["vec"]
+    art_dir = loaded["trials"][0]["artifact_dir"]
+    tags = loaded["trials"][0]["tags"]
+
+    assert cnt == 7 and type(cnt) is int
+    assert rate == 0.35 and type(rate) is float
+    assert ok is True and type(ok) is bool
+    assert vec == [1, 2, 3] and type(vec) is list and all(type(x) is int for x in vec)
+    assert art_dir == "data/sub/file.parquet" and type(art_dir) is str
+    assert tags == ["a", "b"] and type(tags) is list
+    assert type(loaded["settings"]["seed"]) is int and loaded["settings"]["seed"] == 42
+
+    class _Opaque:
+        pass
+
+    with caplog.at_level(logging.WARNING):
+        bad = write_calibration_artifact(
+            "broken_payload_study",
+            categories={},
+            trials=[{"bad": _Opaque()}],
+            settings={},
+            out_dir=tmp_path,
+        )
+    assert bad is None
+    assert any(
+        "broken_payload_study" in rec.message and "not JSON serializable" in rec.message
+        for rec in caplog.records
+    )

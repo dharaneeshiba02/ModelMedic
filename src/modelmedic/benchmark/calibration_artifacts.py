@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CALIBRATION_RUNS_DIR = _REPO_ROOT / "data" / "calibration_runs"
 CALIBRATION_ARTIFACT_DIR_ENV = "CALIBRATION_ARTIFACT_DIR"
@@ -41,6 +43,22 @@ def _git_short_commit() -> str:
         return "unknown"
 
 
+def _json_default(obj: Any) -> Any:
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, np.floating):
+        return float(obj)
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    if isinstance(obj, Path):
+        return obj.as_posix()
+    if isinstance(obj, set):
+        return sorted(obj, key=str)
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+
 def write_calibration_artifact(
     study_name: str,
     *,
@@ -51,8 +69,6 @@ def write_calibration_artifact(
 ) -> Path | None:
     """Write calibration study evidence atomically; logs warning and returns None on failure."""
     try:
-        target_dir = resolve_calibration_runs_dir(out_dir)
-        target_dir.mkdir(parents=True, exist_ok=True)
         payload = {
             "study": study_name,
             "git_commit": _git_short_commit(),
@@ -61,9 +77,12 @@ def write_calibration_artifact(
             "categories": categories,
             "trials": trials,
         }
+        serialized = json.dumps(payload, indent=2, default=_json_default) + "\n"
+        target_dir = resolve_calibration_runs_dir(out_dir)
+        target_dir.mkdir(parents=True, exist_ok=True)
         dest = target_dir / f"{study_name}.json"
         tmp = target_dir / f".{study_name}.tmp.json"
-        tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        tmp.write_text(serialized, encoding="utf-8")
         tmp.replace(dest)
         return dest
     except Exception as exc:
