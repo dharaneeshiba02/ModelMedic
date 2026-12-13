@@ -23,11 +23,11 @@ from modelmedic.db.models import Base
 from modelmedic.db.repository import Repository
 
 
-def _test_settings() -> AppSettings:
+def _test_settings(root: Path) -> AppSettings:
     return AppSettings(
-        data_dir=Path("data"),
+        data_dir=root / "data",
         memory_limit_mb=512,
-        mlflow_uri="sqlite:///mlflow.db",
+        mlflow_uri=f"file:///{(root / 'mlruns').as_posix()}",
         DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic",
         chooser_grid_size="small",
         chooser_grid_rows=200,
@@ -44,27 +44,27 @@ def _test_settings() -> AppSettings:
 
 
 @pytest.fixture(scope="module")
-def small_grid_bundle(tmp_path_factory: pytest.TempPathFactory) -> tuple[pl.DataFrame, Path, Path]:
+def small_grid_bundle(tmp_path_factory: pytest.TempPathFactory) -> tuple[pl.DataFrame, Path, Path, Path]:
     root = tmp_path_factory.mktemp("chooser_small_grid")
     grid_path = root / "data" / "grid_small.parquet"
     work_dir = root / "work"
     df = build_outcome_grid(
         out_parquet_path=grid_path,
         work_dir=work_dir,
-        app_settings=_test_settings(),
+        app_settings=_test_settings(root),
         grid_size="small",
         seed=42,
         verbose=False,
     )
-    return df, grid_path, work_dir
+    return df, grid_path, work_dir, root
 
 
 @pytest.mark.slow
 def test_tiny_grid_build_replay_evaluate_and_db_persist(
-    small_grid_bundle: tuple[pl.DataFrame, Path, Path], tmp_path: Path
+    small_grid_bundle: tuple[pl.DataFrame, Path, Path, Path], tmp_path: Path
 ) -> None:
-    df, grid_path, _ = small_grid_bundle
-    settings = _test_settings()
+    df, grid_path, _, bundle_root = small_grid_bundle
+    settings = _test_settings(bundle_root)
     assert grid_path.exists()
     assert df.height > 10
     assert {"clean", "subgroup_underrepresented", "noisy_labels_uniform", "data_shift_tilt"} <= set(
@@ -167,11 +167,11 @@ def test_tiny_grid_build_replay_evaluate_and_db_persist(
 
 @pytest.mark.slow
 def test_grid_resume_after_interruption_gives_identical_table(
-    small_grid_bundle: tuple[pl.DataFrame, Path, Path],
+    small_grid_bundle: tuple[pl.DataFrame, Path, Path, Path],
     tmp_path: Path,
 ) -> None:
-    full_df, _, work_dir = small_grid_bundle
-    settings = _test_settings()
+    full_df, _, work_dir, bundle_root = small_grid_bundle
+    settings = _test_settings(bundle_root)
     resume_grid = tmp_path / "grid_resume.parquet"
     resume_work = tmp_path / "work"
     shutil.copytree(work_dir, resume_work, dirs_exist_ok=True)
@@ -270,7 +270,7 @@ def test_vault_column_guard_in_offline_replay(tmp_path: Path, monkeypatch: pytes
     out = evaluate_offline(
         raw_df,
         split_mode="random",
-        app_settings=_test_settings(),
+        app_settings=_test_settings(tmp_path),
         weights_dir=tmp_path / "w",
         out_csv_path=tmp_path / "out.csv",
     )
@@ -285,7 +285,7 @@ def test_fast_grid_build_resume_eval_and_db_persist(tmp_path: Path) -> None:
     for rname in ("group_balance", "downweight_noise", "threshold_postprocess"):
         fast_reg.register(DEFAULT_REGISTRY.get(rname))
 
-    settings = _test_settings()
+    settings = _test_settings(tmp_path)
     grid_path = tmp_path / "data" / "grid_fast.parquet"
     work_dir = tmp_path / "work"
     df = build_outcome_grid(
@@ -345,18 +345,22 @@ def test_fast_grid_build_resume_eval_and_db_persist(tmp_path: Path) -> None:
 
 
 @pytest.mark.slow
-def test_medium_grid_and_offline_evaluation_slow() -> None:
+def test_medium_grid_and_offline_evaluation_slow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
     settings = AppSettings(
-        data_dir=Path("data"),
+        data_dir=data_dir,
         memory_limit_mb=512,
-        mlflow_uri="sqlite:///mlflow.db",
+        mlflow_uri=f"file:///{(tmp_path / 'mlruns').as_posix()}",
         DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic",
         chooser_grid_size="medium",
         chooser_grid_rows=20_000,
         chooser_max_attempts=3,
     )
-    grid_path = Path("data") / "chooser_grid_medium.parquet"
-    work_dir = Path("data") / ".grid_work_medium"
+    grid_path = data_dir / "chooser_grid_medium.parquet"
+    work_dir = tmp_path / ".grid_work_medium"
     df = build_outcome_grid(
         out_parquet_path=grid_path,
         work_dir=work_dir,
@@ -371,6 +375,8 @@ def test_medium_grid_and_offline_evaluation_slow() -> None:
             df,
             split_mode=mode,  # type: ignore[arg-type]
             app_settings=settings,
+            weights_dir=tmp_path / "weights",
+            out_csv_path=tmp_path / f"chooser_eval_{mode}.csv",
             seed=42,
         )
         assert Path(res["csv_path"]).exists()

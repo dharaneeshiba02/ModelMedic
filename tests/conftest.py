@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,6 +21,58 @@ from modelmedic.data.settings_loader import AppSettings
 from modelmedic.db.engine import build_alembic_config, get_engine, redact_db_error
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_PROTECTED_LEGACY_DIRS: tuple[str, ...] = (
+    "benchmarks",
+    "chooser_versions",
+    ".benchmark_work",
+    "repairs",
+    "reports",
+)
+
+
+def _snapshot_protected_data(
+    project_root: Path = _PROJECT_ROOT, *, include_hashes: bool = False
+) -> dict[str, tuple[int, int, str]]:
+    """Snapshot protected real data/ paths (excluding data/calibration_runs)."""
+    data_root = project_root / "data"
+    if not data_root.exists():
+        return {}
+    snap: dict[str, tuple[int, int, str]] = {}
+
+    def _record(file_path: Path) -> None:
+        if not file_path.is_file():
+            return
+        st = file_path.stat()
+        digest = hashlib.sha256(file_path.read_bytes()).hexdigest() if include_hashes else ""
+        snap[file_path.relative_to(data_root).as_posix()] = (st.st_size, st.st_mtime_ns, digest)
+
+    # 1. Real vault_ledger.db (+ SQLite sidecars) and all top-level legacy data/ files
+    for child in data_root.iterdir():
+        if child.is_file():
+            _record(child)
+        elif child.is_dir() and (
+            child.name in _PROTECTED_LEGACY_DIRS or child.name.startswith(".grid_work_")
+        ):
+            for nested in child.rglob("*"):
+                _record(nested)
+    return snap
+
+
+def _assert_protected_data_unchanged(
+    before: dict[str, tuple[int, int, str]],
+    after: dict[str, tuple[int, int, str]],
+    *,
+    scope_label: str,
+) -> None:
+    if before == after:
+        return
+    added = sorted(set(after) - set(before))
+    removed = sorted(set(before) - set(after))
+    modified = sorted(k for k in (set(before) & set(after)) if before[k] != after[k])
+    raise AssertionError(
+        f"Test/session ({scope_label}) mutated protected real data/ artifacts: "
+        f"added={added}, modified={modified}, removed={removed}"
+    )
 _DOTENV_VALUES = dotenv_values(_PROJECT_ROOT / ".env")
 if "MYSQL_TEST_URL" not in os.environ and _DOTENV_VALUES.get("MYSQL_TEST_URL"):
     os.environ["MYSQL_TEST_URL"] = str(_DOTENV_VALUES["MYSQL_TEST_URL"])
@@ -45,10 +98,23 @@ def _hermetic_app_settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(k, raising=False)
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _guard_real_data_session() -> Iterator[None]:
+    """Fail if the pytest session creates, modifies, or deletes protected real data/ outputs."""
+    before = _snapshot_protected_data(_PROJECT_ROOT, include_hashes=True)
+    yield
+    after = _snapshot_protected_data(_PROJECT_ROOT, include_hashes=True)
+    _assert_protected_data_unchanged(before, after, scope_label="session")
+
+
 @pytest.fixture(autouse=True)
-def _isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Give each test its own DATA_DIR so persistent VaultAccess ledgers never collide across tests."""
+def _isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Iterator[None]:
+    """Give each test its own DATA_DIR and verify it leaves protected real data/ files untouched."""
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    before = _snapshot_protected_data(_PROJECT_ROOT, include_hashes=False)
+    yield
+    after = _snapshot_protected_data(_PROJECT_ROOT, include_hashes=False)
+    _assert_protected_data_unchanged(before, after, scope_label=request.node.nodeid)
 
 
 @pytest.fixture(scope="session")

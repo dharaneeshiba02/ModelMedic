@@ -292,12 +292,14 @@ def test_benchmark_no_resume_resets_scoped_vault_ledger(
 
 
 @pytest.mark.slow
-def test_benchmark_medium_slow() -> None:
-    """Powered medium benchmark at 20k rows (synth_credit_tabular at natural 1,400 rows)."""
+def test_benchmark_medium_slow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Powered medium benchmark at 20k rows (synth_credit_tabular at natural 1,400 rows) in tmp_path."""
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
     settings = AppSettings(
-        data_dir=Path("data"),
+        data_dir=data_dir,
         memory_limit_mb=512,
-        mlflow_uri="sqlite:///mlflow.db",
+        mlflow_uri=f"file:///{(tmp_path / 'mlruns').as_posix()}",
         DATABASE_URL="mysql+pymysql://u:p@localhost:3306/modelmedic",
         repair_isolation="inproc",
         chooser_grid_rows=20_000,
@@ -305,8 +307,10 @@ def test_benchmark_medium_slow() -> None:
         verifier_bootstrap_resamples=100,
     )
     summary = run_benchmark_grid(
+        out_parquet_path=data_dir / "benchmarks" / "benchmark_runs_medium.parquet",
+        work_dir=tmp_path / ".work_medium",
+        offline_grid_path=None,
         mode="medium",
-        offline_grid_path=Path("data") / "chooser_grid_medium.parquet",
         app_settings=settings,
         ablation_min_expected_gains=(0.0, 0.01),
         seed=42,
@@ -316,20 +320,24 @@ def test_benchmark_medium_slow() -> None:
 
 
 @pytest.mark.slow
-def test_benchmark_full_slow() -> None:
-    """Full benchmark run across all quotas and 20k-row datasets."""
+def test_benchmark_full_slow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Full benchmark run across all quotas and 20k-row datasets in tmp_path."""
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
     settings = AppSettings(
-        data_dir=Path("data"),
+        data_dir=data_dir,
         memory_limit_mb=512,
-        mlflow_uri="sqlite:///mlflow.db",
+        mlflow_uri=f"file:///{(tmp_path / 'mlruns').as_posix()}",
         DATABASE_URL="mysql+pymysql://u:p@localhost:3306/modelmedic",
         repair_isolation="inproc",
         chooser_grid_rows=20_000,
         chooser_max_attempts=3,
     )
     summary = run_benchmark_grid(
+        out_parquet_path=data_dir / "benchmarks" / "benchmark_runs_full.parquet",
+        work_dir=tmp_path / ".work_full",
+        offline_grid_path=None,
         mode="full",
-        offline_grid_path=Path("data") / "chooser_grid_medium.parquet",
         app_settings=settings,
         ablation_min_expected_gains=(0.0, 0.01),
         seed=42,
@@ -711,6 +719,7 @@ def test_medium_scenario_ids_match_shiba_m2_fixture(
         sev: float,
         seed: int,
         out_dir: Path,
+        ledger_dir: Path | None = None,
     ) -> dict[Any, Path]:
         last_sc_id["id"] = out_dir.name
         return {}
@@ -1367,3 +1376,164 @@ def test_calibration_artifact_serializes_numpy_path_set_and_warns_on_unserializa
         "broken_payload_study" in rec.message and "not JSON serializable" in rec.message
         for rec in caplog.records
     )
+
+
+def test_runner_union_schema_and_stale_resume_invalidation(
+    tiny_offline_bundle: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """Verify union DataFrame schema handles missing keys and stale resume caches are invalidated."""
+    from modelmedic.benchmark.runner import _rows_to_benchmark_df
+    from modelmedic.repairs.registry import DEFAULT_REGISTRY, RepairRegistry
+
+    # 1. Mixed keys across rows build cleanly with missing cells as None
+    mixed_df = _rows_to_benchmark_df([
+        {
+            "scenario_id": "sc_old",
+            "policy": "fixed_playbook",
+            "final_status": "no_failure_detected",
+            "accepted": False,
+        },
+        {
+            "scenario_id": "sc_new",
+            "policy": "fixed_playbook",
+            "final_status": "accepted_awaiting_approval",
+            "accepted": True,
+            "model_well_specified": True,
+            "test_targeted_gain": 0.05,
+            "extra_custom_col": "hello",
+        },
+    ])
+    assert mixed_df.height == 2
+    assert mixed_df["model_well_specified"].to_list() == [None, True]
+    assert mixed_df["extra_custom_col"].to_list() == [None, "hello"]
+
+    off_pq, _ = tiny_offline_bundle
+    settings = _tiny_bench_settings(tmp_path)
+    out_pq = tmp_path / "bench_stale.parquet"
+    work_dir = tmp_path / "work_stale"
+    fast_reg = RepairRegistry()
+    for rname in ("group_balance", "downweight_noise"):
+        fast_reg.register(DEFAULT_REGISTRY.get(rname))
+
+    logs_legacy: list[str] = []
+    # 2. Seed a legacy JSONL cache lacking model_well_specified and schema_version
+    out_pq.with_suffix(".jsonl").write_text(
+        json.dumps({"scenario_id": "legacy_sc", "policy": "fixed_playbook", "final_status": "ok", "accepted": False})
+        + "\n",
+        encoding="utf-8",
+    )
+    res_legacy = run_benchmark_grid(
+        out_parquet_path=out_pq,
+        work_dir=work_dir,
+        offline_grid_path=off_pq,
+        app_settings=settings,
+        mode="tiny",
+        datasets=("synth_binary_subpop",),
+        families=("logreg",),
+        quota_per_cell=1,
+        clean_quota=0,
+        max_seed_tries=1,
+        n_rows=250,
+        scenario_slice=(0, 1),
+        ablation_min_expected_gains=(),
+        registry=fast_reg,
+        progress_callback=logs_legacy.append,
+        resume=True,
+        seed=42,
+        verbose=False,
+    )
+    assert any("Discarding 1 stale cached row(s)" in line and "schema_version/missing_columns" in line for line in logs_legacy)
+    assert "legacy_sc" not in res_legacy.results_df["scenario_id"].to_list()
+    assert "fixed_playbook" in res_legacy.results_df["policy"].to_list()
+    assert "smart" not in res_legacy.results_df["policy"].to_list()
+
+    # 3. Policy list gains "smart" on resume -> detects policy_set mismatch & recomputes cleanly
+    logs_pol: list[str] = []
+    res_expanded = run_benchmark_grid(
+        out_parquet_path=out_pq,
+        work_dir=work_dir,
+        offline_grid_path=off_pq,
+        app_settings=settings,
+        mode="tiny",
+        datasets=("synth_binary_subpop",),
+        families=("logreg",),
+        quota_per_cell=1,
+        clean_quota=0,
+        max_seed_tries=1,
+        n_rows=250,
+        scenario_slice=(0, 1),
+        ablation_min_expected_gains=(0.0,),
+        registry=fast_reg,
+        progress_callback=logs_pol.append,
+        resume=True,
+        seed=42,
+        verbose=False,
+    )
+    assert any("Discarding" in line and "policy_set" in line for line in logs_pol)
+    assert {"smart", "fixed_playbook", "fixed_playbook_v2", "random", "try_everything", "do_nothing"} <= set(
+        res_expanded.results_df["policy"].to_list()
+    )
+
+
+def test_scenario_injector_writes_ledger_to_scoped_work_dir(
+    tiny_offline_bundle: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify shift scenario_build audit logs write to benchmark work_dir, not global DATA_DIR."""
+    from modelmedic.repairs.registry import DEFAULT_REGISTRY, RepairRegistry
+
+    global_data = tmp_path / "global_data"
+    global_data.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DATA_DIR", str(global_data))
+
+    off_pq, _ = tiny_offline_bundle
+    settings = _tiny_bench_settings(tmp_path)
+    work_dir = tmp_path / "scoped_work"
+    fast_reg = RepairRegistry()
+    for rname in ("group_balance", "downweight_noise"):
+        fast_reg.register(DEFAULT_REGISTRY.get(rname))
+
+    summary = run_benchmark_grid(
+        out_parquet_path=tmp_path / "shift_bench.parquet",
+        work_dir=work_dir,
+        offline_grid_path=off_pq,
+        app_settings=settings,
+        mode="tiny",
+        datasets=("synth_binary_subpop",),
+        families=("logreg",),
+        quota_per_cell=1,
+        clean_quota=0,
+        max_seed_tries=8,
+        n_rows=600,
+        ablation_min_expected_gains=(),
+        registry=fast_reg,
+        seed=42,
+        verbose=False,
+    )
+    assert summary.results_df.filter(pl.col("failure_family") == "shift").height > 0
+    scoped_ledger = VaultAccess(ledger_path=work_dir / "vault_ledger.db")
+    assert any(e.run_id.startswith("scenario_build:") for e in scoped_ledger.audit_log)
+    assert not (global_data / "vault_ledger.db").exists()
+
+
+def test_real_data_guard_detects_mutations(tmp_path: Path) -> None:
+    """Verify protected real data/ snapshot helper detects created, modified, or removed files."""
+    from conftest import _assert_protected_data_unchanged, _snapshot_protected_data
+
+    fake_root = tmp_path / "repo"
+    (fake_root / "data" / "benchmarks").mkdir(parents=True)
+    (fake_root / "data" / "calibration_runs").mkdir(parents=True)
+    (fake_root / "data" / "benchmarks" / "bench.parquet").write_bytes(b"v1")
+
+    before = _snapshot_protected_data(fake_root, include_hashes=True)
+    # Allowed calibration_runs writes do not trigger guard
+    (fake_root / "data" / "calibration_runs" / "d1.json").write_text("{}", encoding="utf-8")
+    _assert_protected_data_unchanged(
+        before, _snapshot_protected_data(fake_root, include_hashes=True), scope_label="test"
+    )
+
+    # Creating real data/vault_ledger.db fails loudly
+    (fake_root / "data" / "vault_ledger.db").write_bytes(b"sqlite")
+    with pytest.raises(AssertionError, match="vault_ledger.db"):
+        _assert_protected_data_unchanged(
+            before, _snapshot_protected_data(fake_root, include_hashes=True), scope_label="test"
+        )
