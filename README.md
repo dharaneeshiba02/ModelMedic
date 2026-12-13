@@ -190,7 +190,9 @@ Headline measurements from the `99`-scenario G1 benchmark (`benchmark_runs_mediu
 6. **Run the benchmark, scaling harness, and report builder:**
    ```powershell
    # Resumable chunked benchmark (default --seed 42 -> data/benchmarks/benchmark_runs_<size>.parquet;
-   # custom seeds write _s<seed> and keep separate ledgers under data/benchmarks/.work_<size>_s<seed>/vault_ledger.db)
+   # both verifier reads and benchmark scenario_injector audit entries write to a scoped ledger
+   # under data/benchmarks/.work_<size>_s<seed>/vault_ledger.db — standalone inject_data_shift calls
+   # without ledger_dir write to DATA_DIR/vault_ledger.db)
    python scripts\run_benchmark.py --size medium --out data\benchmarks --seed 42
    # Scaling curve (1k, 10k, 100k rows)
    python scripts\run_scaling.py --sizes 1000 10000 100000 | Tee-Object -FilePath data\benchmarks\scaling_ps.log

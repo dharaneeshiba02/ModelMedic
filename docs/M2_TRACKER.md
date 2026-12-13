@@ -17,7 +17,7 @@ Last commit: pending M2 audit-fix commit
 - Synced the rebuilt report and README to `data/benchmarks/benchmark_runs_medium.parquet`: fixed playbook `25/99`, smart `21/99`, smart@0.01 `18/99`, try-everything `24/99`, and random `15/99`.
 - Added all-scenario, injected-failure (`69`: noise `28`, shift `28`, subgroup `13`), and clean (`30`) accept rates, with `6/30` clean false alarms for active policies and `1/30` clean false accept for `fixed_playbook`.
 - Recorded the smart@0.01 one-scenario flip (`18` here vs `19` previously, scenario `23`, noise/lightgbm), likely due to `n_jobs`-sensitive model fitting.
-- The scoped verifier ledger is `data/benchmarks/.work_medium/vault_ledger.db`; tests use per-test temporary `DATA_DIR` paths and do not write the real `data/vault_ledger.db`.
+- Both the Verifier ledger and benchmark `scenario_injector` (`scenario_build:`) audit entries in CLI medium runs are scoped to `data/benchmarks/.work_medium/vault_ledger.db`; standalone `inject_data_shift` calls without `ledger_dir` still write to `DATA_DIR/vault_ledger.db`. Pytest runs isolate `DATA_DIR` + slow test directories under `tmp_path` and fail if `data/vault_ledger.db`, `data/benchmarks/`, or legacy `data/` outputs change.
 
 ### How to resume
 - Run full final checks (including slow tests) overnight and save log:
