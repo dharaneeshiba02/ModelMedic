@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-07 10:00 IST
-Current status: Milestone 2 COMPLETE (Groups A–H). Added `README.md`, `scripts/demo_m2.py`, `scripts/final_checks.ps1`, strict `scripts/build_report.py` G2b validation, and refreshed `docs/PROGRESS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`. Ready for user's overnight `final_checks.ps1` / slow & scaling runs.
+Last updated: 2026-12-13 22:15 IST
+Current status: Milestone 2 COMPLETE (Groups A–H). Fast suite, `ruff`, and `pyrefly` pass; `scripts/final_checks.ps1` writes logs to `logs/final_checks.txt` (outside protected `data/benchmarks/`). Ready for user's overnight `final_checks.ps1` / `-m slow` and scaling runs.
 Branch: Shiba-m2
-Last commit: pending M2 audit-fix commit
+Last commit: 813a4e6 (followed by this tracker update)
 
 ### 2026-12-07 — M2 audit fixes
 
@@ -21,7 +21,7 @@ Last commit: pending M2 audit-fix commit
 
 ### How to resume
 - Run full final checks (including slow tests) overnight and save log:
-  `.\scripts\final_checks.ps1 | Tee-Object -FilePath data\benchmarks\final_checks.log`
+  `.\scripts\final_checks.ps1 | Tee-Object -FilePath logs\final_checks.log`
 - Re-run fresh G1 medium benchmark (writes to `data/benchmarks/benchmark_runs_medium.parquet`):
   `.venv\Scripts\python.exe scripts\run_benchmark.py --size medium --out data\benchmarks`
 - Run scaling benchmark (`1k`, `10k`, `100k` rows) and rebuild report from newest `data/benchmarks/benchmark_runs_*.parquet`:
