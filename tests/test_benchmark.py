@@ -1525,11 +1525,30 @@ def test_real_data_guard_detects_mutations(tmp_path: Path) -> None:
     (fake_root / "data" / "benchmarks" / "bench.parquet").write_bytes(b"v1")
 
     before = _snapshot_protected_data(fake_root, include_hashes=True)
-    # Allowed calibration_runs writes do not trigger guard
+    # Allowed calibration_runs writes and harness logs/txt under data/benchmarks do not trigger guard
     (fake_root / "data" / "calibration_runs" / "d1.json").write_text("{}", encoding="utf-8")
+    (fake_root / "data" / "benchmarks" / "slow_run.log").write_text("ok\n", encoding="utf-8")
+    (fake_root / "data" / "benchmarks" / "final_checks.txt").write_text("ok\n", encoding="utf-8")
     _assert_protected_data_unchanged(
         before, _snapshot_protected_data(fake_root, include_hashes=True), scope_label="test"
     )
+
+    # Changes to parquet, jsonl, db, json, csv under data/benchmarks fail loudly
+    for ext, payload in (
+        ("parquet", b"p2"),
+        ("jsonl", b"{}\n"),
+        ("db", b"sqlite"),
+        ("json", b"{}"),
+        ("csv", b"a,b\n1,2\n"),
+    ):
+        snap_before = _snapshot_protected_data(fake_root, include_hashes=True)
+        target = fake_root / "data" / "benchmarks" / f"artifact.{ext}"
+        target.write_bytes(payload)
+        with pytest.raises(AssertionError, match=f"artifact\\.{ext}"):
+            _assert_protected_data_unchanged(
+                snap_before, _snapshot_protected_data(fake_root, include_hashes=True), scope_label="test"
+            )
+        target.unlink()
 
     # Creating real data/vault_ledger.db fails loudly
     (fake_root / "data" / "vault_ledger.db").write_bytes(b"sqlite")

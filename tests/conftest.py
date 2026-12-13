@@ -54,6 +54,8 @@ def _snapshot_protected_data(
             child.name in _PROTECTED_LEGACY_DIRS or child.name.startswith(".grid_work_")
         ):
             for nested in child.rglob("*"):
+                if child.name == "benchmarks" and nested.suffix.lower() in {".log", ".txt"}:
+                    continue
                 _record(nested)
     return snap
 
