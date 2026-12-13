@@ -4,10 +4,11 @@ param(
 
 $ErrorActionPreference = "Continue"
 
-$LogDir = "data\benchmarks"
+$LogDir = "logs"
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $LogFile = Join-Path $LogDir "final_checks.txt"
 "" | Set-Content -Encoding UTF8 $LogFile
+Write-Output "Writing final_checks log to: $LogFile"
 
 $VenvBin = ".venv\Scripts"
 $PythonExe = Join-Path $VenvBin "python.exe"
@@ -185,6 +186,7 @@ Write-Log "`n=== Final Checks Summary ==="
 foreach ($r in $Results) {
     Write-Log $r
 }
+Write-Output "Full log written to: $LogFile"
 
 if (-not $allOk) {
     exit 1
