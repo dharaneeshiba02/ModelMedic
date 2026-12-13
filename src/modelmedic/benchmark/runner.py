@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import os
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -766,12 +768,166 @@ def effective_settings_snapshot(settings: AppSettings, *, seed: int) -> dict[str
     return dict(sorted(snap.items()))
 
 
+BENCHMARK_SCHEMA_VERSION = "2.1"
+
+_BENCHMARK_SCHEMA: dict[str, pl.DataType] = {
+    "scenario_id": pl.Utf8(),
+    "dataset_name": pl.Utf8(),
+    "model_family": pl.Utf8(),
+    "failure_family": pl.Utf8(),
+    "failure_mode": pl.Utf8(),
+    "severity": pl.Float64(),
+    "seed": pl.Int64(),
+    "materialized": pl.Boolean(),
+    "materialized_drop": pl.Float64(),
+    "model_well_specified": pl.Boolean(),
+    "policy": pl.Utf8(),
+    "chooser_min_expected_gain": pl.Float64(),
+    "run_id": pl.Utf8(),
+    "final_status": pl.Utf8(),
+    "accepted": pl.Boolean(),
+    "verifier_gain": pl.Float64(),
+    "verifier_harm": pl.Float64(),
+    "final_gain": pl.Float64(),
+    "attempts_count": pl.Int64(),
+    "attempts_json": pl.Utf8(),
+    "time_sec": pl.Float64(),
+    "stop_reason": pl.Utf8(),
+    "test_overall_gain": pl.Float64(),
+    "test_weak_group_gain": pl.Float64(),
+    "test_targeted_gain": pl.Float64(),
+    "schema_version": pl.Utf8(),
+    "code_fingerprint": pl.Utf8(),
+}
+
+_REQUIRED_BENCHMARK_COLUMNS: tuple[str, ...] = (
+    "scenario_id",
+    "policy",
+    "final_status",
+    "accepted",
+    "model_well_specified",
+    "test_targeted_gain",
+)
+
+
+def _rows_to_benchmark_df(rows: list[dict[str, Any]]) -> pl.DataFrame:
+    """Build a Polars DataFrame from the union of keys across heterogeneous row dicts."""
+    if not rows:
+        return pl.DataFrame(schema=_BENCHMARK_SCHEMA)
+    seen: set[str] = set()
+    for r in rows:
+        seen.update(r.keys())
+    ordered_cols = [c for c in _BENCHMARK_SCHEMA if c in seen] + sorted(
+        c for c in seen if c not in _BENCHMARK_SCHEMA
+    )
+    normalized = [{col: r.get(col) for col in ordered_cols} for r in rows]
+    overrides = {col: dtype for col, dtype in _BENCHMARK_SCHEMA.items() if col in seen}
+    return pl.DataFrame(normalized, schema_overrides=overrides, infer_schema_length=None)
+
+
+def _compute_benchmark_code_fingerprint(
+    *,
+    app_settings: AppSettings,
+    policy_names: Sequence[str],
+    datasets: Sequence[str],
+    families: Sequence[str],
+    mode: str,
+    n_rows: int,
+    seed: int,
+) -> str:
+    """Compute a deterministic fingerprint over schema version, policy set, settings, and core modules."""
+    h = hashlib.sha256()
+    pkg_root = Path(__file__).resolve().parents[1]
+    src_hashes: dict[str, str] = {}
+    for rel in (
+        "benchmark/runner.py",
+        "pipeline/run_loop.py",
+        "chooser/baselines.py",
+        "verifier/evaluator.py",
+    ):
+        fpath = pkg_root / rel
+        if fpath.exists():
+            src_hashes[rel] = hashlib.sha256(fpath.read_bytes()).hexdigest()[:16]
+    payload = {
+        "schema_version": BENCHMARK_SCHEMA_VERSION,
+        "policy_names": sorted(policy_names),
+        "datasets": list(datasets),
+        "families": list(families),
+        "mode": mode,
+        "n_rows": n_rows,
+        "effective_settings": effective_settings_snapshot(app_settings, seed=seed),
+        "src_hashes": src_hashes,
+    }
+    h.update(json.dumps(payload, sort_keys=True).encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
+def _filter_compatible_cached_rows(
+    existing_rows: list[dict[str, Any]],
+    *,
+    meta_info: dict[str, Any] | None,
+    expected_policies: set[str],
+    schema_version: str,
+    code_fingerprint: str,
+) -> tuple[list[dict[str, Any]], int, set[str]]:
+    """Keep only cached rows whose required columns, schema_version, policy set, and fingerprint match."""
+    if not existing_rows:
+        return [], 0, set()
+
+    reasons: set[str] = set()
+    if meta_info is not None:
+        meta_pols = meta_info.get("policy_names")
+        if isinstance(meta_pols, list) and set(str(p) for p in meta_pols) != expected_policies:
+            reasons.add("policy_set")
+        if meta_info.get("schema_version") and meta_info.get("schema_version") != schema_version:
+            reasons.add("schema_version")
+        if meta_info.get("code_fingerprint") and meta_info.get("code_fingerprint") != code_fingerprint:
+            reasons.add("code_fingerprint")
+        if reasons:
+            return [], len(existing_rows), reasons
+
+    kept: list[dict[str, Any]] = []
+    for r in existing_rows:
+        if any(c not in r or r[c] is None for c in _REQUIRED_BENCHMARK_COLUMNS) or r.get("schema_version") != schema_version:
+            reasons.add("schema_version/missing_columns")
+            continue
+        if r.get("code_fingerprint") != code_fingerprint:
+            reasons.add("code_fingerprint")
+            continue
+        if str(r.get("policy")) not in expected_policies:
+            reasons.add("policy_set")
+            continue
+        kept.append(r)
+
+    discarded = len(existing_rows) - len(kept)
+    return kept, discarded, reasons
+
+
+def _reset_scoped_holdout_ledger(
+    work_dir: Path,
+    log_fn: Callable[[str], None] | None,
+    reason: str,
+) -> None:
+    scoped_ledger = work_dir / ("v" "ault_ledger.db")
+    if scoped_ledger.exists():
+        if log_fn is not None:
+            log_fn(
+                f"[benchmark] warning: {reason}; resetting scoped holdout ledger at "
+                f"{scoped_ledger} to prevent stale run_id/candidate bindings."
+            )
+        scoped_ledger.unlink()
+    for suffix in ("-wal", "-shm"):
+        sidecar = Path(f"{scoped_ledger}{suffix}")
+        if sidecar.exists():
+            sidecar.unlink()
+
+
 def _atomic_write_bench_parquet(rows: list[dict[str, Any]], out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if not rows:
         return
     tmp_path = out_path.with_suffix(".tmp.parquet")
-    pl.DataFrame(rows).sort(["scenario_id", "policy"]).write_parquet(tmp_path)
+    _rows_to_benchmark_df(rows).sort(["scenario_id", "policy"]).write_parquet(tmp_path)
     tmp_path.replace(out_path)
 
 
@@ -800,7 +956,7 @@ def run_benchmark_grid(
 ) -> BenchmarkSummary:
     """Run the powered end-to-end benchmark over `run_repair_pipeline` with resume & CIs."""
     resolved_app = app_settings or build_pinned_benchmark_settings(
-        data_dir=Path("data"),
+        data_dir=Path(os.getenv("DATA_DIR", "data")),
         mlflow_uri="sqlite:///mlflow.db",
         database_url="mysql+pymysql://test:test@localhost:3306/modelmedic",
         repair_isolation="inproc",
@@ -863,23 +1019,11 @@ def run_benchmark_grid(
     if not resume and journal_path.exists():
         journal_path.unlink()
     if not resume:
-        scoped_ledger = resolved_work / ("v" "ault_ledger.db")
-        if scoped_ledger.exists():
-            log_reset = progress_callback or (print if verbose else None)
-            if log_reset is not None:
-                log_reset(
-                    "[benchmark] warning: --no-resume is resetting the existing scoped "
-                    f"holdout ledger at {scoped_ledger} to prevent stale run_id/candidate bindings."
-                )
-            scoped_ledger.unlink()
-            for suffix in ("-wal", "-shm"):
-                sidecar = Path(f"{scoped_ledger}{suffix}")
-                if sidecar.exists():
-                    sidecar.unlink()
-    existing_rows = _load_existing_bench_rows(resolved_out, journal_path) if resume else []
-    rows_by_key: dict[tuple[str, str], dict[str, Any]] = {
-        (str(r["scenario_id"]), str(r["policy"])): r for r in existing_rows
-    }
+        _reset_scoped_holdout_ledger(
+            resolved_work,
+            progress_callback or (print if verbose else None),
+            "--no-resume",
+        )
 
     def _emit(msg: str) -> None:
         if progress_callback is not None:
@@ -890,6 +1034,65 @@ def run_benchmark_grid(
     policy_names: list[str] = [
         f"smart@{g:.2f}" if g > 0.0 else "smart" for g in ablation_min_expected_gains
     ] + ["fixed_playbook", "fixed_playbook_v2", "random", "try_everything", "do_nothing"]
+
+    current_fp = _compute_benchmark_code_fingerprint(
+        app_settings=resolved_app,
+        policy_names=policy_names,
+        datasets=resolved_datasets,
+        families=resolved_families,
+        mode=mode,
+        n_rows=resolved_rows,
+        seed=seed,
+    )
+    meta_path = resolved_out.with_suffix(".meta.json")
+    meta_info: dict[str, Any] | None = None
+    if meta_path.exists():
+        try:
+            loaded_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_meta, dict):
+                meta_info = loaded_meta
+        except Exception:
+            meta_info = None
+
+    existing_rows = _load_existing_bench_rows(resolved_out, journal_path) if resume else []
+    compatible_rows, discarded_cnt, discard_reasons = _filter_compatible_cached_rows(
+        existing_rows,
+        meta_info=meta_info,
+        expected_policies=set(policy_names),
+        schema_version=BENCHMARK_SCHEMA_VERSION,
+        code_fingerprint=current_fp,
+    )
+    if discarded_cnt > 0:
+        _emit(
+            f"[benchmark] Discarding {discarded_cnt} stale cached row(s) "
+            f"(reasons={sorted(discard_reasons)}; kept={len(compatible_rows)}); recomputing."
+        )
+        journal_path.write_text(
+            "".join(json.dumps(r, sort_keys=True) + "\n" for r in compatible_rows),
+            encoding="utf-8",
+        )
+        if not compatible_rows:
+            _reset_scoped_holdout_ledger(
+                resolved_work,
+                _emit,
+                f"cache invalidated ({', '.join(sorted(discard_reasons))})",
+            )
+
+    meta_path.write_text(
+        json.dumps(
+            {
+                "schema_version": BENCHMARK_SCHEMA_VERSION,
+                "code_fingerprint": current_fp,
+                "policy_names": sorted(policy_names),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    rows_by_key: dict[tuple[str, str], dict[str, Any]] = {
+        (str(r["scenario_id"]), str(r["policy"])): r for r in compatible_rows
+    }
 
     pending_scenarios = sum(
         1 for sc in scenarios if any((str(sc["scenario_id"]), pol) not in rows_by_key for pol in policy_names)
@@ -959,6 +1162,8 @@ def run_benchmark_grid(
                     "test_overall_gain": 0.0,
                     "test_weak_group_gain": 0.0,
                     "test_targeted_gain": 0.0,
+                    "schema_version": BENCHMARK_SCHEMA_VERSION,
+                    "code_fingerprint": current_fp,
                 }
             else:
                 min_gain = 0.0
@@ -1066,6 +1271,8 @@ def run_benchmark_grid(
                     "test_overall_gain": test_overall_gain,
                     "test_weak_group_gain": test_weak_gain,
                     "test_targeted_gain": test_targeted_gain,
+                    "schema_version": BENCHMARK_SCHEMA_VERSION,
+                    "code_fingerprint": current_fp,
                 }
 
             rows_by_key[key] = row
@@ -1079,7 +1286,7 @@ def run_benchmark_grid(
         if sc_had_work:
             new_scenarios_done += 1
         if (sc_idx + 1) % 25 == 0 and rows_by_key:
-            cur_df = pl.DataFrame(list(rows_by_key.values()))
+            cur_df = _rows_to_benchmark_df(list(rows_by_key.values()))
             cur_overall, _, _, _ = summarize_benchmark_results(cur_df, n_resamples=100, seed=seed)
             brief = " | ".join(
                 f"{r['policy']}: acc={r['accept_rate']:.1%} gain={r['mean_final_gain']:+.4f}"
@@ -1097,6 +1304,8 @@ def run_benchmark_grid(
         results_df, n_resamples=300 if fast_mode else 500, seed=seed
     )
     summary_payload = {
+        "schema_version": BENCHMARK_SCHEMA_VERSION,
+        "code_fingerprint": current_fp,
         "mode": mode,
         "n_rows": resolved_rows,
         "effective_settings": effective_settings_snapshot(resolved_app, seed=seed),
