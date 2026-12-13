@@ -129,6 +129,8 @@ def _apply_scenario_injection(
     severity: float,
     seed: int,
     out_dir: Path,
+    *,
+    ledger_dir: Path | None = None,
 ) -> dict[SplitName, Path]:
     if mode_name == "clean":
         return {}
@@ -150,11 +152,11 @@ def _apply_scenario_injection(
         ).split_parquet_overrides
     if mode_name == "data_shift_tilt":
         return inject_data_shift_tilt(
-            manifest, settings, severity=severity, seed=seed, out_dir=out_dir
+            manifest, settings, severity=severity, seed=seed, out_dir=out_dir, ledger_dir=ledger_dir
         ).split_parquet_overrides
     if mode_name == "data_shift_mean_scale":
         return inject_data_shift(
-            manifest, settings, severity=severity, seed=seed, out_dir=out_dir
+            manifest, settings, severity=severity, seed=seed, out_dir=out_dir, ledger_dir=ledger_dir
         ).split_parquet_overrides
     raise ValueError(f"Unsupported benchmark failure mode: {mode_name!r}")
 
@@ -338,6 +340,7 @@ def _select_benchmark_scenarios(
                     sev,
                     sc_seed,
                     work_dir / "injections" / sc_id,
+                    ledger_dir=work_dir,
                 )
                 public_overrides = {
                     k: v for k, v in overrides.items() if k in (SplitName.TRAIN, SplitName.VALIDATION)

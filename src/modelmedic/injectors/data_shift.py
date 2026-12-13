@@ -141,6 +141,7 @@ def inject_data_shift_tilt(
     feature: str | None = None,
     beta: float | None = None,
     keep_fraction: float | None = None,
+    ledger_dir: Path | None = None,
 ) -> InjectionResult:
     """Apply feature-only exponential tilting subsampling to VALIDATION, VAULT, and TEST.
 
@@ -189,6 +190,7 @@ def inject_data_shift_tilt(
         out_path=out_dir / "vault_data_shift_tilt.parquet",
         id_column=settings.id_column,
         sort_by_row_id=True,
+        ledger_dir=ledger_dir,
     )
 
     overrides: dict[SplitName, Path] = {
@@ -281,6 +283,7 @@ def inject_data_shift(
     feature: str | None = None,
     beta: float | None = None,
     keep_fraction: float | None = None,
+    ledger_dir: Path | None = None,
 ) -> InjectionResult:
     """Apply a TRAIN-derived feature shift (`mean_scale` or `data_shift_tilt`) to VAL, VAULT, and TEST.
 
@@ -303,6 +306,7 @@ def inject_data_shift(
             feature=feature,
             beta=beta,
             keep_fraction=keep_fraction,
+            ledger_dir=ledger_dir,
         )
     if mode != "mean_scale":
         raise ValueError(
@@ -330,6 +334,7 @@ def inject_data_shift(
         ),
         out_path=out_dir / "vault_data_shift.parquet",
         id_column=settings.id_column,
+        ledger_dir=ledger_dir,
     )
 
     overrides: dict[SplitName, Path] = {

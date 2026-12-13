@@ -587,9 +587,9 @@ def build_outcome_grid(
     resolved_size = grid_size or settings.chooser_grid_size
     resolved_rows = n_rows if n_rows is not None else settings.chooser_grid_rows
     resolved_n_jobs = min(2, n_jobs if n_jobs is not None else settings.n_jobs)
-    resolved_out = out_parquet_path or Path("data") / f"chooser_grid_{resolved_size}.parquet"
+    resolved_out = out_parquet_path or settings.data_dir / f"chooser_grid_{resolved_size}.parquet"
     resolved_out.parent.mkdir(parents=True, exist_ok=True)
-    resolved_work = work_dir or Path("data") / f".grid_work_{resolved_size}"
+    resolved_work = work_dir or settings.data_dir / f".grid_work_{resolved_size}"
     resolved_work.mkdir(parents=True, exist_ok=True)
     journal_path = resolved_out.with_suffix(".jsonl")
 
@@ -695,13 +695,13 @@ def build_outcome_grid(
             gt_json = inj.ground_truth.model_dump_json()
         elif mode_name == "data_shift_mean_scale":
             inj = inject_data_shift(
-                manifest, ds_settings, severity=sev, seed=sc_seed, out_dir=inj_dir, mode="mean_scale"
+                manifest, ds_settings, severity=sev, seed=sc_seed, out_dir=inj_dir, mode="mean_scale", ledger_dir=resolved_work
             )
             overrides = inj.split_parquet_overrides
             gt_json = inj.ground_truth.model_dump_json()
         elif mode_name == "data_shift_tilt":
             inj = inject_data_shift_tilt(
-                manifest, ds_settings, severity=sev, seed=sc_seed, out_dir=inj_dir
+                manifest, ds_settings, severity=sev, seed=sc_seed, out_dir=inj_dir, ledger_dir=resolved_work
             )
             overrides = inj.split_parquet_overrides
             gt_json = inj.ground_truth.model_dump_json()
