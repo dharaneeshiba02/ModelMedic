@@ -12,14 +12,40 @@ from modelmedic.llm.client import (
     LLMUnavailable,
     SlidingWindowRateLimiter,
     redact_secrets,
+    resolve_provider_config,
+)
+from modelmedic.llm.grounding import (
+    EvidenceBlock,
+    build_evidence_block,
+    build_grounded_messages,
+    format_evidence_text,
+    render_template_explanation,
+)
+from modelmedic.llm.number_checker import (
+    GroundedExplainResult,
+    NumberCheckResult,
+    check_numbers,
+    explain_run,
+    verify_and_fallback,
 )
 
 __all__ = [
+    "EvidenceBlock",
+    "GroundedExplainResult",
     "LLMClient",
     "LLMProviderConfig",
     "LLMResponse",
     "LLMResult",
     "LLMUnavailable",
+    "NumberCheckResult",
     "SlidingWindowRateLimiter",
+    "build_evidence_block",
+    "build_grounded_messages",
+    "check_numbers",
+    "explain_run",
+    "format_evidence_text",
     "redact_secrets",
+    "render_template_explanation",
+    "resolve_provider_config",
+    "verify_and_fallback",
 ]
