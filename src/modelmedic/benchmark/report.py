@@ -613,7 +613,7 @@ def export_benchmark_report(
             pl.col("policy"),
             pl.col("final_status").alias("status"),
             pl.col("accepted"),
-        ]).sort(["scenario_id", "policy"]).write_csv(outcomes_csv_path)
+        ]).sort(["scenario_id", "policy"]).write_csv(outcomes_csv_path, line_terminator="\n")
 
     # Resample provenance unified across all sections
     g1_ver_resamples = eff_settings.get("verifier_bootstrap_resamples")
