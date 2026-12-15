@@ -5,7 +5,7 @@
 - **SHA-256:** `c8ac66e1b1576904b1882daa70700264983e36f0fa902a66102fb2f37b3edf28`
 - **Last modified (UTC):** `2026-12-07T08:31:07+00:00`
 - **Seed:** `42`
-- **Git commit:** `153d979`
+- **Git commit:** `390d866`
 - **Scenario count:** `99`
 - **Policies:** `do_nothing`, `fixed_playbook`, `random`, `smart`, `smart@0.01`, `try_everything`
 
@@ -14,17 +14,17 @@
 - **Resampling & Evaluation:** `500`-resample paired/percentile bootstrap `95%` confidence intervals for scenario summaries; G1 Verifier accept gates used `verifier_bootstrap_resamples=100` (vs `verifier_bootstrap_resamples=200` in the separate D2 calibration study). `TEST` split is evaluated strictly for reporting.
 
 ## (a) Detector Power & False-Positive Rates
-- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-03 to 2026-12-04`, `verifier_bootstrap_resamples=200`, source=`transcribed from de9c515:docs/M2_TRACKER.md, f4c0ba7:docs/M2_TRACKER.md, 9d17b91:docs/M2_TRACKER.md - not re-verified`, tests: `tests/test_subgroup_detector.py::test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds`, `tests/test_noise_detector.py::test_noise_detector_false_positive_rate_across_20_clean_seeds`, `tests/test_shift_blackbox_repairs.py::test_c4b_fair_evaluation_mean_scale_vs_tilt`, `src/modelmedic/detectors/scoring.py`._
+- _Separate calibration study (not part of the `99`-scenario G1 benchmark): `date=2026-12-03 to 2026-12-04`, `verifier_bootstrap_resamples=200`, source=`docs/reports/data/calibration_runs/d1_subgroup_b1b_clean_fp.json (sha256: 13598670246402181268535045378336d6016557b084118faf431541bac3c511); docs/reports/data/calibration_runs/d1_noise_b2_clean_fp.json (sha256: 403cd457776660ff90838dba43ddcfa3674e17ba51eb3bc99aa409085afcbb70); docs/reports/data/calibration_runs/d1_noise_c3b_asymmetric_power.json (sha256: 764456f9bc0b954e7a1d673a88231d5ef88b30feb4b4fad0a26066f5da04e25f); docs/reports/data/calibration_runs/d1_shift_c4b_tilt_power_fp.json (sha256: d4df2e5d2a2442dee7f73a972d8fa090047bd13264debbed8e0b7db6da92ff16)`, tests: `tests/test_subgroup_detector.py::test_b1b_clean_false_positive_rate_binned_and_capped_over_50_seeds`, `tests/test_noise_detector.py::test_noise_detector_false_positive_rate_across_20_clean_seeds`, `tests/test_shift_blackbox_repairs.py::test_c4b_fair_evaluation_mean_scale_vs_tilt`, `src/modelmedic/detectors/scoring.py`._
 | Detector | Targeted Power | Clean FP Rate (Calibration Study) | Notes |
 | --- | --- | --- | --- |
 | `subgroup_detector` | 100.0% (realized drop >= 0.10; 66/69 = 95.7% at gap > 0.05) | 0/50 (0.0%, B1b 50-seed; 1/156 = 0.6% B5b grid) | Bonferroni over all eligible groups; quantile binning on numeric sensitive features. |
 | `noise_detector` | 100.0% (30/30 at >=20% injected noise) | 0/20 (0.0%, B2 20-seed; 3/156 = 1.9% B5b grid) | 5-fold OOF confident learning; flagged G1 misspecified logreg errors as suspect labels. |
-| `shift_detector` | 100.0% (40/40 on data_shift_tilt, Wilson [91.2%, 100.0%]) | 0/40 (0.0%, Wilson [0.0%, 8.8%]) | Feature-only PSI + KS/chi2 + domain classifier; zero clean false alarms. |
+| `shift_detector` | 95.3% (41/43 on data_shift_tilt, Wilson [84.5%, 98.7%]) | 0/43 (0.0%, Wilson [0.0%, 8.2%]) | Feature-only PSI + KS/chi2 + domain classifier; zero clean false alarms. |
 
 
 ## (b) Verifier Calibration
-- _Separate calibration study (not part of the `99`-scenario G1 benchmark): Recorded (transcribed, not re-verified); `date=2026-12-05`, `verifier_bootstrap_resamples=200` (vs `100` in G1), source=`transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified`, tests: `tests/test_verifier.py::test_d_verifier_calibration_and_winners_curse`, `tests/test_verifier.py::test_d2_power_vs_vault_size`._
-| Check | Recorded (transcribed, not re-verified) | 95% Wilson CI |
+- _Separate calibration study (not part of the `99`-scenario G1 benchmark): Measured (artifact-backed); `date=2026-12-05`, `verifier_bootstrap_resamples=200` (vs `100` in G1), source=`docs/reports/data/calibration_runs/d2_verifier_calibration.json (sha256: 87b140b1bb2894ea62d536eebfe3e9a80d56c4c0e9c5298dff9db1438e81bb4d) + docs/reports/data/calibration_runs/d2_power_vs_vault_size.json (sha256: 558db717207b4f8d60835a9a02e7810e2a103ce932f20632f419e39571f27873)`, tests: `tests/test_verifier.py::test_d_verifier_calibration_and_winners_curse`, `tests/test_verifier.py::test_d2_power_vs_vault_size`._
+| Check | Measured (artifact-backed) | 95% Wilson CI |
 | --- | --- | --- |
 | False Accept Rate (`105` negatives) | 0/105 (`0.0%`) | `[0.0%, 3.5%]` |
 | Winner's Curse (`108` best-of-10) | 0/108 (`0.0%`) | `[0.0%, 3.4%]` |
