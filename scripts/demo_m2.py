@@ -33,14 +33,16 @@ from modelmedic.types import PipelineResult, PipelineStatus, SplitName
 
 
 def _read_fixed_playbook_accept_rate(benchmarks_dir: Path = Path("data/benchmarks")) -> str:
-    """Read the fixed_playbook accept rate from the newest benchmark Parquet, if present."""
-    try:
-        pq_path = find_latest_benchmark_parquet(benchmarks_dir)
-    except FileNotFoundError:
-        return (
-            "not yet measured locally (no benchmark_runs_*.parquet found in data/benchmarks/; "
-            "run scripts/run_benchmark.py first)"
-        )
+    """Read the fixed_playbook accept rate from the default medium Parquet (or newest), if present."""
+    pq_path = benchmarks_dir / "benchmark_runs_medium.parquet"
+    if not pq_path.exists():
+        try:
+            pq_path = find_latest_benchmark_parquet(benchmarks_dir)
+        except FileNotFoundError:
+            return (
+                "not yet measured locally (no benchmark_runs_medium.parquet found in data/benchmarks/; "
+                "run scripts/run_benchmark.py first)"
+            )
     df = pl.read_parquet(pq_path).filter(pl.col("policy") == "fixed_playbook")
     if df.height == 0:
         return f"no fixed_playbook rows found in {pq_path.name}"

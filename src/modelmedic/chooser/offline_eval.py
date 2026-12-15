@@ -461,7 +461,7 @@ def evaluate_offline(
     per_arm_records: dict[str, list[dict[str, Any]]] = {}
     learning_curve_rows: list[dict[str, Any]] = []
     saved_versions: list[dict[str, Any]] = []
-    resolved_weights_dir = weights_dir or Path("data") / "chooser_versions"
+    resolved_weights_dir = weights_dir or settings.data_dir / "chooser_versions"
 
     for fold_idx, (fold_name, train_ids, test_ids) in enumerate(folds):
         fold_seed = seed + fold_idx * 17
@@ -717,7 +717,7 @@ def evaluate_offline(
             }
         )
 
-    csv_path = out_csv_path or Path("data") / f"chooser_eval_{split_mode}.csv"
+    csv_path = out_csv_path or settings.data_dir / f"chooser_eval_{split_mode}.csv"
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     pl.DataFrame(summary_rows).write_csv(csv_path)
     family_csv_path = csv_path.with_name(f"{csv_path.stem}_by_family.csv")

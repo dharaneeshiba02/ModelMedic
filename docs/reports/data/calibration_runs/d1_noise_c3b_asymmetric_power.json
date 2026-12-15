@@ -1,0 +1,929 @@
+{
+  "study": "d1_noise_c3b_asymmetric_power",
+  "git_commit": "3dcd1a7",
+  "timestamp_utc": "2026-12-13T10:12:02+00:00",
+  "settings": {
+    "detector_noise_kfold": 5,
+    "detector_noise_conf_threshold": 0.75,
+    "verifier_bootstrap_resamples": 200
+  },
+  "categories": {
+    "asymmetric_p_0_10": {
+      "count": 24,
+      "total": 30,
+      "rate": 0.8
+    },
+    "asymmetric_p_0_20": {
+      "count": 30,
+      "total": 30,
+      "rate": 1.0
+    },
+    "asymmetric_p_0_30": {
+      "count": 30,
+      "total": 30,
+      "rate": 1.0
+    }
+  },
+  "trials": [
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.175556,
+      "true_rate": 0.053333,
+      "abs_err": 0.122223
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": false,
+      "est_rate": 0.037778,
+      "true_rate": 0.053333,
+      "abs_err": 0.015555
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.064444,
+      "true_rate": 0.053333,
+      "abs_err": 0.011111000000000003
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.053333,
+      "true_rate": 0.053333,
+      "abs_err": 0.0
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.086667,
+      "true_rate": 0.053333,
+      "abs_err": 0.033333999999999996
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.128889,
+      "true_rate": 0.024444,
+      "abs_err": 0.10444500000000001
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": false,
+      "est_rate": 0.024444,
+      "true_rate": 0.024444,
+      "abs_err": 0.0
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.044444,
+      "true_rate": 0.024444,
+      "abs_err": 0.019999999999999997
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.042222,
+      "true_rate": 0.024444,
+      "abs_err": 0.017778000000000002
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_binary_subpop",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.04,
+      "true_rate": 0.024444,
+      "abs_err": 0.015556
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.21,
+      "true_rate": 0.04,
+      "abs_err": 0.16999999999999998
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.058,
+      "true_rate": 0.04,
+      "abs_err": 0.018000000000000002
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.094,
+      "true_rate": 0.04,
+      "abs_err": 0.054
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.106,
+      "true_rate": 0.04,
+      "abs_err": 0.066
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.096,
+      "true_rate": 0.04,
+      "abs_err": 0.056
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.182,
+      "true_rate": 0.016,
+      "abs_err": 0.16599999999999998
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.058,
+      "true_rate": 0.016,
+      "abs_err": 0.042
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.094,
+      "true_rate": 0.016,
+      "abs_err": 0.078
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.086,
+      "true_rate": 0.016,
+      "abs_err": 0.06999999999999999
+    },
+    {
+      "p": 0.1,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.12,
+      "true_rate": 0.016,
+      "abs_err": 0.104
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.126808,
+      "true_rate": 0.061179,
+      "abs_err": 0.065629
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": false,
+      "est_rate": 0.034483,
+      "true_rate": 0.061179,
+      "abs_err": 0.026695999999999998
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.042269,
+      "true_rate": 0.061179,
+      "abs_err": 0.018909999999999996
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.05228,
+      "true_rate": 0.061179,
+      "abs_err": 0.008898999999999997
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.046719,
+      "true_rate": 0.061179,
+      "abs_err": 0.01446
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.112347,
+      "true_rate": 0.035595,
+      "abs_err": 0.076752
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": false,
+      "est_rate": 0.024472,
+      "true_rate": 0.035595,
+      "abs_err": 0.011123000000000001
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": false,
+      "est_rate": 0.03337,
+      "true_rate": 0.035595,
+      "abs_err": 0.0022250000000000048
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": false,
+      "est_rate": 0.034483,
+      "true_rate": 0.035595,
+      "abs_err": 0.0011120000000000019
+    },
+    {
+      "p": 0.1,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.03782,
+      "true_rate": 0.035595,
+      "abs_err": 0.002224999999999998
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.171111,
+      "true_rate": 0.106667,
+      "abs_err": 0.06444400000000002
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.066667,
+      "true_rate": 0.106667,
+      "abs_err": 0.039999999999999994
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.075556,
+      "true_rate": 0.106667,
+      "abs_err": 0.031111
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.082222,
+      "true_rate": 0.106667,
+      "abs_err": 0.024444999999999995
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.077778,
+      "true_rate": 0.106667,
+      "abs_err": 0.028888999999999998
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.142222,
+      "true_rate": 0.075556,
+      "abs_err": 0.06666599999999999
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.051111,
+      "true_rate": 0.075556,
+      "abs_err": 0.024445
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.073333,
+      "true_rate": 0.075556,
+      "abs_err": 0.0022230000000000028
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.053333,
+      "true_rate": 0.075556,
+      "abs_err": 0.022223
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_binary_subpop",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.051111,
+      "true_rate": 0.075556,
+      "abs_err": 0.024445
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.212,
+      "true_rate": 0.078,
+      "abs_err": 0.134
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.09,
+      "true_rate": 0.078,
+      "abs_err": 0.011999999999999997
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.11,
+      "true_rate": 0.078,
+      "abs_err": 0.032
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.11,
+      "true_rate": 0.078,
+      "abs_err": 0.032
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.112,
+      "true_rate": 0.078,
+      "abs_err": 0.034
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.242,
+      "true_rate": 0.054,
+      "abs_err": 0.188
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.1,
+      "true_rate": 0.054,
+      "abs_err": 0.046000000000000006
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.168,
+      "true_rate": 0.054,
+      "abs_err": 0.11400000000000002
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.138,
+      "true_rate": 0.054,
+      "abs_err": 0.08400000000000002
+    },
+    {
+      "p": 0.2,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.134,
+      "true_rate": 0.054,
+      "abs_err": 0.08000000000000002
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.143493,
+      "true_rate": 0.120133,
+      "abs_err": 0.023360000000000006
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.066741,
+      "true_rate": 0.120133,
+      "abs_err": 0.05339200000000001
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.093437,
+      "true_rate": 0.120133,
+      "abs_err": 0.026695999999999998
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.086763,
+      "true_rate": 0.120133,
+      "abs_err": 0.03337
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.0901,
+      "true_rate": 0.120133,
+      "abs_err": 0.030033000000000004
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.149055,
+      "true_rate": 0.084538,
+      "abs_err": 0.06451699999999999
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.05228,
+      "true_rate": 0.084538,
+      "abs_err": 0.032258
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.078977,
+      "true_rate": 0.084538,
+      "abs_err": 0.0055609999999999965
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.083426,
+      "true_rate": 0.084538,
+      "abs_err": 0.0011120000000000019
+    },
+    {
+      "p": 0.2,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.072303,
+      "true_rate": 0.084538,
+      "abs_err": 0.012234999999999996
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.168889,
+      "true_rate": 0.151111,
+      "abs_err": 0.017778000000000016
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.113333,
+      "true_rate": 0.151111,
+      "abs_err": 0.03777799999999999
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.117778,
+      "true_rate": 0.151111,
+      "abs_err": 0.033333
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.117778,
+      "true_rate": 0.151111,
+      "abs_err": 0.033333
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.104444,
+      "true_rate": 0.151111,
+      "abs_err": 0.046667
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.188889,
+      "true_rate": 0.115556,
+      "abs_err": 0.073333
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.082222,
+      "true_rate": 0.115556,
+      "abs_err": 0.033334
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.104444,
+      "true_rate": 0.115556,
+      "abs_err": 0.01111200000000001
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.106667,
+      "true_rate": 0.115556,
+      "abs_err": 0.008889000000000008
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_binary_subpop",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.115556,
+      "true_rate": 0.115556,
+      "abs_err": 0.0
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.226,
+      "true_rate": 0.11,
+      "abs_err": 0.116
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.118,
+      "true_rate": 0.11,
+      "abs_err": 0.007999999999999993
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.176,
+      "true_rate": 0.11,
+      "abs_err": 0.06599999999999999
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.164,
+      "true_rate": 0.11,
+      "abs_err": 0.054000000000000006
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.172,
+      "true_rate": 0.11,
+      "abs_err": 0.061999999999999986
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.282,
+      "true_rate": 0.082,
+      "abs_err": 0.19999999999999996
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.146,
+      "true_rate": 0.082,
+      "abs_err": 0.06399999999999999
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.186,
+      "true_rate": 0.082,
+      "abs_err": 0.104
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.17,
+      "true_rate": 0.082,
+      "abs_err": 0.08800000000000001
+    },
+    {
+      "p": 0.3,
+      "dataset": "synth_multiclass_subpop",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.218,
+      "true_rate": 0.082,
+      "abs_err": 0.136
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "logreg",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.151279,
+      "true_rate": 0.160178,
+      "abs_err": 0.00889899999999999
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "random_forest",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.095662,
+      "true_rate": 0.160178,
+      "abs_err": 0.06451599999999999
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "hist_gbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.122358,
+      "true_rate": 0.160178,
+      "abs_err": 0.03781999999999999
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "xgboost",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.134594,
+      "true_rate": 0.160178,
+      "abs_err": 0.025583999999999996
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "lightgbm",
+      "seed": 601,
+      "flagged": true,
+      "est_rate": 0.121246,
+      "true_rate": 0.160178,
+      "abs_err": 0.03893199999999998
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "logreg",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.16574,
+      "true_rate": 0.132369,
+      "abs_err": 0.03337100000000001
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "random_forest",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.076752,
+      "true_rate": 0.132369,
+      "abs_err": 0.055616999999999986
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "hist_gbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.107898,
+      "true_rate": 0.132369,
+      "abs_err": 0.024470999999999993
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "xgboost",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.096774,
+      "true_rate": 0.132369,
+      "abs_err": 0.03559499999999999
+    },
+    {
+      "p": 0.3,
+      "dataset": "sklearn_digits_parity",
+      "model_family": "lightgbm",
+      "seed": 602,
+      "flagged": true,
+      "est_rate": 0.103448,
+      "true_rate": 0.132369,
+      "abs_err": 0.02892099999999999
+    }
+  ]
+}

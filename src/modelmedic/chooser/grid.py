@@ -142,11 +142,14 @@ def _make_grid_dataset(
     fast_mode: bool = False,
     ratios: tuple[float, float, float, float] | None = None,
 ) -> tuple[SplitManifest, DatasetSettings]:
-    ds_rows = (
-        250
-        if fast_mode
-        else (1400 if dataset_name == "synth_credit_tabular" else max(200, target_rows))
-    )
+    if fast_mode:
+        ds_rows = 250
+    elif dataset_name == "synth_credit_tabular":
+        ds_rows = 1400
+    elif dataset_name == "synth_credit_tabular_10k":
+        ds_rows = max(10_000, target_rows)
+    else:
+        ds_rows = max(200, target_rows)
     ds_dir = root_dir / f"{dataset_name}_s{seed}_n{ds_rows}"
     manifest_dir = ds_dir / "splits"
     pq_path = ds_dir / f"{dataset_name}.parquet"
@@ -584,9 +587,9 @@ def build_outcome_grid(
     resolved_size = grid_size or settings.chooser_grid_size
     resolved_rows = n_rows if n_rows is not None else settings.chooser_grid_rows
     resolved_n_jobs = min(2, n_jobs if n_jobs is not None else settings.n_jobs)
-    resolved_out = out_parquet_path or Path("data") / f"chooser_grid_{resolved_size}.parquet"
+    resolved_out = out_parquet_path or settings.data_dir / f"chooser_grid_{resolved_size}.parquet"
     resolved_out.parent.mkdir(parents=True, exist_ok=True)
-    resolved_work = work_dir or Path("data") / f".grid_work_{resolved_size}"
+    resolved_work = work_dir or settings.data_dir / f".grid_work_{resolved_size}"
     resolved_work.mkdir(parents=True, exist_ok=True)
     journal_path = resolved_out.with_suffix(".jsonl")
 
@@ -692,13 +695,13 @@ def build_outcome_grid(
             gt_json = inj.ground_truth.model_dump_json()
         elif mode_name == "data_shift_mean_scale":
             inj = inject_data_shift(
-                manifest, ds_settings, severity=sev, seed=sc_seed, out_dir=inj_dir, mode="mean_scale"
+                manifest, ds_settings, severity=sev, seed=sc_seed, out_dir=inj_dir, mode="mean_scale", ledger_dir=resolved_work
             )
             overrides = inj.split_parquet_overrides
             gt_json = inj.ground_truth.model_dump_json()
         elif mode_name == "data_shift_tilt":
             inj = inject_data_shift_tilt(
-                manifest, ds_settings, severity=sev, seed=sc_seed, out_dir=inj_dir
+                manifest, ds_settings, severity=sev, seed=sc_seed, out_dir=inj_dir, ledger_dir=resolved_work
             )
             overrides = inj.split_parquet_overrides
             gt_json = inj.ground_truth.model_dump_json()

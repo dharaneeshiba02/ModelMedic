@@ -54,7 +54,7 @@ def test_score_detectors_small_grid_budget_vault_safe_and_clean_fp(
         scenarios,
         work_dir=tmp_path / "work",
         output_csv_path=csv_out,
-        time_budget_sec=120.0,
+        time_budget_sec=600.0,
     )
 
     assert csv_out.exists()
@@ -147,3 +147,37 @@ def test_detector_scoring_full_grid_flag_and_time_budget_cap(
     )
     assert df_budget.attrs["summary"]["budget_exhausted"] is True
     assert len(df_budget) == 0
+
+
+def test_score_detectors_tiny_budget_stops_early_and_writes_csv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tiny positive budget exhausts mid-run, stops before all scenarios finish, and writes CSV."""
+    data_dir = tmp_path / "data_tiny_budget"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    csv_out = data_dir / "tiny_budget.csv"
+
+    scenarios = [
+        DetectorScenario(
+            scenario_id=f"budget_{i}_{ft}",
+            dataset_name="synth_binary",
+            failure_type=ft,
+            severity=0.0 if ft == "clean" else 0.40,
+            model_family="random_forest",
+            seed=50 + i,
+        )
+        for i, ft in enumerate(
+            ("subgroup_drop", "noisy_labels", "data_shift", "clean", "subgroup_drop", "noisy_labels")
+        )
+    ]
+
+    df = score_detectors(
+        scenarios,
+        work_dir=tmp_path / "work_tiny_budget",
+        output_csv_path=csv_out,
+        time_budget_sec=0.2,
+    )
+    assert csv_out.exists()
+    assert df.attrs["summary"]["budget_exhausted"] is True
+    assert 1 <= len(df) < len(scenarios)

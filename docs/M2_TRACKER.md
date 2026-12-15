@@ -1,8 +1,8 @@
 # Milestone 2 Tracker
-Last updated: 2026-12-07 10:00 IST
-Current status: Milestone 2 COMPLETE (Groups A–H). Added `README.md`, `scripts/demo_m2.py`, `scripts/final_checks.ps1`, strict `scripts/build_report.py` G2b validation, and refreshed `docs/PROGRESS.md`, `docs/PLAN.md`, `docs/DECISIONS.md`. Ready for user's overnight `final_checks.ps1` / slow & scaling runs.
+Last updated: 2026-12-13 22:15 IST
+Current status: Milestone 2 COMPLETE (Groups A–H). Fast suite, `ruff`, and `pyrefly` pass; `scripts/final_checks.ps1` writes logs to `logs/final_checks.txt` (outside protected `data/benchmarks/`). Ready for user's overnight `final_checks.ps1` / `-m slow` and scaling runs.
 Branch: Shiba-m2
-Last commit: pending M2 audit-fix commit
+Last commit: 813a4e6 (followed by this tracker update)
 
 ### 2026-12-07 — M2 audit fixes
 
@@ -17,11 +17,11 @@ Last commit: pending M2 audit-fix commit
 - Synced the rebuilt report and README to `data/benchmarks/benchmark_runs_medium.parquet`: fixed playbook `25/99`, smart `21/99`, smart@0.01 `18/99`, try-everything `24/99`, and random `15/99`.
 - Added all-scenario, injected-failure (`69`: noise `28`, shift `28`, subgroup `13`), and clean (`30`) accept rates, with `6/30` clean false alarms for active policies and `1/30` clean false accept for `fixed_playbook`.
 - Recorded the smart@0.01 one-scenario flip (`18` here vs `19` previously, scenario `23`, noise/lightgbm), likely due to `n_jobs`-sensitive model fitting.
-- The scoped verifier ledger is `data/benchmarks/.work_medium/vault_ledger.db`; tests use per-test temporary `DATA_DIR` paths and do not write the real `data/vault_ledger.db`.
+- Both the Verifier ledger and benchmark `scenario_injector` (`scenario_build:`) audit entries in CLI medium runs are scoped to `data/benchmarks/.work_medium/vault_ledger.db`; standalone `inject_data_shift` calls without `ledger_dir` still write to `DATA_DIR/vault_ledger.db`. Pytest runs isolate `DATA_DIR` + slow test directories under `tmp_path` and fail if `data/vault_ledger.db`, `data/benchmarks/`, or legacy `data/` outputs change.
 
 ### How to resume
 - Run full final checks (including slow tests) overnight and save log:
-  `.\scripts\final_checks.ps1 | Tee-Object -FilePath data\benchmarks\final_checks.log`
+  `.\scripts\final_checks.ps1 | Tee-Object -FilePath logs\final_checks.log`
 - Re-run fresh G1 medium benchmark (writes to `data/benchmarks/benchmark_runs_medium.parquet`):
   `.venv\Scripts\python.exe scripts\run_benchmark.py --size medium --out data\benchmarks`
 - Run scaling benchmark (`1k`, `10k`, `100k` rows) and rebuild report from newest `data/benchmarks/benchmark_runs_*.parquet`:
@@ -118,7 +118,7 @@ Last commit: pending M2 audit-fix commit
     - `medium` (`n=34`): `imp_reweight` (`clip=10`/`20`, ESS `64.6%`, `0.0%` skip) wins `19/34` (`55.9%` [`38.2%`, `73.5%`]), mean **`+0.0210`** [`+0.0036`, `+0.0409`], median `+0.0122`; `threshold_postprocess` wins `14/34` (`41.2%`), mean `-0.0024`; `do_nothing_best`: `14/34` (`41.2%`) all, `17/34` (`50.0%`) `imp_reweight` only.
     - `large` (`n=33`): as ESS drops to `43.3%–45.3%`, `imp_reweight` gains fade (`clip=20` `18/33 = 54.5%`, mean `+0.0047` [`-0.0088`, `+0.0173`]), whereas `threshold_postprocess` still helps (`17/33 = 51.5%`, mean **`+0.0271`** [`+0.0124`, `+0.0423`]); `do_nothing_best`: `10/33` (`30.3%`) all, `15/33` (`45.5%`) `imp_reweight` only.
   - **Out-of-support feature shift (`mean_scale`):** `ImportanceReweightRepair` cannot compensate when TRAIN lacks coverage in the shifted region (`mean` `-0.0224` small, `-0.0138` to `-0.0176` medium, `-0.0005` to `-0.0027` large with `6.7%` skipped at ESS `< 10%`; `do_nothing_best` for `imp_reweight` alone: `81.6%` small, `72.2%` medium, `58.7%` large). `ThresholdPostProcessRepair` provides the main usable lever (`small`: `49.0%`, mean `+0.0104`; `medium`: `58.3%`, mean **`+0.0211`** [`+0.0097`, `+0.0313`]; `large`: `65.3%`, mean **`+0.0405`** [`+0.0279`, `+0.0547`]; overall `do_nothing_best`: `51.0%`, `36.1%`, `30.7%`).
-  - **`shift_detector` on `data_shift_tilt` vs same-size clean VALIDATION (`n=40` each, median val size `128`):** Detection rate `40/40` (`100.0%`, Wilson [`91.2%`, `100.0%`], mean `domain_auc=0.667`), feature localization precision `92.5%` / recall `100.0%`, clean false-positive rate `0/40` (`0.0%`, Wilson [`0.0%`, `8.8%`]).
+  - **`shift_detector` on `data_shift_tilt` vs same-size clean VALIDATION (`n=43` each, median val size `136`):** Detection rate `41/43` (`95.3%`, Wilson [`84.5%`, `98.7%`], mean `domain_auc=0.675`), feature localization precision `86.7%` / recall `100.0%` (among flagged), clean false-positive rate `0/43` (`0.0%`, Wilson [`0.0%`, `8.2%`]).
   - **Known M2 limitation:** When new data lies outside training support, importance reweighting and threshold tuning cannot synthesize missing training support — **when new data lies outside training support, only labeled recent data can repair it, which M2 does not use.**
 - **C5 — Repair Runner Execution Modes & Overhead (`repairs/runner.py`, `tests/test_repair_runner.py`):**
   - `execute_repair(action, adapter, manifest, settings, run_id=None, repo=None, ...)` resolves repairs via `RepairRegistry`, returns `SKIPPED` for unknown/incompatible repairs (`BLACK_BOX` vs `REFITTABLE`) or when `repair_max_attempts` (`10` default) is exceeded (`"attempt budget exhausted"`), caches baseline `VALIDATION` snapshot once per `(adapter, manifest_hash)` per run, and scores every candidate through shared `score_candidate_on_validation`.

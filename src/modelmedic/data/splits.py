@@ -623,6 +623,7 @@ def apply_vault_feature_transform(
     out_path: Path,
     id_column: str | None = None,
     sort_by_row_id: bool = False,
+    ledger_dir: Path | None = None,
 ) -> tuple[SplitName, Path]:
     """Apply a feature-only, position-based scenario transform to VAULT internally.
 
@@ -630,10 +631,12 @@ def apply_vault_feature_transform(
         1. The callback sees only feature columns; the target and row IDs stay private here.
         2. Uses an internal `VaultAccess(verifier_id="scenario_injector")` with
            `run_id=f"scenario_build:{scenario_id}"` and `purpose="data_shift_injection"`,
-           recording the build in the persistent ledger without consuming the Verifier's
+           recording the build in the persistent ledger (`ledger_dir/vault_ledger.db` when
+           supplied, else `DATA_DIR/vault_ledger.db`) without consuming the Verifier's
            single verification read for any evaluation `run_id`.
     """
-    injector_token = VaultAccess(verifier_id="scenario_injector")
+    ledger_path = (ledger_dir / "vault_ledger.db") if ledger_dir is not None else None
+    injector_token = VaultAccess(verifier_id="scenario_injector", ledger_path=ledger_path)
     vault_count = manifest.row_counts.get(SplitName.VAULT.value, 0)
     injector_token.authorize_read(
         run_id=f"scenario_build:{scenario_id}",

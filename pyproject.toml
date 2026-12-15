@@ -61,6 +61,9 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src", "tests", "."]
 addopts = '-v --tb=short -m "not slow"'
+filterwarnings = [
+    "ignore:.*delayed.*should be used with.*Parallel.*:UserWarning",
+]
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "slow: marks slow empirical/scale studies (1M-row and 30+ scenario benchmarks). Run with: pytest -m slow",

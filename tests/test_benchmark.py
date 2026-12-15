@@ -292,12 +292,14 @@ def test_benchmark_no_resume_resets_scoped_vault_ledger(
 
 
 @pytest.mark.slow
-def test_benchmark_medium_slow() -> None:
-    """Powered medium benchmark at 20k rows (synth_credit_tabular at natural 1,400 rows)."""
+def test_benchmark_medium_slow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Powered medium benchmark at 20k rows (synth_credit_tabular at natural 1,400 rows) in tmp_path."""
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
     settings = AppSettings(
-        data_dir=Path("data"),
+        data_dir=data_dir,
         memory_limit_mb=512,
-        mlflow_uri="sqlite:///mlflow.db",
+        mlflow_uri=f"file:///{(tmp_path / 'mlruns').as_posix()}",
         DATABASE_URL="mysql+pymysql://u:p@localhost:3306/modelmedic",
         repair_isolation="inproc",
         chooser_grid_rows=20_000,
@@ -305,8 +307,10 @@ def test_benchmark_medium_slow() -> None:
         verifier_bootstrap_resamples=100,
     )
     summary = run_benchmark_grid(
+        out_parquet_path=data_dir / "benchmarks" / "benchmark_runs_medium.parquet",
+        work_dir=tmp_path / ".work_medium",
+        offline_grid_path=None,
         mode="medium",
-        offline_grid_path=Path("data") / "chooser_grid_medium.parquet",
         app_settings=settings,
         ablation_min_expected_gains=(0.0, 0.01),
         seed=42,
@@ -316,20 +320,24 @@ def test_benchmark_medium_slow() -> None:
 
 
 @pytest.mark.slow
-def test_benchmark_full_slow() -> None:
-    """Full benchmark run across all quotas and 20k-row datasets."""
+def test_benchmark_full_slow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Full benchmark run across all quotas and 20k-row datasets in tmp_path."""
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
     settings = AppSettings(
-        data_dir=Path("data"),
+        data_dir=data_dir,
         memory_limit_mb=512,
-        mlflow_uri="sqlite:///mlflow.db",
+        mlflow_uri=f"file:///{(tmp_path / 'mlruns').as_posix()}",
         DATABASE_URL="mysql+pymysql://u:p@localhost:3306/modelmedic",
         repair_isolation="inproc",
         chooser_grid_rows=20_000,
         chooser_max_attempts=3,
     )
     summary = run_benchmark_grid(
+        out_parquet_path=data_dir / "benchmarks" / "benchmark_runs_full.parquet",
+        work_dir=tmp_path / ".work_full",
+        offline_grid_path=None,
         mode="full",
-        offline_grid_path=Path("data") / "chooser_grid_medium.parquet",
         app_settings=settings,
         ablation_min_expected_gains=(0.0, 0.01),
         seed=42,
@@ -564,37 +572,61 @@ def test_g2b_candidate_predictions_differ_and_yield_nonzero_test_gain(tmp_path: 
         assert ov_g != 0.0 or wk_g != 0.0
 
 
-def test_build_report_requires_g2b_columns_and_finds_newest(tmp_path: Path) -> None:
-    """Verify report builder reads newest data/benchmarks/*.parquet and fails loudly without G2b fields."""
-    import os
-    import time
-
+def test_build_report_cli_parquet_flag_and_99_guard(tmp_path: Path) -> None:
+    """Verify build_report --parquet fails loudly when missing, non-99, or missing G2b fields."""
     import polars as pl
     import pytest
 
-    from modelmedic.benchmark import export_benchmark_report, find_latest_benchmark_parquet
+    from modelmedic.benchmark import export_benchmark_report
+    from scripts.build_report import main as build_report_main
 
-    with pytest.raises(FileNotFoundError):
-        find_latest_benchmark_parquet(tmp_path)
+    missing = tmp_path / "does_not_exist.parquet"
+    with pytest.raises(FileNotFoundError, match="does_not_exist.parquet"):
+        build_report_main(["--parquet", str(missing), "--no-readme"])
 
-    older = tmp_path / "benchmark_runs_small.parquet"
-    newer = tmp_path / "benchmark_runs_medium.parquet"
-    df_bad = pl.DataFrame({"scenario_id": ["s1"], "policy": ["smart"]})
-    df_bad.write_parquet(older)
-    df_bad.write_parquet(newer)
-    now = time.time()
-    os.utime(older, (now - 10, now - 10))
-    os.utime(newer, (now, now))
-    assert find_latest_benchmark_parquet(tmp_path) == newer
-
+    bad_g2b = tmp_path / "bad_g2b.parquet"
+    pl.DataFrame({"scenario_id": ["s1"], "policy": ["smart"]}).write_parquet(bad_g2b)
     with pytest.raises(ValueError, match="test_targeted_gain"):
         export_benchmark_report(
-            benchmark_parquet_path=newer,
+            benchmark_parquet_path=bad_g2b,
             scaling_parquet_path=None,
             markdown_path=tmp_path / "out.md",
             data_export_dir=tmp_path / "exports",
             charts_dir=tmp_path / "charts",
         )
+
+    non_99 = tmp_path / "only_one_scenario.parquet"
+    pl.DataFrame([
+        {
+            "scenario_id": "sc_1",
+            "dataset_name": "synth_binary_subpop",
+            "model_family": "logreg",
+            "failure_family": "clean",
+            "failure_mode": "clean",
+            "severity": 0.0,
+            "seed": 42,
+            "materialized": False,
+            "materialized_drop": 0.0,
+            "model_well_specified": False,
+            "policy": "smart",
+            "chooser_min_expected_gain": 0.0,
+            "run_id": "r_1",
+            "final_status": "NO_FAILURE_DETECTED",
+            "accepted": False,
+            "verifier_gain": 0.0,
+            "verifier_harm": 0.0,
+            "final_gain": 0.0,
+            "attempts_count": 0,
+            "attempts_json": "[]",
+            "time_sec": 0.1,
+            "stop_reason": "No failure detected",
+            "test_overall_gain": 0.0,
+            "test_weak_group_gain": 0.0,
+            "test_targeted_gain": 0.0,
+        }
+    ]).write_parquet(non_99)
+    with pytest.raises(ValueError, match="Expected 99 benchmark scenarios, got 1"):
+        build_report_main(["--parquet", str(non_99), "--no-readme"])
 
 
 def test_build_pinned_benchmark_settings_ignores_ambient_env(
@@ -619,6 +651,993 @@ def test_build_pinned_benchmark_settings_ignores_ambient_env(
     assert snap["detector_min_group_size"] == 30
 
 
+def test_synth_credit_10k_stratum_and_run_benchmark_seed_cli(tmp_path: Path) -> None:
+    """Verify synth_credit_tabular_10k stays >=10k rows and run_benchmark CLI accepts --seed."""
+    from modelmedic.chooser.grid import _make_grid_dataset
+    from scripts.run_benchmark import _parse_args
+
+    m_small, _ = _make_grid_dataset("synth_credit_tabular", 42, tmp_path / "ds_small", target_rows=12_000, fast_mode=False)
+    m_10k, _ = _make_grid_dataset("synth_credit_tabular_10k", 42, tmp_path / "ds_10k", target_rows=10_000, fast_mode=False)
+    assert sum(m_small.row_counts.values()) == 1400
+    assert sum(m_10k.row_counts.values()) >= 10_000
+
+    ns_def = _parse_args([])
+    ns_s = _parse_args(["--seed", "101", "--size", "medium", "--include-10k"])
+    assert ns_def.seed == 42
+    assert ns_def.include_10k is False
+    assert ns_s.seed == 101
+    assert ns_s.size == "medium"
+    assert ns_s.include_10k is True
+
+
+def test_medium_scenario_ids_match_shiba_m2_fixture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Assert default medium benchmark selects the exact 99 Shiba-m2 scenario_ids without drift."""
+    import json
+    from types import SimpleNamespace
+
+    import numpy as np
+    import pandas as pd
+
+    import modelmedic.benchmark.runner as bench_mod
+    from modelmedic.benchmark.runner import (
+        _select_benchmark_scenarios,
+        build_pinned_benchmark_settings,
+    )
+    from modelmedic.chooser.grid import _GRID_DATASETS, _GRID_FAMILIES
+
+    fixture_path = Path("tests/fixtures/shiba_m2_medium_99_scenarios.json")
+    expected_ids = json.loads(fixture_path.read_text(encoding="utf-8"))
+    assert len(expected_ids) == 99
+    expected_set = set(expected_ids)
+
+    dummy_m = SimpleNamespace(parquet_path=tmp_path / "dummy.parquet")
+    dummy_s = SimpleNamespace(target_column="target", sensitive_columns=["group"])
+    dummy_df = pd.DataFrame({"x0": [0.0, 1.0], "group": ["A", "B"], "target": [0, 1]})
+    dummy_ad = SimpleNamespace(
+        feature_names=["x0", "group"],
+        classes_=np.array([0, 1]),
+        predict_proba=lambda X: np.tile([0.4, 0.6], (len(X), 1)),
+    )
+    monkeypatch.setattr(bench_mod, "_make_grid_dataset", lambda *a, **kw: (dummy_m, dummy_s))
+    monkeypatch.setattr(bench_mod, "load_repair_splits", lambda *a, **kw: (dummy_df, dummy_df, None))
+    monkeypatch.setattr(bench_mod, "_fit_bench_adapter", lambda *a, **kw: dummy_ad)
+    monkeypatch.setattr(bench_mod, "to_public_manifest", lambda m: m)
+    monkeypatch.setattr(bench_mod, "detect_subgroup_drop", lambda *a, **kw: None)
+    monkeypatch.setattr(bench_mod, "detect_noisy_labels", lambda *a, **kw: None)
+    monkeypatch.setattr(bench_mod, "detect_data_shift", lambda *a, **kw: None)
+    monkeypatch.setattr(bench_mod, "_split_validation_halves", lambda y, *a, **kw: (np.array([True, False]), np.array([False, True])))
+    monkeypatch.setattr(bench_mod, "_prepare_binned_sensitive_maps", lambda *a, **kw: ({}, {}))
+
+    last_sc_id = {"id": ""}
+
+    def _fake_inj(
+        manifest: Any,
+        settings: Any,
+        mode_name: str,
+        sev: float,
+        seed: int,
+        out_dir: Path,
+        ledger_dir: Path | None = None,
+    ) -> dict[Any, Path]:
+        last_sc_id["id"] = out_dir.name
+        return {}
+
+    monkeypatch.setattr(bench_mod, "_apply_scenario_injection", _fake_inj)
+
+    monkeypatch.setattr(
+        bench_mod,
+        "_check_materialized_half_a",
+        lambda *a, **kw: (last_sc_id["id"] in expected_set, 0.1 if last_sc_id["id"] in expected_set else 0.0),
+    )
+
+    settings = build_pinned_benchmark_settings(data_dir=tmp_path / "data")
+    scenarios, _ = _select_benchmark_scenarios(
+        datasets=_GRID_DATASETS,
+        families=_GRID_FAMILIES,
+        quota_per_cell=settings.benchmark_quota_per_cell,
+        clean_quota=settings.benchmark_clean_quota,
+        max_seed_tries=settings.benchmark_max_seed_tries,
+        target_rows=settings.chooser_grid_rows,
+        fast_mode=False,
+        work_dir=tmp_path / "work",
+        app_settings=settings,
+        base_seed=42,
+    )
+    actual_ids = [str(sc["scenario_id"]) for sc in scenarios]
+    assert len(actual_ids) == 99
+    assert sorted(actual_ids) == sorted(expected_ids)
+
+
 def test_accept_rate_format_uses_integer_counts_and_round_half_up() -> None:
     assert format_rate_percent(25, 99) == "25.3%"
     assert format_rate_percent(1, 8) == "12.5%"
+
+
+def test_report_and_readme_consistency_from_fixture_parquet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify every headline count in report + README block matches independent fixture sums."""
+    import hashlib
+    import json
+
+    from modelmedic.benchmark import (
+        export_benchmark_report,
+        summarize_clean_false_alarms_by_spec,
+        summarize_outcome_causes,
+    )
+    from modelmedic.benchmark.report import (
+        BORDERLINE_VARIABILITY_CAVEAT,
+        README_RESULTS_BEGIN,
+        README_RESULTS_END,
+    )
+
+    monkeypatch.setattr("modelmedic.benchmark.report._try_import_matplotlib", lambda: None)
+
+    policies = ("do_nothing", "fixed_playbook", "random", "smart", "try_everything")
+    # 6 scenarios: 3 clean (2 well-specified [1 FA], 1 misspecified [1 FA]), 2 shift, 1 noise
+    scenario_specs = [
+        ("sc_c_ws_ok", "synth_binary_subpop", "hist_gbm", "clean", "clean", True, 0, False, "NO_FAILURE_DETECTED", "No failure", 0.0, 0.0),
+        ("sc_c_ws_fa", "synth_credit_tabular", "random_forest", "clean", "clean", True, 2, False, "NO_SAFE_REPAIR_ORIGINAL_KEPT", "Below required margin and CI does not exclude zero", 0.002, 0.0),
+        ("sc_c_ms_fa", "synth_binary_subpop", "logreg", "clean", "clean", False, 3, False, "NO_SAFE_REPAIR_ORIGINAL_KEPT", "Harm elsewhere exceeds tolerance", 0.015, 0.0),
+        ("sc_shift_acc", "synth_binary_subpop", "logreg", "shift", "data_shift_tilt", False, 1, True, "ACCEPTED_AWAITING_APPROVAL", "ok", 0.085, 0.06),
+        ("sc_shift_b4", "synth_multiclass_subpop", "xgboost", "shift", "mean_scale", True, 2, False, "NO_SAFE_REPAIR_ORIGINAL_KEPT", "Below required margin and harm elsewhere", -0.01, 0.0),
+        ("sc_noise_b2b", "synth_credit_tabular", "lightgbm", "noise", "noisy_labels_uniform", True, 2, False, "NO_SAFE_REPAIR_ORIGINAL_KEPT", "CI does not exclude zero", 0.021, 0.0),
+    ]
+    rows = []
+    for sc_id, ds, mod, fam, mode, ws, att, fp_acc, fp_stat, fp_reason, v_gain, t_gain in scenario_specs:
+        for pol in policies:
+            if pol == "do_nothing":
+                acc, stat, reason, attempts, gain, tg = False, "no_repair_reference", "do_nothing", 0, 0.0, 0.0
+            elif pol == "random":
+                acc = False
+                stat = "NO_FAILURE_DETECTED" if fam == "clean" and att == 0 else "NO_SAFE_REPAIR_ORIGINAL_KEPT"
+                reason = "No failure" if fam == "clean" and att == 0 else "No candidate beat original on validation"
+                attempts, gain, tg = att, 0.0, 0.0
+            elif pol == "smart":
+                acc = sc_id == "sc_shift_acc"
+                stat = "ACCEPTED_AWAITING_APPROVAL" if acc else fp_stat
+                reason = fp_reason
+                attempts, gain, tg = att, (v_gain if acc else 0.0), (t_gain if acc else 0.0)
+            else:
+                acc = fp_acc
+                stat, reason, attempts, gain, tg = fp_stat, fp_reason, att, (v_gain if acc else 0.0), (t_gain if acc else 0.0)
+            rows.append({
+                "scenario_id": sc_id,
+                "dataset_name": ds,
+                "model_family": mod,
+                "failure_family": fam,
+                "failure_mode": mode,
+                "severity": 0.0 if fam == "clean" else 0.3,
+                "seed": 77,
+                "materialized": fam != "clean",
+                "materialized_drop": 0.0 if fam == "clean" else 0.08,
+                "model_well_specified": ws,
+                "policy": pol,
+                "chooser_min_expected_gain": 0.0,
+                "run_id": f"{sc_id}__{pol}",
+                "final_status": stat,
+                "accepted": acc,
+                "verifier_gain": v_gain if attempts > 0 else 0.0,
+                "verifier_harm": 0.0,
+                "final_gain": gain,
+                "attempts_count": attempts,
+                "attempts_json": "[]",
+                "time_sec": 0.25 if attempts else 0.01,
+                "stop_reason": reason,
+                "test_overall_gain": tg,
+                "test_weak_group_gain": tg,
+                "test_targeted_gain": tg,
+            })
+
+    fix_df = pl.DataFrame(rows)
+    pq_path = tmp_path / "fixture_bench.parquet"
+    fix_df.write_parquet(pq_path)
+    pq_path.with_suffix(".summary.json").write_text(
+        json.dumps({
+            "mode": "tiny",
+            "n_rows": 500,
+            "effective_settings": {
+                "benchmark_seed": 77,
+                "chooser_max_attempts": 3,
+                "detector_min_group_size": 30,
+                "repair_isolation": "inproc",
+                "split_ratios": [0.5, 0.15, 0.2, 0.15],
+                "verifier_bootstrap_resamples": 100,
+                "verifier_max_harm_tolerance": 0.02,
+            },
+            "generation_stats": [
+                {"failure_family": "subgroup", "model_family": "logreg", "generated": 4, "materialized": 2, "quota": 6, "materialization_rate": 0.5},
+                {"failure_family": "noise", "model_family": "lightgbm", "generated": 6, "materialized": 1, "quota": 6, "materialization_rate": 0.1667},
+            ],
+        }),
+        encoding="utf-8",
+    )
+
+    readme_path = tmp_path / "README.md"
+    readme_path.write_text(
+        f"# Test README\n\n{README_RESULTS_BEGIN}\nstale\n{README_RESULTS_END}\n",
+        encoding="utf-8",
+    )
+    report_path = tmp_path / "report.md"
+    outcomes_dir = tmp_path / "outcomes_data"
+    res = export_benchmark_report(
+        benchmark_parquet_path=pq_path,
+        scaling_parquet_path=None,
+        scaling_json_path=Path("docs/reports/data/scaling_results.json"),
+        calibration_json_path=Path("docs/reports/data/calibration_studies.json"),
+        markdown_path=report_path,
+        data_export_dir=tmp_path / "exports",
+        outcomes_csv_dir=outcomes_dir,
+        charts_dir=tmp_path / "charts",
+        readme_path=readme_path,
+        bootstrap_resamples=40,
+        seed=77,
+    )
+
+    rep_text = report_path.read_text(encoding="utf-8")
+    rm_text = readme_path.read_text(encoding="utf-8")
+    rm_block = rm_text.split(README_RESULTS_BEGIN, 1)[1].split(README_RESULTS_END, 1)[0]
+
+    # (a) Independently verify counts, provenance, clean-spec sum invariant, and Why X/Y
+    expected_sha = hashlib.sha256(pq_path.read_bytes()).hexdigest()
+    assert f"`{pq_path.name}`" in rep_text
+    assert f"`{expected_sha}`" in rep_text
+    assert "**Seed:** `77`" in rep_text
+    assert "**Scenario count:** `6`" in rep_text
+    assert BORDERLINE_VARIABILITY_CAVEAT in rep_text
+    assert BORDERLINE_VARIABILITY_CAVEAT in rm_block
+    assert "fixed_playbook_v2`: **not yet run**" in rep_text
+    assert "synth_credit_tabular_10k` (`>=10,000`-row extra stratum): **not yet run**" in rep_text
+
+    # Recompute clean spec strata sum == overall clean false alarms
+    clean_spec = summarize_clean_false_alarms_by_spec(fix_df, policy="fixed_playbook")
+    assert clean_spec["well_specified"]["n"] + clean_spec["misspecified"]["n"] == clean_spec["total"]["n"] == 3
+    assert (
+        clean_spec["well_specified"]["false_alarms"] + clean_spec["misspecified"]["false_alarms"]
+        == clean_spec["total"]["false_alarms"]
+        == 2
+    )
+    assert "`1/2` (50.0%)" in rep_text
+    assert "`1/1` (100.0%)" in rep_text
+    assert "`2/3` (66.7%)" in rep_text
+
+    # Why X/Y dynamic heading
+    why = summarize_outcome_causes(fix_df)
+    assert f"## Why {why['primary_accepted']}/{why['n_scenarios']}" in rep_text
+    assert f"### Why {why['primary_accepted']}/{why['n_scenarios']}" in rm_block
+
+    # Committed outcomes CSV schema & row count
+    assert res.outcomes_csv_path is not None and res.outcomes_csv_path.exists()
+    out_csv = pl.read_csv(res.outcomes_csv_path)
+    assert out_csv.columns == ["scenario_id", "policy", "status", "accepted"]
+    assert out_csv.height == 30
+
+    # (b) README headline policy & stratum numbers equal report numbers
+    for pol in policies:
+        sub = fix_df.filter(pl.col("policy") == pol)
+        acc = sub.filter(pl.col("accepted")).height
+        rate = format_rate_percent(acc, sub.height)
+        prefix = f"| `{pol}` | {sub.height} | {acc} | {rate}"
+        assert prefix in rep_text
+        assert prefix in rm_block
+        stratum_cell = f"| `{pol}` | {acc}/{sub.height} ({rate}) |"
+        assert stratum_cell in rep_text
+        assert stratum_cell in rm_block
+
+
+def test_no_hardcoded_ci_or_narrative_numbers_in_report_source() -> None:
+    """Guard against re-introducing hardcoded numbers-with-CI strings in report.py narrative."""
+    import re
+
+    ci_pattern = re.compile(r"\d[^`\"\n]{0,40}\[\s*[+-]?\d+\.?\d*%?\s*,\s*[+-]?\d+\.?\d*%?\s*\]")
+    for path in (
+        Path("src/modelmedic/benchmark/report.py"),
+        Path("src/modelmedic/benchmark/outcome_classification.py"),
+    ):
+        src = path.read_text(encoding="utf-8")
+        matches = ci_pattern.findall(src)
+        assert matches == [], f"Hardcoded number-with-CI pattern found in {path}: {matches}"
+
+
+def test_committed_docs_and_calibration_data_consistent() -> None:
+    """Verify committed README block, M2_benchmark_report.md, and g1_outcomes_42.csv agree."""
+    import json
+
+    from modelmedic.benchmark.outcome_classification import summarize_clean_false_alarms_by_spec
+    from modelmedic.benchmark.report import README_RESULTS_BEGIN, README_RESULTS_END
+
+    rep = Path("docs/reports/M2_benchmark_report.md").read_text(encoding="utf-8")
+    rm = Path("README.md").read_text(encoding="utf-8")
+    rm_block = rm.split(README_RESULTS_BEGIN, 1)[1].split(README_RESULTS_END, 1)[0]
+
+    # Calibration & scaling committed JSONs exist, parse, and carry explicit source fields
+    cal = json.loads(Path("docs/reports/data/calibration_studies.json").read_text(encoding="utf-8"))
+    sc = json.loads(Path("docs/reports/data/scaling_results.json").read_text(encoding="utf-8"))
+    assert cal["d2_verifier_calibration"]["false_accept"]["total"] == 105
+    assert len(sc["rows"]) == 30
+
+    entries_with_source: list[dict[str, object]] = [
+        cal["d1_detector_studies"],
+        *cal["d1_detector_studies"]["detectors"],
+        cal["d1_detector_studies"]["b5b_detector_grid"],
+        cal["d2_verifier_calibration"],
+        cal["d2_verifier_calibration"]["false_accept"],
+        cal["d2_verifier_calibration"]["winners_curse"],
+        *cal["d2_verifier_calibration"]["power_vs_holdout_size"],
+        cal["ec_offline_chooser"],
+    ]
+    for entry in entries_with_source:
+        src_val = str(entry.get("source", ""))
+        assert src_val, f"Missing source provenance field on calibration entry: {entry}"
+        assert "sha256:" in src_val or src_val.startswith("transcribed from ")
+        assert " - not re-verified" in src_val or "sha256:" in src_val
+
+    # Committed per-scenario CSV reproduces headline accepted counts
+    out_csv = pl.read_csv("docs/reports/data/g1_outcomes_42.csv")
+    assert out_csv.columns == ["scenario_id", "policy", "status", "accepted"]
+    assert out_csv.select("scenario_id").n_unique() == 99
+    for pol in sorted({str(p) for p in out_csv["policy"].to_list()}):
+        sub = out_csv.filter(pl.col("policy") == pol)
+        acc = sub.filter(pl.col("accepted")).height
+        rate = format_rate_percent(acc, sub.height)
+        assert f"| `{pol}` | {sub.height} | {acc} | {rate}" in rep
+        assert f"| `{pol}` | {sub.height} | {acc} | {rate}" in rm_block
+
+    # Every line inside README Policy & Stratum tables matches report verbatim
+    for line in rm_block.splitlines():
+        if line.startswith("| `") and line.count("|") >= 6:
+            # First 6 columns of main policy table and all columns of stratum table appear in report
+            prefix = "|".join(line.split("|")[:6])
+            assert prefix in rep, f"README row out of sync with report: {line}"
+
+    # If local benchmark parquet exists, clean-spec sum invariant holds on real data too
+    real_pq = Path("data/benchmarks/benchmark_runs_medium.parquet")
+    if real_pq.exists():
+        real_df = pl.read_parquet(real_pq)
+        cs = summarize_clean_false_alarms_by_spec(real_df, policy="fixed_playbook")
+        assert cs["well_specified"]["n"] + cs["misspecified"]["n"] == cs["total"]["n"]
+        assert (
+            cs["well_specified"]["false_alarms"] + cs["misspecified"]["false_alarms"]
+            == cs["total"]["false_alarms"]
+        )
+
+
+def test_sync_calibration_artifacts_fixture_and_failures(tmp_path: Path) -> None:
+    """Verify calibration artifact sync copies files, checks counts, updates hashes, and fails loudly."""
+    import hashlib
+    import json
+
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+    from scripts.sync_calibration_artifacts import sync_calibration_artifacts
+
+    runs_dir = tmp_path / "runs"
+    dest_dir = tmp_path / "dest_runs"
+    cal_path = tmp_path / "calibration_studies.json"
+
+    cal_payload = {
+        "d1_detector_studies": {
+            "source": "transcribed from de9c515:docs/M2_TRACKER.md - not re-verified",
+            "b5b_detector_grid": {"source": "data/detector_scores.csv (sha256: abc)"},
+            "detectors": [
+                {
+                    "detector": "subgroup_detector",
+                    "clean_fp_count": 0,
+                    "clean_fp_total": 4,
+                    "source": "transcribed from de9c515:docs/M2_TRACKER.md - not re-verified",
+                },
+                {
+                    "detector": "unbacked_detector",
+                    "clean_fp_count": 0,
+                    "clean_fp_total": 2,
+                    "source": "transcribed from deadbeef:docs/M2_TRACKER.md - not re-verified",
+                },
+            ],
+        },
+        "d2_verifier_calibration": {
+            "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified",
+            "false_accept": {
+                "count": 0,
+                "total": 5,
+                "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified",
+            },
+            "winners_curse": {
+                "count": 0,
+                "total": 4,
+                "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified",
+            },
+            "power_vs_holdout_size": [
+                {
+                    "holdout_pct": "20%",
+                    "far_count": 0,
+                    "far_total": 3,
+                    "tar_noise_count": 1,
+                    "tar_noise_total": 3,
+                    "tar_subgroup_count": 1,
+                    "tar_subgroup_total": 3,
+                    "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified",
+                }
+            ],
+        },
+    }
+    cal_path.write_text(json.dumps(cal_payload, indent=2), encoding="utf-8")
+
+    # 1. Missing artifact fails loudly
+    with pytest.raises(FileNotFoundError, match="d1_subgroup_b1b_clean_fp.json"):
+        sync_calibration_artifacts(
+            runs_dir=runs_dir,
+            dest_runs_dir=dest_dir,
+            calibration_json_path=cal_path,
+            required_files=("d1_subgroup_b1b_clean_fp.json",),
+        )
+
+    # 2. Emit synthetic artifacts matching counts
+    p1 = write_calibration_artifact(
+        "d1_subgroup_b1b_clean_fp",
+        categories={"clean_fp": {"count": 0, "total": 4, "rate": 0.0}},
+        trials=[{"seed": s, "flagged": False} for s in range(4)],
+        settings={"verifier_bootstrap_resamples": 200},
+        out_dir=runs_dir,
+    )
+    p2 = write_calibration_artifact(
+        "d2_verifier_calibration",
+        categories={
+            "false_accept": {"count": 0, "total": 5, "rate": 0.0},
+            "winners_curse": {"count": 0, "total": 4, "rate": 0.0},
+        },
+        trials=[{"category": "fa_retrain", "seed": 1, "accepted": False}],
+        settings={"verifier_bootstrap_resamples": 200},
+        out_dir=runs_dir,
+    )
+    p3 = write_calibration_artifact(
+        "d2_power_vs_vault_size",
+        categories={
+            "power_by_holdout": {
+                "20%": {
+                    "far_count": 0,
+                    "far_total": 3,
+                    "tar_noise_count": 1,
+                    "tar_noise_total": 3,
+                    "tar_subgroup_count": 1,
+                    "tar_subgroup_total": 3,
+                }
+            }
+        },
+        trials=[{"holdout_pct": "20%", "seed": 1, "accepted": True}],
+        settings={"verifier_bootstrap_resamples": 200},
+        out_dir=runs_dir,
+    )
+    assert p1 is not None and p2 is not None and p3 is not None
+    raw_p1 = json.loads(p1.read_text(encoding="utf-8"))
+    assert set(raw_p1.keys()) >= {"study", "git_commit", "timestamp_utc", "settings", "categories", "trials"}
+
+    req = ("d1_subgroup_b1b_clean_fp.json", "d2_verifier_calibration.json", "d2_power_vs_vault_size.json")
+    synced = sync_calibration_artifacts(
+        runs_dir=runs_dir,
+        dest_runs_dir=dest_dir,
+        calibration_json_path=cal_path,
+        required_files=req,
+    )
+    assert set(synced.keys()) == set(req)
+
+    updated = json.loads(cal_path.read_text(encoding="utf-8"))
+    expected_sha1 = hashlib.sha256((dest_dir / "d1_subgroup_b1b_clean_fp.json").read_bytes()).hexdigest()
+    expected_sha2 = hashlib.sha256((dest_dir / "d2_verifier_calibration.json").read_bytes()).hexdigest()
+    expected_sha3 = hashlib.sha256((dest_dir / "d2_power_vs_vault_size.json").read_bytes()).hexdigest()
+
+    sub_src = updated["d1_detector_studies"]["detectors"][0]["source"]
+    assert expected_sha1 in sub_src
+    assert (dest_dir / "d1_subgroup_b1b_clean_fp.json").as_posix() in sub_src
+    # Entry without an artifact preserves its transcribed label
+    assert updated["d1_detector_studies"]["detectors"][1]["source"] == (
+        "transcribed from deadbeef:docs/M2_TRACKER.md - not re-verified"
+    )
+    assert updated["d2_verifier_calibration"]["false_accept"]["source"] == (
+        f"{(dest_dir / 'd2_verifier_calibration.json').as_posix()} (sha256: {expected_sha2})"
+    )
+    assert updated["d2_verifier_calibration"]["power_vs_holdout_size"][0]["source"] == (
+        f"{(dest_dir / 'd2_power_vs_vault_size.json').as_posix()} (sha256: {expected_sha3})"
+    )
+
+    # 3. Mismatched count fails loudly
+    write_calibration_artifact(
+        "d1_subgroup_b1b_clean_fp",
+        categories={"clean_fp": {"count": 1, "total": 4, "rate": 0.25}},
+        trials=[],
+        settings={},
+        out_dir=runs_dir,
+    )
+    with pytest.raises(ValueError, match="Count mismatch for subgroup_detector.clean_fp"):
+        sync_calibration_artifacts(
+            runs_dir=runs_dir,
+            dest_runs_dir=dest_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
+
+
+def test_calibration_artifact_path_repo_anchored_env_and_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Verify calibration artifact path ignores cwd, honors CALIBRATION_ARTIFACT_DIR, and warns on errors."""
+    import logging
+
+    from modelmedic.benchmark.calibration_artifacts import (
+        DEFAULT_CALIBRATION_RUNS_DIR,
+        resolve_calibration_runs_dir,
+        write_calibration_artifact,
+    )
+
+    monkeypatch.delenv("CALIBRATION_ARTIFACT_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    resolved_default = resolve_calibration_runs_dir()
+    assert resolved_default.is_absolute()
+    assert resolved_default == DEFAULT_CALIBRATION_RUNS_DIR
+    assert resolved_default.parent.parent != tmp_path
+
+    # Env var override works even under a shifted cwd
+    env_dir = tmp_path / "env_cal_runs"
+    monkeypatch.setenv("CALIBRATION_ARTIFACT_DIR", str(env_dir))
+    assert resolve_calibration_runs_dir() == env_dir
+    out = write_calibration_artifact(
+        "test_env_override",
+        categories={"check": {"count": 1, "total": 1}},
+        trials=[],
+        settings={"seed": 1},
+    )
+    assert out == env_dir / "test_env_override.json" and out.exists()
+
+    # Failure logs a warning and returns None instead of raising
+    def _boom(*_a: object, **_kw: object) -> None:
+        raise OSError("disk full simulated")
+
+    monkeypatch.setattr(Path, "replace", _boom)
+    with caplog.at_level(logging.WARNING):
+        failed = write_calibration_artifact(
+            "test_write_fail",
+            categories={},
+            trials=[],
+            settings={},
+            out_dir=tmp_path / "fail_dir",
+        )
+    assert failed is None
+    assert any("Failed to write calibration artifact test_write_fail" in rec.message for rec in caplog.records)
+
+
+def test_section_b_header_and_readme_derive_from_calibration_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify Section (b) and README status derive Measured / Recorded / Partly measured from source fields."""
+    import json
+
+    from modelmedic.benchmark import export_benchmark_report
+    from modelmedic.benchmark.report import README_RESULTS_BEGIN, README_RESULTS_END
+
+    monkeypatch.setattr("modelmedic.benchmark.report._try_import_matplotlib", lambda: None)
+
+    tiny_df = pl.DataFrame([
+        {
+            "scenario_id": "sc_1",
+            "dataset_name": "synth_binary_subpop",
+            "model_family": "logreg",
+            "failure_family": "clean",
+            "failure_mode": "clean",
+            "severity": 0.0,
+            "seed": 42,
+            "materialized": False,
+            "materialized_drop": 0.0,
+            "model_well_specified": False,
+            "policy": "fixed_playbook",
+            "chooser_min_expected_gain": 0.0,
+            "run_id": "r_1",
+            "final_status": "NO_FAILURE_DETECTED",
+            "accepted": False,
+            "verifier_gain": 0.0,
+            "verifier_harm": 0.0,
+            "final_gain": 0.0,
+            "attempts_count": 0,
+            "attempts_json": "[]",
+            "time_sec": 0.1,
+            "stop_reason": "No failure",
+            "test_overall_gain": 0.0,
+            "test_weak_group_gain": 0.0,
+            "test_targeted_gain": 0.0,
+        }
+    ])
+
+    art_src = "docs/reports/data/calibration_runs/d2_verifier_calibration.json (sha256: deadbeef)"
+    tr_src = "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
+
+    def _run_case(case_name: str, fa_src: str, wc_src: str, pwr_src: str) -> tuple[str, str]:
+        cal_file = tmp_path / f"cal_{case_name}.json"
+        cal_file.write_text(
+            json.dumps({
+                "d2_verifier_calibration": {
+                    "source": fa_src,
+                    "provenance": {"source_tests": ["tests/test_verifier.py"], "date": "2026-12-05", "verifier_bootstrap_resamples": 200},
+                    "false_accept": {"count": 0, "total": 105, "rate": 0.0, "wilson_ci": [0.0, 0.035], "source": fa_src},
+                    "winners_curse": {"count": 0, "total": 108, "rate": 0.0, "wilson_ci": [0.0, 0.034], "source": wc_src},
+                    "power_vs_holdout_size": [
+                        {
+                            "holdout_pct": "20%",
+                            "split": "50/15/20/15",
+                            "far_count": 0,
+                            "far_total": 30,
+                            "far_rate": 0.0,
+                            "tar_noise_count": 10,
+                            "tar_noise_total": 30,
+                            "tar_noise_rate": 0.3333,
+                            "tar_noise_wilson_ci": [0.192, 0.512],
+                            "tar_subgroup_count": 6,
+                            "tar_subgroup_total": 30,
+                            "tar_subgroup_rate": 0.2,
+                            "tar_subgroup_wilson_ci": [0.095, 0.373],
+                            "source": pwr_src,
+                        }
+                    ],
+                }
+            }),
+            encoding="utf-8",
+        )
+        rep_md = tmp_path / f"rep_{case_name}.md"
+        rm_md = tmp_path / f"README_{case_name}.md"
+        rm_md.write_text(f"{README_RESULTS_BEGIN}\n{README_RESULTS_END}\n", encoding="utf-8")
+        export_benchmark_report(
+            benchmark_df=tiny_df,
+            scaling_parquet_path=tmp_path / "no_scale.parquet",
+            calibration_json_path=cal_file,
+            markdown_path=rep_md,
+            data_export_dir=tmp_path / f"exp_{case_name}",
+            charts_dir=tmp_path / f"ch_{case_name}",
+            readme_path=rm_md,
+            bootstrap_resamples=20,
+        )
+        return rep_md.read_text(encoding="utf-8"), rm_md.read_text(encoding="utf-8")
+
+    # 1. All artifact-backed
+    rep_all, rm_all = _run_case("all_art", art_src, art_src, art_src)
+    assert "| Check | Measured (artifact-backed) | 95% Wilson CI |" in rep_all
+    assert "; Measured (artifact-backed);" in rm_all
+
+    # 2. All transcribed
+    rep_tr, rm_tr = _run_case("all_tr", tr_src, tr_src, tr_src)
+    assert "| Check | Recorded (transcribed, not re-verified) | 95% Wilson CI |" in rep_tr
+    assert "; Recorded (transcribed, not re-verified);" in rm_tr
+
+    # 3. Mixed -> Partly measured + lists which entries are which
+    rep_mix, rm_mix = _run_case("mixed", art_src, tr_src, art_src)
+    assert "| Check | Partly measured | 95% Wilson CI |" in rep_mix
+    expected_detail = (
+        "Partly measured (artifact-backed: false_accept, power_vs_holdout_size[20%]; "
+        "transcribed, not re-verified: winners_curse)"
+    )
+    assert expected_detail in rep_mix
+    assert expected_detail in rm_mix
+
+
+def test_calibration_artifact_serializes_numpy_path_set_and_warns_on_unserializable(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Verify calibration artifacts serialize numpy/Path/set values and log named warning on failure."""
+    import json
+    import logging
+
+    import numpy as np
+
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+
+    out_path = write_calibration_artifact(
+        "numpy_types_study",
+        categories={
+            "counts": {"count": np.int64(7), "rate": np.float64(0.35), "ok": np.bool_(True)},
+        },
+        trials=[
+            {
+                "vec": np.array([1, 2, 3]),
+                "artifact_dir": Path("data/sub/file.parquet"),
+                "tags": {"b", "a"},
+            }
+        ],
+        settings={"seed": np.int64(42), "thr": np.float64(0.05)},
+        out_dir=tmp_path,
+    )
+    assert out_path is not None and out_path.exists()
+    loaded = json.loads(out_path.read_text(encoding="utf-8"))
+    cnt = loaded["categories"]["counts"]["count"]
+    rate = loaded["categories"]["counts"]["rate"]
+    ok = loaded["categories"]["counts"]["ok"]
+    vec = loaded["trials"][0]["vec"]
+    art_dir = loaded["trials"][0]["artifact_dir"]
+    tags = loaded["trials"][0]["tags"]
+
+    assert cnt == 7 and type(cnt) is int
+    assert rate == 0.35 and type(rate) is float
+    assert ok is True and type(ok) is bool
+    assert vec == [1, 2, 3] and type(vec) is list and all(type(x) is int for x in vec)
+    assert art_dir == "data/sub/file.parquet" and type(art_dir) is str
+    assert tags == ["a", "b"] and type(tags) is list
+    assert type(loaded["settings"]["seed"]) is int and loaded["settings"]["seed"] == 42
+
+    class _Opaque:
+        pass
+
+    with caplog.at_level(logging.WARNING):
+        bad = write_calibration_artifact(
+            "broken_payload_study",
+            categories={},
+            trials=[{"bad": _Opaque()}],
+            settings={},
+            out_dir=tmp_path,
+        )
+    assert bad is None
+    assert any(
+        "broken_payload_study" in rec.message and "not JSON serializable" in rec.message
+        for rec in caplog.records
+    )
+
+
+def test_runner_union_schema_and_stale_resume_invalidation(
+    tiny_offline_bundle: tuple[Path, Path], tmp_path: Path
+) -> None:
+    """Verify union DataFrame schema handles missing keys and stale resume caches are invalidated."""
+    from modelmedic.benchmark.runner import _rows_to_benchmark_df
+    from modelmedic.repairs.registry import DEFAULT_REGISTRY, RepairRegistry
+
+    # 1. Mixed keys across rows build cleanly with missing cells as None
+    mixed_df = _rows_to_benchmark_df([
+        {
+            "scenario_id": "sc_old",
+            "policy": "fixed_playbook",
+            "final_status": "no_failure_detected",
+            "accepted": False,
+        },
+        {
+            "scenario_id": "sc_new",
+            "policy": "fixed_playbook",
+            "final_status": "accepted_awaiting_approval",
+            "accepted": True,
+            "model_well_specified": True,
+            "test_targeted_gain": 0.05,
+            "extra_custom_col": "hello",
+        },
+    ])
+    assert mixed_df.height == 2
+    assert mixed_df["model_well_specified"].to_list() == [None, True]
+    assert mixed_df["extra_custom_col"].to_list() == [None, "hello"]
+
+    off_pq, _ = tiny_offline_bundle
+    settings = _tiny_bench_settings(tmp_path)
+    out_pq = tmp_path / "bench_stale.parquet"
+    work_dir = tmp_path / "work_stale"
+    fast_reg = RepairRegistry()
+    for rname in ("group_balance", "downweight_noise"):
+        fast_reg.register(DEFAULT_REGISTRY.get(rname))
+
+    logs_legacy: list[str] = []
+    # 2. Seed a legacy JSONL cache lacking model_well_specified and schema_version
+    out_pq.with_suffix(".jsonl").write_text(
+        json.dumps({"scenario_id": "legacy_sc", "policy": "fixed_playbook", "final_status": "ok", "accepted": False})
+        + "\n",
+        encoding="utf-8",
+    )
+    res_legacy = run_benchmark_grid(
+        out_parquet_path=out_pq,
+        work_dir=work_dir,
+        offline_grid_path=off_pq,
+        app_settings=settings,
+        mode="tiny",
+        datasets=("synth_binary_subpop",),
+        families=("logreg",),
+        quota_per_cell=1,
+        clean_quota=0,
+        max_seed_tries=1,
+        n_rows=250,
+        scenario_slice=(0, 1),
+        ablation_min_expected_gains=(),
+        registry=fast_reg,
+        progress_callback=logs_legacy.append,
+        resume=True,
+        seed=42,
+        verbose=False,
+    )
+    assert any("Discarding 1 stale cached row(s)" in line and "schema_version/missing_columns" in line for line in logs_legacy)
+    assert "legacy_sc" not in res_legacy.results_df["scenario_id"].to_list()
+    assert "fixed_playbook" in res_legacy.results_df["policy"].to_list()
+    assert "smart" not in res_legacy.results_df["policy"].to_list()
+
+    # 3. Policy list gains "smart" on resume -> detects policy_set mismatch & recomputes cleanly
+    logs_pol: list[str] = []
+    res_expanded = run_benchmark_grid(
+        out_parquet_path=out_pq,
+        work_dir=work_dir,
+        offline_grid_path=off_pq,
+        app_settings=settings,
+        mode="tiny",
+        datasets=("synth_binary_subpop",),
+        families=("logreg",),
+        quota_per_cell=1,
+        clean_quota=0,
+        max_seed_tries=1,
+        n_rows=250,
+        scenario_slice=(0, 1),
+        ablation_min_expected_gains=(0.0,),
+        registry=fast_reg,
+        progress_callback=logs_pol.append,
+        resume=True,
+        seed=42,
+        verbose=False,
+    )
+    assert any("Discarding" in line and "policy_set" in line for line in logs_pol)
+    assert {"smart", "fixed_playbook", "fixed_playbook_v2", "random", "try_everything", "do_nothing"} <= set(
+        res_expanded.results_df["policy"].to_list()
+    )
+
+
+def test_scenario_injector_writes_ledger_to_scoped_work_dir(
+    tiny_offline_bundle: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify shift scenario_build audit logs write to benchmark work_dir, not global DATA_DIR."""
+    from modelmedic.repairs.registry import DEFAULT_REGISTRY, RepairRegistry
+
+    global_data = tmp_path / "global_data"
+    global_data.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("DATA_DIR", str(global_data))
+
+    off_pq, _ = tiny_offline_bundle
+    settings = _tiny_bench_settings(tmp_path)
+    work_dir = tmp_path / "scoped_work"
+    fast_reg = RepairRegistry()
+    for rname in ("group_balance", "downweight_noise"):
+        fast_reg.register(DEFAULT_REGISTRY.get(rname))
+
+    summary = run_benchmark_grid(
+        out_parquet_path=tmp_path / "shift_bench.parquet",
+        work_dir=work_dir,
+        offline_grid_path=off_pq,
+        app_settings=settings,
+        mode="tiny",
+        datasets=("synth_binary_subpop",),
+        families=("logreg",),
+        quota_per_cell=1,
+        clean_quota=0,
+        max_seed_tries=8,
+        n_rows=600,
+        ablation_min_expected_gains=(),
+        registry=fast_reg,
+        seed=42,
+        verbose=False,
+    )
+    assert summary.results_df.filter(pl.col("failure_family") == "shift").height > 0
+    scoped_ledger = VaultAccess(ledger_path=work_dir / "vault_ledger.db")
+    assert any(e.run_id.startswith("scenario_build:") for e in scoped_ledger.audit_log)
+    assert not (global_data / "vault_ledger.db").exists()
+
+
+def test_real_data_guard_detects_mutations(tmp_path: Path) -> None:
+    """Verify protected real data/ snapshot helper detects created, modified, or removed files."""
+    from conftest import _assert_protected_data_unchanged, _snapshot_protected_data
+
+    fake_root = tmp_path / "repo"
+    (fake_root / "data" / "benchmarks").mkdir(parents=True)
+    (fake_root / "data" / "calibration_runs").mkdir(parents=True)
+    (fake_root / "data" / "benchmarks" / "bench.parquet").write_bytes(b"v1")
+
+    before = _snapshot_protected_data(fake_root, include_hashes=True)
+    # Allowed calibration_runs writes and harness logs/txt under data/benchmarks do not trigger guard
+    (fake_root / "data" / "calibration_runs" / "d1.json").write_text("{}", encoding="utf-8")
+    (fake_root / "data" / "benchmarks" / "slow_run.log").write_text("ok\n", encoding="utf-8")
+    (fake_root / "data" / "benchmarks" / "final_checks.txt").write_text("ok\n", encoding="utf-8")
+    _assert_protected_data_unchanged(
+        before, _snapshot_protected_data(fake_root, include_hashes=True), scope_label="test"
+    )
+
+    # Changes to parquet, jsonl, db, json, csv under data/benchmarks fail loudly
+    for ext, payload in (
+        ("parquet", b"p2"),
+        ("jsonl", b"{}\n"),
+        ("db", b"sqlite"),
+        ("json", b"{}"),
+        ("csv", b"a,b\n1,2\n"),
+    ):
+        snap_before = _snapshot_protected_data(fake_root, include_hashes=True)
+        target = fake_root / "data" / "benchmarks" / f"artifact.{ext}"
+        target.write_bytes(payload)
+        with pytest.raises(AssertionError, match=f"artifact\\.{ext}"):
+            _assert_protected_data_unchanged(
+                snap_before, _snapshot_protected_data(fake_root, include_hashes=True), scope_label="test"
+            )
+        target.unlink()
+
+    # Creating real data/vault_ledger.db fails loudly
+    (fake_root / "data" / "vault_ledger.db").write_bytes(b"sqlite")
+    with pytest.raises(AssertionError, match="vault_ledger.db"):
+        _assert_protected_data_unchanged(
+            before, _snapshot_protected_data(fake_root, include_hashes=True), scope_label="test"
+        )
+
+
+def test_sync_calibration_artifacts_shift_mismatch_and_reconcile(tmp_path: Path) -> None:
+    """Dry-run lists every shift_detector mismatch; sync fails until calibration_studies.json matches."""
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+    from scripts.sync_calibration_artifacts import (
+        collect_calibration_mismatches,
+        sync_calibration_artifacts,
+    )
+
+    runs_dir = tmp_path / "runs"
+    dest_dir = tmp_path / "dest"
+    cal_path = tmp_path / "calibration_studies.json"
+
+    write_calibration_artifact(
+        "d1_shift_c4b_tilt_power_fp",
+        categories={
+            "tilt_detection": {"count": 41, "total": 43, "rate": 0.953488},
+            "same_size_clean_fp": {"count": 0, "total": 43, "rate": 0.0},
+        },
+        trials=[],
+        settings={},
+        out_dir=runs_dir,
+    )
+    cal_payload = {
+        "d1_detector_studies": {
+            "detectors": [
+                {
+                    "detector": "shift_detector",
+                    "targeted_power": 1.0,
+                    "targeted_power_label": "100.0% (40/40 on data_shift_tilt, Wilson [91.2%, 100.0%])",
+                    "clean_fp_count": 0,
+                    "clean_fp_total": 40,
+                    "clean_fp_rate": 0.0,
+                    "clean_fp_label": "0/40 (0.0%, Wilson [0.0%, 8.8%])",
+                    "source": "transcribed from 9d17b91:docs/M2_TRACKER.md - not re-verified",
+                }
+            ]
+        }
+    }
+    cal_path.write_text(json.dumps(cal_payload), encoding="utf-8")
+
+    req = ("d1_shift_c4b_tilt_power_fp.json",)
+    mismatches = collect_calibration_mismatches(
+        runs_dir=runs_dir,
+        calibration_json_path=cal_path,
+        required_files=req,
+    )
+    assert len(mismatches) == 2
+    assert any("shift_detector.clean_fp" in m and "0/43" in m for m in mismatches)
+    assert any("shift_detector.tilt_detection" in m and "41/43" in m for m in mismatches)
+
+    with pytest.raises(ValueError, match="Count mismatch for shift_detector.clean_fp"):
+        sync_calibration_artifacts(
+            runs_dir=runs_dir,
+            dest_runs_dir=dest_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
+
+    # Reconcile calibration_studies.json to artifact truth -> dry-run and sync both succeed
+    det = cal_payload["d1_detector_studies"]["detectors"][0]
+    det["targeted_power"] = 0.9535
+    det["targeted_power_label"] = "95.3% (41/43 on data_shift_tilt, Wilson [84.5%, 98.7%])"
+    det["clean_fp_total"] = 43
+    det["clean_fp_label"] = "0/43 (0.0%, Wilson [0.0%, 8.2%])"
+    cal_path.write_text(json.dumps(cal_payload), encoding="utf-8")
+
+    assert (
+        collect_calibration_mismatches(
+            runs_dir=runs_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
+        == []
+    )
+    synced = sync_calibration_artifacts(
+        runs_dir=runs_dir,
+        dest_runs_dir=dest_dir,
+        calibration_json_path=cal_path,
+        required_files=req,
+    )
+    assert "d1_shift_c4b_tilt_power_fp.json" in synced
+    updated = json.loads(cal_path.read_text(encoding="utf-8"))
+    assert "sha256:" in updated["d1_detector_studies"]["detectors"][0]["source"]
