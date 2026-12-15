@@ -1,13 +1,13 @@
 # Milestone 3 Tracker
-Last updated: 2026-12-15 11:32 IST
-Current status: Planning updated (`docs/M3_PLAN.md`); all open decisions (`OD-1`..`OD-4`) resolved. Ready for cleanup commit (`OD-4`) and `M3-A`.
+Last updated: 2026-12-15 11:55 IST
+Current status: Cleanup (`47a3d17`) and `M3-A` complete. Next: `M3-B` (LangGraph 6-agent workflow & topologies).
 Branch: Shiba-m3
 Base commit: 00dd407 (merge of PR #2 / M2 final e9e44e8)
 
 ## Group Checklist (In Order)
 
-- [ ] **Cleanup (`OD-4`)** — Delete vendored `.agents/plugins/ponytail/` in a separate commit
-- [ ] **M3-A** — LLM grounding, number checker, provider switch (`"ocrax"` via `openai_compatible`), static import guard, `D-M3-01`, `AGENTS.md` & `llm-rules.md` provider lists (`tests/test_llm_grounding.py`)
+- [x] **Cleanup (`OD-4`)** — Delete vendored `.agents/plugins/ponytail/` in a separate commit (`47a3d17`)
+- [x] **M3-A** — LLM grounding, number checker, provider switch (`"ocrax"` via `openai_compatible`), static import guard, `D-M3-01`, `AGENTS.md` & `llm-rules.md` provider lists (`tests/test_llm_grounding.py`)
 - [ ] **M3-B** — LangGraph 6-agent workflow & topologies (`agents/`, `Strategist` explain-only, `tests/test_agents.py`)
 - [ ] **M3-C** — FastAPI real routes, grounded chat & SSE/poll (`api/routes_*.py`, `db/repository.py`, `tests/test_api_sse.py`, `tests/test_e2e_m3.py`)
 - [ ] **M3-D1 (Demo Cut Line)** — `frontend/` core 4 views (`StartRun`, `LiveAgentSteps`, `Chat`, `Changes`) + SSE/poll client

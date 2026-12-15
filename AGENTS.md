@@ -10,7 +10,7 @@ Read `docs/CONTEXT.md` and `docs/PROGRESS.md` first. At the end of every session
 
 - **Vault isolation:** Vault data is never used to choose or tune a repair.
 - **Deterministic verification:** The Verifier is plain code, never an LLM.
-- **LLM boundary:** The LLM only explains results and never picks repairs or produces numbers.
+- **LLM boundary:** The LLM only explains results and never picks repairs or produces numbers. Provider switch (`LLM_PROVIDER` in `.env`, off by default): `google_ai_studio | groq | nvidia_nim | deepseek_flash | ollama | openai_compatible | fake | template` (`"ocrax"` via `openai_compatible` + `LLM_BASE_URL`/`LLM_MODEL`/`LLM_API_KEY`).
 - **Zero cost:** Use free tools and free-tier APIs only.
 - **Secrets hygiene:** Keep API keys in `.env`, never in the React build or Git.
 - **Incremental workflow:** Work on one module at a time and run its tests before moving on.
