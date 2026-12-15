@@ -1556,3 +1556,88 @@ def test_real_data_guard_detects_mutations(tmp_path: Path) -> None:
         _assert_protected_data_unchanged(
             before, _snapshot_protected_data(fake_root, include_hashes=True), scope_label="test"
         )
+
+
+def test_sync_calibration_artifacts_shift_mismatch_and_reconcile(tmp_path: Path) -> None:
+    """Dry-run lists every shift_detector mismatch; sync fails until calibration_studies.json matches."""
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+    from scripts.sync_calibration_artifacts import (
+        collect_calibration_mismatches,
+        sync_calibration_artifacts,
+    )
+
+    runs_dir = tmp_path / "runs"
+    dest_dir = tmp_path / "dest"
+    cal_path = tmp_path / "calibration_studies.json"
+
+    write_calibration_artifact(
+        "d1_shift_c4b_tilt_power_fp",
+        categories={
+            "tilt_detection": {"count": 41, "total": 43, "rate": 0.953488},
+            "same_size_clean_fp": {"count": 0, "total": 43, "rate": 0.0},
+        },
+        trials=[],
+        settings={},
+        out_dir=runs_dir,
+    )
+    cal_payload = {
+        "d1_detector_studies": {
+            "detectors": [
+                {
+                    "detector": "shift_detector",
+                    "targeted_power": 1.0,
+                    "targeted_power_label": "100.0% (40/40 on data_shift_tilt, Wilson [91.2%, 100.0%])",
+                    "clean_fp_count": 0,
+                    "clean_fp_total": 40,
+                    "clean_fp_rate": 0.0,
+                    "clean_fp_label": "0/40 (0.0%, Wilson [0.0%, 8.8%])",
+                    "source": "transcribed from 9d17b91:docs/M2_TRACKER.md - not re-verified",
+                }
+            ]
+        }
+    }
+    cal_path.write_text(json.dumps(cal_payload), encoding="utf-8")
+
+    req = ("d1_shift_c4b_tilt_power_fp.json",)
+    mismatches = collect_calibration_mismatches(
+        runs_dir=runs_dir,
+        calibration_json_path=cal_path,
+        required_files=req,
+    )
+    assert len(mismatches) == 2
+    assert any("shift_detector.clean_fp" in m and "0/43" in m for m in mismatches)
+    assert any("shift_detector.tilt_detection" in m and "41/43" in m for m in mismatches)
+
+    with pytest.raises(ValueError, match="Count mismatch for shift_detector.clean_fp"):
+        sync_calibration_artifacts(
+            runs_dir=runs_dir,
+            dest_runs_dir=dest_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
+
+    # Reconcile calibration_studies.json to artifact truth -> dry-run and sync both succeed
+    det = cal_payload["d1_detector_studies"]["detectors"][0]
+    det["targeted_power"] = 0.9535
+    det["targeted_power_label"] = "95.3% (41/43 on data_shift_tilt, Wilson [84.5%, 98.7%])"
+    det["clean_fp_total"] = 43
+    det["clean_fp_label"] = "0/43 (0.0%, Wilson [0.0%, 8.2%])"
+    cal_path.write_text(json.dumps(cal_payload), encoding="utf-8")
+
+    assert (
+        collect_calibration_mismatches(
+            runs_dir=runs_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
+        == []
+    )
+    synced = sync_calibration_artifacts(
+        runs_dir=runs_dir,
+        dest_runs_dir=dest_dir,
+        calibration_json_path=cal_path,
+        required_files=req,
+    )
+    assert "d1_shift_c4b_tilt_power_fp.json" in synced
+    updated = json.loads(cal_path.read_text(encoding="utf-8"))
+    assert "sha256:" in updated["d1_detector_studies"]["detectors"][0]["source"]
