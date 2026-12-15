@@ -1,0 +1,6496 @@
+{
+  "study": "d2_verifier_calibration",
+  "git_commit": "3dcd1a7",
+  "timestamp_utc": "2026-12-13T10:41:09+00:00",
+  "settings": {
+    "verifier_harm_mode": "point",
+    "verifier_bootstrap_resamples": 200,
+    "verifier_min_gain_margin": 0.01,
+    "verifier_max_harm_tolerance": 0.02,
+    "detector_min_group_size": 30
+  },
+  "categories": {
+    "false_accept": {
+      "count": 0,
+      "total": 105,
+      "rate": 0.0
+    },
+    "winners_curse": {
+      "count": 0,
+      "total": 108,
+      "rate": 0.0
+    },
+    "tar_noise": {
+      "count": 7,
+      "total": 55,
+      "rate": 0.127273
+    },
+    "tar_subgroup": {
+      "count": 9,
+      "total": 55,
+      "rate": 0.163636
+    }
+  },
+  "trials": [
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.477778,
+      "harm_elsewhere": 0.723881
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.477778,
+      "harm_elsewhere": 0.723881
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.021739
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.021739
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.711111,
+      "harm_elsewhere": 0.738806
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.711111,
+      "harm_elsewhere": 0.738806
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.666667,
+      "harm_elsewhere": 0.701493
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.666667,
+      "harm_elsewhere": 0.701493
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.627778,
+      "harm_elsewhere": 0.671642
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.627778,
+      "harm_elsewhere": 0.671642
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.672222,
+      "harm_elsewhere": 0.701493
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.672222,
+      "harm_elsewhere": 0.701493
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.464088,
+      "harm_elsewhere": 0.671533
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.464088,
+      "harm_elsewhere": 0.671533
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.696133,
+      "harm_elsewhere": 0.772727
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.696133,
+      "harm_elsewhere": 0.772727
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.596685,
+      "harm_elsewhere": 0.636364
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.596685,
+      "harm_elsewhere": 0.636364
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.629834,
+      "harm_elsewhere": 0.635036
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.629834,
+      "harm_elsewhere": 0.635036
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.60221,
+      "harm_elsewhere": 0.613636
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.60221,
+      "harm_elsewhere": 0.613636
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.544444,
+      "harm_elsewhere": 0.789474
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.544444,
+      "harm_elsewhere": 0.789474
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.021277
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.021277
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.733333,
+      "harm_elsewhere": 0.736842
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.733333,
+      "harm_elsewhere": 0.736842
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.727778,
+      "harm_elsewhere": 0.736842
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.727778,
+      "harm_elsewhere": 0.736842
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.683333,
+      "harm_elsewhere": 0.75188
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.683333,
+      "harm_elsewhere": 0.75188
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.722222,
+      "harm_elsewhere": 0.75188
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.722222,
+      "harm_elsewhere": 0.75188
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.472222,
+      "harm_elsewhere": 0.708661
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.472222,
+      "harm_elsewhere": 0.708661
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.727778,
+      "harm_elsewhere": 0.773585
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.727778,
+      "harm_elsewhere": 0.773585
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.65,
+      "harm_elsewhere": 0.677165
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.65,
+      "harm_elsewhere": 0.677165
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.65,
+      "harm_elsewhere": 0.692913
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.65,
+      "harm_elsewhere": 0.692913
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.672222,
+      "harm_elsewhere": 0.732283
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.672222,
+      "harm_elsewhere": 0.732283
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": -0.022222,
+      "harm_elsewhere": 0.076923
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": -0.022222,
+      "harm_elsewhere": 0.076923
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.4625,
+      "harm_elsewhere": 0.479452
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.4625,
+      "harm_elsewhere": 0.479452
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.01875,
+      "harm_elsewhere": 0.034483
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.01875,
+      "harm_elsewhere": 0.034483
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.63125,
+      "harm_elsewhere": 0.655172
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.63125,
+      "harm_elsewhere": 0.655172
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.55,
+      "harm_elsewhere": 0.561644
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.55,
+      "harm_elsewhere": 0.561644
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.6375,
+      "harm_elsewhere": 0.643836
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.6375,
+      "harm_elsewhere": 0.643836
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.6,
+      "harm_elsewhere": 0.655172
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 101,
+      "accepted": false,
+      "targeted_gain": -0.6,
+      "harm_elsewhere": 0.655172
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.475,
+      "harm_elsewhere": 0.513158
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.475,
+      "harm_elsewhere": 0.513158
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.01875,
+      "harm_elsewhere": 0.052632
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.01875,
+      "harm_elsewhere": 0.052632
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.5125,
+      "harm_elsewhere": 0.547619
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.5125,
+      "harm_elsewhere": 0.547619
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.50625,
+      "harm_elsewhere": 0.547619
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.50625,
+      "harm_elsewhere": 0.547619
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.51875,
+      "harm_elsewhere": 0.547619
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.51875,
+      "harm_elsewhere": 0.547619
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.55625,
+      "harm_elsewhere": 0.583333
+    },
+    {
+      "category": "fa_cloned",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_harmful",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 102,
+      "accepted": false,
+      "targeted_gain": -0.55625,
+      "harm_elsewhere": 0.583333
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": -0.00625,
+      "harm_elsewhere": 0.013333
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": -0.00625,
+      "harm_elsewhere": 0.013333
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "fa_retrain",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 103,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.020408
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.020408
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 301,
+      "accepted": true,
+      "targeted_gain": 0.033333,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.033333,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.044444,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.044444,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.022222,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.022222,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 301,
+      "accepted": true,
+      "targeted_gain": 0.05,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.05,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.047619
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.047619
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.071429
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.071429
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.119048
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.119048
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.047619
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.047619
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.022727
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.022727
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 303,
+      "accepted": true,
+      "targeted_gain": 0.088889,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 303,
+      "accepted": true,
+      "targeted_gain": 0.088889,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 303,
+      "accepted": true,
+      "targeted_gain": 0.105556,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 303,
+      "accepted": true,
+      "targeted_gain": 0.105556,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.022222,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.022222,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.007353
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.007353
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 304,
+      "accepted": true,
+      "targeted_gain": 0.061111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.061111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.048387
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.048387
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.027778,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.027778,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.046512
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.046512
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.007299
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.007299
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.014599
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.014599
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.023256
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.023256
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.069767
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.069767
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.007194
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.007194
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 302,
+      "accepted": true,
+      "targeted_gain": 0.066667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 302,
+      "accepted": true,
+      "targeted_gain": 0.066667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 302,
+      "accepted": true,
+      "targeted_gain": 0.055556,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.055556,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.022222,
+      "harm_elsewhere": 0.02439
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.022222,
+      "harm_elsewhere": 0.02439
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.021277
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.021277
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.037594
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.037594
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.027778,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.027778,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.021277
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.021277
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.021277
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.021277
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.022222,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.022222,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.027778,
+      "harm_elsewhere": 0.040816
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": 0.027778,
+      "harm_elsewhere": 0.040816
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": -0.027778,
+      "harm_elsewhere": 0.081633
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": -0.027778,
+      "harm_elsewhere": 0.081633
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": -0.022222,
+      "harm_elsewhere": 0.061224
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": -0.022222,
+      "harm_elsewhere": 0.061224
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.015267
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 304,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.015267
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": -0.05625,
+      "harm_elsewhere": 0.070423
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": -0.05625,
+      "harm_elsewhere": 0.070423
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.01875,
+      "harm_elsewhere": 0.014085
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.01875,
+      "harm_elsewhere": 0.014085
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0125,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": 0.0125,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": -0.03125,
+      "harm_elsewhere": 0.05618
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 301,
+      "accepted": false,
+      "targeted_gain": -0.03125,
+      "harm_elsewhere": 0.05618
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.00625,
+      "harm_elsewhere": 0.02381
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.00625,
+      "harm_elsewhere": 0.02381
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.0125,
+      "harm_elsewhere": 0.071429
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.0125,
+      "harm_elsewhere": 0.071429
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.04375,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.04375,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.03125,
+      "harm_elsewhere": 0.035714
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": -0.03125,
+      "harm_elsewhere": 0.035714
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.0125,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 302,
+      "accepted": false,
+      "targeted_gain": 0.0125,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "logreg",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.024845,
+      "harm_elsewhere": 0.025316
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.024845,
+      "harm_elsewhere": 0.025316
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.018634,
+      "harm_elsewhere": 0.075949
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.018634,
+      "harm_elsewhere": 0.075949
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.006211,
+      "harm_elsewhere": 0.02439
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": 0.006211,
+      "harm_elsewhere": 0.02439
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.043478,
+      "harm_elsewhere": 0.097561
+    },
+    {
+      "category": "tar_noise",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 303,
+      "accepted": false,
+      "targeted_gain": -0.043478,
+      "harm_elsewhere": 0.097561
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": 0.171875,
+      "harm_elsewhere": 0.153846
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": 0.171875,
+      "harm_elsewhere": 0.153846
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.03125,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.03125,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.007812,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.007812,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.101562,
+      "harm_elsewhere": 0.066667
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.101562,
+      "harm_elsewhere": 0.066667
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.007812,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.007812,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.195652,
+      "harm_elsewhere": 0.223881
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.195652,
+      "harm_elsewhere": 0.223881
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": -0.108696,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": -0.108696,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 402,
+      "accepted": true,
+      "targeted_gain": 0.173913,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 402,
+      "accepted": true,
+      "targeted_gain": 0.173913,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": -0.021739,
+      "harm_elsewhere": 0.067164
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": -0.021739,
+      "harm_elsewhere": 0.067164
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": -0.021739,
+      "harm_elsewhere": 0.052239
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": -0.021739,
+      "harm_elsewhere": 0.052239
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.16,
+      "harm_elsewhere": 0.223077
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.16,
+      "harm_elsewhere": 0.223077
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": -0.12,
+      "harm_elsewhere": 0.033333
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": -0.12,
+      "harm_elsewhere": 0.033333
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 403,
+      "accepted": true,
+      "targeted_gain": 0.3,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 403,
+      "accepted": true,
+      "targeted_gain": 0.3,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": -0.02,
+      "harm_elsewhere": 0.061538
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": -0.02,
+      "harm_elsewhere": 0.061538
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": -0.02,
+      "harm_elsewhere": 0.053846
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": -0.02,
+      "harm_elsewhere": 0.053846
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": 0.454545,
+      "harm_elsewhere": 0.294118
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": 0.454545,
+      "harm_elsewhere": 0.294118
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.113636,
+      "harm_elsewhere": 0.044444
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.113636,
+      "harm_elsewhere": 0.044444
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 404,
+      "accepted": true,
+      "targeted_gain": 0.272727,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 404,
+      "accepted": true,
+      "targeted_gain": 0.272727,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.159091,
+      "harm_elsewhere": 0.083333
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.159091,
+      "harm_elsewhere": 0.083333
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.25,
+      "harm_elsewhere": 0.044444
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.25,
+      "harm_elsewhere": 0.044444
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": 0.148148,
+      "harm_elsewhere": 0.266667
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": 0.148148,
+      "harm_elsewhere": 0.266667
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.022222,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.022222,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.222222,
+      "harm_elsewhere": 0.205556
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.222222,
+      "harm_elsewhere": 0.205556
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.007407,
+      "harm_elsewhere": 0.044444
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.007407,
+      "harm_elsewhere": 0.044444
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 406,
+      "accepted": false,
+      "targeted_gain": 0.243902,
+      "harm_elsewhere": 0.251799
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "logreg",
+      "seed": 406,
+      "accepted": false,
+      "targeted_gain": 0.243902,
+      "harm_elsewhere": 0.251799
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 406,
+      "accepted": false,
+      "targeted_gain": 0.02439,
+      "harm_elsewhere": 0.021583
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 406,
+      "accepted": false,
+      "targeted_gain": 0.02439,
+      "harm_elsewhere": 0.021583
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 406,
+      "accepted": true,
+      "targeted_gain": 0.268293,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 406,
+      "accepted": true,
+      "targeted_gain": 0.268293,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 406,
+      "accepted": false,
+      "targeted_gain": -0.04878,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 406,
+      "accepted": false,
+      "targeted_gain": -0.04878,
+      "harm_elsewhere": 0.022222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 406,
+      "accepted": true,
+      "targeted_gain": 0.268293,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 406,
+      "accepted": true,
+      "targeted_gain": 0.268293,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": 0.126866,
+      "harm_elsewhere": 0.217391
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": 0.126866,
+      "harm_elsewhere": 0.217391
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.022388,
+      "harm_elsewhere": 0.016667
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.022388,
+      "harm_elsewhere": 0.016667
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.029851,
+      "harm_elsewhere": 0.043478
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.029851,
+      "harm_elsewhere": 0.043478
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.08209,
+      "harm_elsewhere": 0.072222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.08209,
+      "harm_elsewhere": 0.072222
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.007463,
+      "harm_elsewhere": 0.005556
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 401,
+      "accepted": false,
+      "targeted_gain": -0.007463,
+      "harm_elsewhere": 0.005556
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.263158,
+      "harm_elsewhere": 0.235772
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.263158,
+      "harm_elsewhere": 0.235772
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.017544,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.017544,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 402,
+      "accepted": true,
+      "targeted_gain": 0.385965,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.385965,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": -0.017544,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": -0.017544,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.245614,
+      "harm_elsewhere": 0.02439
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 402,
+      "accepted": false,
+      "targeted_gain": 0.245614,
+      "harm_elsewhere": 0.02439
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.227273,
+      "harm_elsewhere": 0.245614
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.227273,
+      "harm_elsewhere": 0.245614
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.030303,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.030303,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 403,
+      "accepted": true,
+      "targeted_gain": 0.348485,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.348485,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 403,
+      "accepted": true,
+      "targeted_gain": 0.242424,
+      "harm_elsewhere": 0.008772
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.242424,
+      "harm_elsewhere": 0.008772
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 403,
+      "accepted": true,
+      "targeted_gain": 0.30303,
+      "harm_elsewhere": 0.017544
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 403,
+      "accepted": false,
+      "targeted_gain": 0.30303,
+      "harm_elsewhere": 0.017544
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": 0.22449,
+      "harm_elsewhere": 0.198473
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": 0.22449,
+      "harm_elsewhere": 0.198473
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.142857,
+      "harm_elsewhere": 0.038889
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.142857,
+      "harm_elsewhere": 0.038889
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": 0.326531,
+      "harm_elsewhere": 0.038168
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": 0.326531,
+      "harm_elsewhere": 0.038168
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.204082,
+      "harm_elsewhere": 0.15
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": -0.204082,
+      "harm_elsewhere": 0.15
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": 0.285714,
+      "harm_elsewhere": 0.091603
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 404,
+      "accepted": false,
+      "targeted_gain": 0.285714,
+      "harm_elsewhere": 0.091603
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": 0.090164,
+      "harm_elsewhere": 0.224138
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "logreg",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": 0.090164,
+      "harm_elsewhere": 0.224138
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.04918,
+      "harm_elsewhere": 0.033333
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.04918,
+      "harm_elsewhere": 0.033333
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.065574,
+      "harm_elsewhere": 0.027778
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.065574,
+      "harm_elsewhere": 0.027778
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.032787,
+      "harm_elsewhere": 0.051724
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.032787,
+      "harm_elsewhere": 0.051724
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.098361,
+      "harm_elsewhere": 0.077778
+    },
+    {
+      "category": "tar_subgroup",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 405,
+      "accepted": false,
+      "targeted_gain": -0.098361,
+      "harm_elsewhere": 0.077778
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": -0.038889,
+      "harm_elsewhere": 0.061224
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": -0.038889,
+      "harm_elsewhere": 0.061224
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.018868
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.018868
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.011111,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.014493
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.014493
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.014925
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": -0.011111,
+      "harm_elsewhere": 0.014925
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": -0.027778,
+      "harm_elsewhere": 0.052632
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "random_forest",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": -0.027778,
+      "harm_elsewhere": 0.052632
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "hist_gbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "xgboost",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_binary",
+      "model_family": "lightgbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.01105,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.01105,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.007692
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.007692
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.007752
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.007752
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.016667,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": -0.016667,
+      "harm_elsewhere": 0.041667
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": -0.016667,
+      "harm_elsewhere": 0.041667
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.005556,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.027778,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.027778,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.015038
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "random_forest",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": -0.005556,
+      "harm_elsewhere": 0.015038
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "hist_gbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "xgboost",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_synth_income",
+      "model_family": "lightgbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": -0.00625,
+      "harm_elsewhere": 0.035714
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": -0.00625,
+      "harm_elsewhere": 0.035714
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 201,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.00625,
+      "harm_elsewhere": 0.026316
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.00625,
+      "harm_elsewhere": 0.026316
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 202,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": -0.025,
+      "harm_elsewhere": 0.035294
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": -0.025,
+      "harm_elsewhere": 0.035294
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 203,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0125,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0125,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 204,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": -0.025,
+      "harm_elsewhere": 0.045455
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": -0.025,
+      "harm_elsewhere": 0.045455
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 205,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": -0.0125,
+      "harm_elsewhere": 0.051282
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": -0.0125,
+      "harm_elsewhere": 0.051282
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 206,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.01875,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.01875,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 207,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": -0.0375,
+      "harm_elsewhere": 0.081081
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": -0.0375,
+      "harm_elsewhere": 0.081081
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 208,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": -0.01875,
+      "harm_elsewhere": 0.037975
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "random_forest",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": -0.01875,
+      "harm_elsewhere": 0.037975
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "hist_gbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "xgboost",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "point",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    },
+    {
+      "category": "winners_curse",
+      "harm_mode": "upper_bound",
+      "dataset": "cal_digits",
+      "model_family": "lightgbm",
+      "seed": 209,
+      "accepted": false,
+      "targeted_gain": 0.0,
+      "harm_elsewhere": 0.0
+    }
+  ]
+}

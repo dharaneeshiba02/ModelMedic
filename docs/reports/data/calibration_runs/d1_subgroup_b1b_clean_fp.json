@@ -1,0 +1,377 @@
+{
+  "study": "d1_subgroup_b1b_clean_fp",
+  "git_commit": "3dcd1a7",
+  "timestamp_utc": "2026-12-13T10:36:31+00:00",
+  "settings": {
+    "min_group_size": 30,
+    "max_groups": 20,
+    "n_bins": 4,
+    "pairwise": true,
+    "gap_threshold": 0.05,
+    "verifier_bootstrap_resamples": 200,
+    "n_seeds": 50
+  },
+  "categories": {
+    "clean_fp": {
+      "count": 0,
+      "total": 50,
+      "rate": 0.0
+    },
+    "cap_active": {
+      "count": 50,
+      "total": 50
+    }
+  },
+  "trials": [
+    {
+      "seed": 600,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 601,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 602,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 603,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 604,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 605,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 606,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 607,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 608,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 1,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 609,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 610,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 611,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 612,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 613,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 614,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 615,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 616,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 617,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 618,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 619,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 620,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 621,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 622,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 623,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 624,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 625,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 1,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 626,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 627,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 628,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 1,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 629,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 630,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 631,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 632,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 633,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 634,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 635,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 636,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 637,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 638,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 1,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 639,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 640,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 641,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 642,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 643,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 644,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 645,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 646,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 2,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 647,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 3,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 648,
+      "black_box": true,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    },
+    {
+      "seed": 649,
+      "black_box": false,
+      "flagged": false,
+      "n_groups_dropped_by_cap": 4,
+      "bootstrap_resamples_used": 2000
+    }
+  ]
+}

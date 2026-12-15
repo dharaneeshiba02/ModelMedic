@@ -30,7 +30,7 @@
         "clean_fp_rate": 0.0,
         "clean_fp_label": "0/50 (0.0%, B1b 50-seed; 1/156 = 0.6% B5b grid)",
         "notes": "Bonferroni over all eligible groups; quantile binning on numeric sensitive features.",
-        "source": "transcribed from de9c515:docs/M2_TRACKER.md - not re-verified (B5b grid numbers backed by data/detector_scores.csv sha256: 64961e8451e652011c97665180ec86c42297e2dbcad4b8fc69018347044939ba)"
+        "source": "docs/reports/data/calibration_runs/d1_subgroup_b1b_clean_fp.json (sha256: 13598670246402181268535045378336d6016557b084118faf431541bac3c511) + data/detector_scores.csv (sha256: 64961e8451e652011c97665180ec86c42297e2dbcad4b8fc69018347044939ba)"
       },
       {
         "detector": "noise_detector",
@@ -41,21 +41,21 @@
         "clean_fp_rate": 0.0,
         "clean_fp_label": "0/20 (0.0%, B2 20-seed; 3/156 = 1.9% B5b grid)",
         "notes": "5-fold OOF confident learning; flagged G1 misspecified logreg errors as suspect labels.",
-        "source": "transcribed from f4c0ba7:docs/M2_TRACKER.md - not re-verified (B5b grid numbers backed by data/detector_scores.csv sha256: 64961e8451e652011c97665180ec86c42297e2dbcad4b8fc69018347044939ba)"
+        "source": "docs/reports/data/calibration_runs/d1_noise_b2_clean_fp.json (sha256: 403cd457776660ff90838dba43ddcfa3674e17ba51eb3bc99aa409085afcbb70) + docs/reports/data/calibration_runs/d1_noise_c3b_asymmetric_power.json (sha256: 764456f9bc0b954e7a1d673a88231d5ef88b30feb4b4fad0a26066f5da04e25f) + data/detector_scores.csv (sha256: 64961e8451e652011c97665180ec86c42297e2dbcad4b8fc69018347044939ba)"
       },
       {
         "detector": "shift_detector",
-        "targeted_power": 1.0,
-        "targeted_power_label": "100.0% (40/40 on data_shift_tilt, Wilson [91.2%, 100.0%])",
+        "targeted_power": 0.9535,
+        "targeted_power_label": "95.3% (41/43 on data_shift_tilt, Wilson [84.5%, 98.7%])",
         "clean_fp_count": 0,
-        "clean_fp_total": 40,
+        "clean_fp_total": 43,
         "clean_fp_rate": 0.0,
-        "clean_fp_label": "0/40 (0.0%, Wilson [0.0%, 8.8%])",
+        "clean_fp_label": "0/43 (0.0%, Wilson [0.0%, 8.2%])",
         "notes": "Feature-only PSI + KS/chi2 + domain classifier; zero clean false alarms.",
-        "source": "transcribed from 9d17b91:docs/M2_TRACKER.md - not re-verified"
+        "source": "docs/reports/data/calibration_runs/d1_shift_c4b_tilt_power_fp.json (sha256: d4df2e5d2a2442dee7f73a972d8fa090047bd13264debbed8e0b7db6da92ff16)"
       }
     ],
-    "source": "transcribed from de9c515:docs/M2_TRACKER.md, f4c0ba7:docs/M2_TRACKER.md, 9d17b91:docs/M2_TRACKER.md - not re-verified",
+    "source": "docs/reports/data/calibration_runs/d1_subgroup_b1b_clean_fp.json (sha256: 13598670246402181268535045378336d6016557b084118faf431541bac3c511); docs/reports/data/calibration_runs/d1_noise_b2_clean_fp.json (sha256: 403cd457776660ff90838dba43ddcfa3674e17ba51eb3bc99aa409085afcbb70); docs/reports/data/calibration_runs/d1_noise_c3b_asymmetric_power.json (sha256: 764456f9bc0b954e7a1d673a88231d5ef88b30feb4b4fad0a26066f5da04e25f); docs/reports/data/calibration_runs/d1_shift_c4b_tilt_power_fp.json (sha256: d4df2e5d2a2442dee7f73a972d8fa090047bd13264debbed8e0b7db6da92ff16)",
     "b5b_detector_grid": {
       "source": "data/detector_scores.csv (sha256: 64961e8451e652011c97665180ec86c42297e2dbcad4b8fc69018347044939ba)",
       "clean_total": 156,
@@ -87,7 +87,7 @@
         0.0,
         0.035
       ],
-      "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
+      "source": "docs/reports/data/calibration_runs/d2_verifier_calibration.json (sha256: 87b140b1bb2894ea62d536eebfe3e9a80d56c4c0e9c5298dff9db1438e81bb4d)"
     },
     "winners_curse": {
       "count": 0,
@@ -97,7 +97,7 @@
         0.0,
         0.034
       ],
-      "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
+      "source": "docs/reports/data/calibration_runs/d2_verifier_calibration.json (sha256: 87b140b1bb2894ea62d536eebfe3e9a80d56c4c0e9c5298dff9db1438e81bb4d)"
     },
     "power_vs_holdout_size": [
       {
@@ -120,7 +120,7 @@
           0.018,
           0.213
         ],
-        "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
+        "source": "docs/reports/data/calibration_runs/d2_power_vs_vault_size.json (sha256: 558db717207b4f8d60835a9a02e7810e2a103ce932f20632f419e39571f27873)"
       },
       {
         "holdout_pct": "20%",
@@ -142,7 +142,7 @@
           0.095,
           0.373
         ],
-        "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
+        "source": "docs/reports/data/calibration_runs/d2_power_vs_vault_size.json (sha256: 558db717207b4f8d60835a9a02e7810e2a103ce932f20632f419e39571f27873)"
       },
       {
         "holdout_pct": "30%",
@@ -164,10 +164,10 @@
           0.018,
           0.213
         ],
-        "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
+        "source": "docs/reports/data/calibration_runs/d2_power_vs_vault_size.json (sha256: 558db717207b4f8d60835a9a02e7810e2a103ce932f20632f419e39571f27873)"
       }
     ],
-    "source": "transcribed from 56dd6c3:docs/M2_TRACKER.md - not re-verified"
+    "source": "docs/reports/data/calibration_runs/d2_verifier_calibration.json (sha256: 87b140b1bb2894ea62d536eebfe3e9a80d56c4c0e9c5298dff9db1438e81bb4d) + docs/reports/data/calibration_runs/d2_power_vs_vault_size.json (sha256: 558db717207b4f8d60835a9a02e7810e2a103ce932f20632f419e39571f27873)"
   },
   "ec_offline_chooser": {
     "provenance": {

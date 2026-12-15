@@ -1,0 +1,120 @@
+{
+  "study": "d1_noise_b2_clean_fp",
+  "git_commit": "3dcd1a7",
+  "timestamp_utc": "2026-12-13T09:58:39+00:00",
+  "settings": {
+    "k_folds": 5,
+    "noise_rate_threshold": 0.025,
+    "verifier_bootstrap_resamples": 200,
+    "n_seeds": 20
+  },
+  "categories": {
+    "clean_fp": {
+      "count": 0,
+      "total": 20,
+      "rate": 0.0
+    }
+  },
+  "trials": [
+    {
+      "seed": 300,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 301,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 302,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 303,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 304,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 305,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 306,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 307,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 308,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 309,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 310,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 311,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 312,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 313,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 314,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 315,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 316,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 317,
+      "multiclass": false,
+      "flagged": false
+    },
+    {
+      "seed": 318,
+      "multiclass": true,
+      "flagged": false
+    },
+    {
+      "seed": 319,
+      "multiclass": false,
+      "flagged": false
+    }
+  ]
+}
