@@ -24,19 +24,84 @@ from modelmedic.data.settings_loader import AppSettings
 
 _LOGGER = logging.getLogger("modelmedic.llm")
 _BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]+", re.IGNORECASE)
-_KEY_PREFIX_RE = re.compile(r"\b(?:nvapi-|gsk_|sk-)[A-Za-z0-9._\-]+")
+_KEY_PREFIX_RE = re.compile(r"\b(?:nvapi-|gsk_|sk-|AIza)[A-Za-z0-9._\-]+")
+_QUERY_KEY_RE = re.compile(r"([?&](?:api_key|key)=)[^&\s\"']+", re.IGNORECASE)
+_HEADER_KEY_RE = re.compile(r"(x-api-key\s*:\s*)[^\s\"']+", re.IGNORECASE)
 _RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+_PROVIDER_BASE_URLS: dict[str, str] = {
+    "google_ai_studio": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "groq": "https://api.groq.com/openai/v1",
+    "nvidia_nim": "https://integrate.api.nvidia.com/v1",
+    "deepseek_flash": "https://api.deepseek.com/v1",
+    "ollama": "http://localhost:11434/v1",
+}
 
 
 def redact_secrets(text: str, secrets: Iterable[str] = ()) -> str:
-    """Replace any configured API keys or bearer tokens in `text` with `***`."""
+    """Replace any configured API keys, query keys, or bearer tokens in `text` with `***`."""
     cleaned = text
     for secret in secrets:
         if secret and len(secret) >= 4:
             cleaned = cleaned.replace(secret, "***")
     cleaned = _BEARER_RE.sub(r"\1***", cleaned)
+    cleaned = _HEADER_KEY_RE.sub(r"\1***", cleaned)
+    cleaned = _QUERY_KEY_RE.sub(r"\1***", cleaned)
     cleaned = _KEY_PREFIX_RE.sub("***", cleaned)
     return cleaned
+
+
+def resolve_provider_config(settings: AppSettings) -> LLMProviderConfig | None:
+    """Resolve primary `LLMProviderConfig` from `AppSettings` without hardcoding custom URLs."""
+    provider = settings.llm_provider
+    if provider in {"fake", "template"}:
+        if (
+            settings.llm_primary_api_key is not None
+            and settings.llm_primary_model.strip()
+            and settings.llm_primary_base_url.strip()
+        ):
+            return LLMProviderConfig(
+                name="primary",
+                base_url=settings.llm_primary_base_url.strip(),
+                model=settings.llm_primary_model.strip(),
+                api_key=settings.llm_primary_api_key,
+            )
+        return None
+
+    if provider == "openai_compatible":
+        base_url = settings.llm_base_url.strip() or settings.llm_primary_base_url.strip()
+        model = settings.llm_model.strip() or settings.llm_primary_model.strip()
+        api_key = settings.llm_api_key or settings.llm_primary_api_key
+        if base_url and model and api_key is not None and api_key.get_secret_value().strip():
+            return LLMProviderConfig(
+                name="openai_compatible",
+                base_url=base_url,
+                model=model,
+                api_key=api_key,
+            )
+        return None
+
+    if provider == "ollama":
+        base_url = settings.llm_base_url.strip() or _PROVIDER_BASE_URLS["ollama"]
+        model = settings.llm_model.strip() or settings.llm_primary_model.strip()
+        api_key = settings.llm_api_key or settings.llm_primary_api_key or SecretStr("ollama")
+        if base_url and model:
+            return LLMProviderConfig(name="ollama", base_url=base_url, model=model, api_key=api_key)
+        return None
+
+    preset_keys: dict[str, SecretStr | None] = {
+        "google_ai_studio": settings.google_ai_studio_api_key,
+        "groq": settings.groq_api_key,
+        "nvidia_nim": settings.nvidia_nim_api_key,
+        "deepseek_flash": settings.deepseek_api_key,
+    }
+    base_url = settings.llm_base_url.strip() or _PROVIDER_BASE_URLS.get(
+        provider, settings.llm_primary_base_url.strip()
+    )
+    model = settings.llm_model.strip() or settings.llm_primary_model.strip()
+    api_key = preset_keys.get(provider) or settings.llm_api_key or settings.llm_primary_api_key
+    if base_url and model and api_key is not None and api_key.get_secret_value().strip():
+        return LLMProviderConfig(name=provider, base_url=base_url, model=model, api_key=api_key)
+    return None
 
 
 class LLMProviderConfig(BaseModel):
@@ -173,18 +238,7 @@ class LLMClient:
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> LLMClient:
         """Construct an `LLMClient` strictly from validated `AppSettings`."""
-        primary_cfg: LLMProviderConfig | None = None
-        if (
-            settings.llm_primary_api_key is not None
-            and settings.llm_primary_model.strip()
-            and settings.llm_primary_base_url.strip()
-        ):
-            primary_cfg = LLMProviderConfig(
-                name="primary",
-                base_url=settings.llm_primary_base_url.strip(),
-                model=settings.llm_primary_model.strip(),
-                api_key=settings.llm_primary_api_key,
-            )
+        primary_cfg = resolve_provider_config(settings)
 
         fallback_cfg: LLMProviderConfig | None = None
         if (

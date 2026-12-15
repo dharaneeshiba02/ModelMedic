@@ -77,8 +77,20 @@ class AppSettings(BaseSettings):
     llm_max_tokens: int = Field(default=512, ge=16, le=8192)
     llm_rate_limit_rpm: int = Field(default=20, ge=1, le=600)
 
-    # Legacy/M1 provider switch fields (kept for backward compatibility)
-    llm_provider: str = Field(default="fake")
+    # Legacy/M1 & M3 provider switch fields
+    llm_provider: Literal[
+        "google_ai_studio",
+        "groq",
+        "nvidia_nim",
+        "deepseek_flash",
+        "ollama",
+        "openai_compatible",
+        "fake",
+        "template",
+    ] = Field(default="fake")
+    llm_base_url: str = Field(default="")
+    llm_model: str = Field(default="")
+    llm_api_key: SecretStr | None = None
     google_ai_studio_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
     nvidia_nim_api_key: SecretStr | None = None
@@ -171,18 +183,47 @@ class AppSettings(BaseSettings):
         """Backward-compatible alias for `database_url`."""
         return self.database_url
 
+    @field_validator("llm_provider", mode="before")
+    @classmethod
+    def _normalize_llm_provider(cls, value: Any) -> str:
+        return str(value).strip().lower()
+
     @model_validator(mode="after")
     def _validate_llm_when_enabled(self) -> AppSettings:
         if self.llm_enabled:
-            if not self.llm_primary_base_url.strip():
-                raise ValueError("llm_primary_base_url is required when llm_enabled=True")
-            if not self.llm_primary_model.strip():
-                raise ValueError("llm_primary_model is required when llm_enabled=True")
-            if (
-                self.llm_primary_api_key is None
-                or not self.llm_primary_api_key.get_secret_value().strip()
-            ):
-                raise ValueError("llm_primary_api_key is required when llm_enabled=True")
+            has_primary = (
+                bool(self.llm_primary_base_url.strip())
+                and bool(self.llm_primary_model.strip())
+                and self.llm_primary_api_key is not None
+                and bool(self.llm_primary_api_key.get_secret_value().strip())
+            )
+            has_generic = (
+                bool(self.llm_base_url.strip())
+                and bool(self.llm_model.strip())
+                and self.llm_api_key is not None
+                and bool(self.llm_api_key.get_secret_value().strip())
+            )
+            if self.llm_provider == "template":
+                pass
+            elif self.llm_provider == "openai_compatible":
+                if not (has_generic or has_primary):
+                    raise ValueError(
+                        "openai_compatible requires LLM_BASE_URL, LLM_MODEL, and LLM_API_KEY "
+                        "(or LLM_PRIMARY_*) when llm_enabled=True"
+                    )
+            elif self.llm_provider == "ollama":
+                if not (self.llm_model.strip() or self.llm_primary_model.strip()):
+                    raise ValueError("ollama requires LLM_MODEL (or LLM_PRIMARY_MODEL) when llm_enabled=True")
+            else:
+                if not self.llm_primary_base_url.strip():
+                    raise ValueError("llm_primary_base_url is required when llm_enabled=True")
+                if not self.llm_primary_model.strip():
+                    raise ValueError("llm_primary_model is required when llm_enabled=True")
+                if (
+                    self.llm_primary_api_key is None
+                    or not self.llm_primary_api_key.get_secret_value().strip()
+                ):
+                    raise ValueError("llm_primary_api_key is required when llm_enabled=True")
             has_fb_key = (
                 self.llm_fallback_api_key is not None
                 and bool(self.llm_fallback_api_key.get_secret_value().strip())
@@ -212,6 +253,9 @@ class AppSettings(BaseSettings):
             "llm_fallback_model": self.llm_fallback_model,
             "has_llm_fallback_api_key": self.llm_fallback_api_key is not None,
             "llm_provider": self.llm_provider,
+            "llm_base_url": self.llm_base_url,
+            "llm_model": self.llm_model,
+            "has_llm_api_key": self.llm_api_key is not None,
             "has_google_ai_studio_api_key": self.google_ai_studio_api_key is not None,
             "has_groq_api_key": self.groq_api_key is not None,
             "has_nvidia_nim_api_key": self.nvidia_nim_api_key is not None,
