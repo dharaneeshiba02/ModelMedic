@@ -115,6 +115,15 @@ def test_provider_resolution_including_ocrax_via_env(tmp_path: Path) -> None:
         ("fraction_unsupported", "Gain was two thirds.", False),
         ("derived_difference", "Net gain minus harm was 0.2480.", False),
         ("derived_ratio", "Doubled gain would be 50.6%.", False),
+        ("unparsed_hundred", "There were two hundred rows.", False),
+        ("unparsed_thousand", "Over a thousand samples changed.", False),
+        ("unparsed_million", "A million rows were scanned.", False),
+        ("unparsed_dozen", "A dozen features shifted.", False),
+        ("unparsed_double", "Accuracy was double the baseline.", False),
+        ("unparsed_triple", "Error rate was triple the target.", False),
+        ("unparsed_twice", "Gain was twice as high.", False),
+        ("unparsed_x_times", "Subgroup error was 3 times higher.", False),
+        ("unparsed_word_times", "Subgroup error was two times higher.", False),
     ],
 )
 def test_number_checker_examples_table(label: str, answer: str, expected_ok: bool) -> None:
@@ -122,12 +131,8 @@ def test_number_checker_examples_table(label: str, answer: str, expected_ok: boo
     assert res.ok is expected_ok, f"Case {label!r} failed: {res}"
 
 
-def test_number_checker_rejection_logs_and_falls_back(
-    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_number_checker_rejection_logs_and_falls_back(caplog: pytest.LogCaptureFixture) -> None:
     ev = _sample_evidence()
-    nc_logger = logging.getLogger("modelmedic.llm.number_checker")
-    monkeypatch.setattr(nc_logger, "disabled", False)
     with caplog.at_level(logging.WARNING, logger="modelmedic.llm.number_checker"):
         out = explain_run(
             ev,
@@ -138,7 +143,22 @@ def test_number_checker_rejection_logs_and_falls_back(
     assert out.provider == "template"
     assert out.number_check.ok is False
     assert "run_42" in out.text
-    assert any("number_checker" in r.name and "run_42" in r.message for r in caplog.records)
+    assert any("number_checker" in r.name and "run_42" in r.getMessage() for r in caplog.records)
+
+
+def test_alembic_keeps_number_checker_logger_enabled(tmp_path: Path) -> None:
+    from alembic import command
+    from modelmedic.db.engine import build_alembic_config
+
+    nc_logger = logging.getLogger("modelmedic.llm.number_checker")
+    root_logger = logging.getLogger()
+    saved_handlers = list(root_logger.handlers)
+    try:
+        cfg = build_alembic_config(f"sqlite:///{(tmp_path / 'alembic_log_check.db').as_posix()}")
+        command.upgrade(cfg, "head")
+        assert nc_logger.disabled is False
+    finally:
+        root_logger.handlers = saved_handlers
 
 
 def test_retry_once_then_template_fallback_on_429_and_5xx(

@@ -98,6 +98,11 @@ _WORD_PCT_RE = re.compile(
     + r"))?\s+percent\b",
     re.IGNORECASE,
 )
+_UNPARSED_QUANTITY_RE = re.compile(
+    r"\b(?:hundred|thousand|million|billion|trillion|dozen|double|doubled|triple|tripled|"
+    r"quadruple|twice|thrice|(?:two|three|four|five|six|seven|eight|nine|ten|\d+)\s+times)\b",
+    re.IGNORECASE,
+)
 
 
 class NumberCheckResult(BaseModel):
@@ -207,6 +212,12 @@ def check_numbers(answer: str, evidence: EvidenceBlock | str) -> NumberCheckResu
     for full, val, is_pct, decimals in ans_tokens:
         if not _matches_evidence(val, is_pct, decimals, ev_tokens):
             unsupported.append(full)
+
+    ev_lower = ev_text.lower()
+    for m in _UNPARSED_QUANTITY_RE.finditer(answer):
+        phrase = m.group(0)
+        if phrase.lower() not in ev_lower and phrase not in unsupported:
+            unsupported.append(phrase)
 
     if unsupported:
         return NumberCheckResult(
