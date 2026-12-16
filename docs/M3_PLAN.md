@@ -54,7 +54,7 @@
 - **User Terminal Commands:** None required (optional `scripts/llm_smoke.py` for live provider check).
 
 ### M3-B: LangGraph 6-Agent Workflow & Topologies
-- **Goal:** Implement `Inspector`, `Investigator`, `Strategist`, `Fixer`, `Verifier`, and `Chat Assistant` in LangGraph emitting real `RunEvent`s to `EventBus`, supporting `plain_loop`, `sequential_6`, and `parallel_critic`. **`Strategist` only explains the chooser's choice and never selects or reranks repairs.**
+- **Goal:** Implement `Inspector`, `Investigator`, `Strategist`, `Fixer`, `Verifier`, and `Chat Assistant` in LangGraph emitting real `RunEvent`s to `EventBus`, supporting `plain_loop`, `sequential_6`, and `parallel_critic` (where `Critic` and a validation-only non-target group harm + finite-prediction check run in parallel and join before `Verifier`). **`Strategist` only explains the chooser's choice and never selects or reranks repairs.**
 - **Files:**
   - Create: `src/modelmedic/agents/__init__.py`, `src/modelmedic/agents/state.py`, `src/modelmedic/agents/events.py`, `src/modelmedic/agents/nodes.py`, `src/modelmedic/agents/graph.py`, `tests/test_agents.py`
   - Modify: `src/modelmedic/pipeline/run_loop.py` (optional topology dispatch hook)

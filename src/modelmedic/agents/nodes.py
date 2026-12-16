@@ -410,7 +410,7 @@ def critic_node(state: AgentWorkflowState) -> dict[str, Any]:
 
 
 def secondary_validation_node(state: AgentWorkflowState) -> dict[str, Any]:
-    """Second deterministic VALIDATION sanity check for `parallel_critic` before Verifier."""
+    """Validation-only non-target group harm + finite-prediction check for `parallel_critic`."""
     em = _emitter(state)
     best_res = state.get("best_res")
     if best_res is None or best_res.candidate_adapter is None:
@@ -429,15 +429,47 @@ def secondary_validation_node(state: AgentWorkflowState) -> dict[str, Any]:
         if meta_feats
         else [c for c in val_df.columns if c not in {"_mm_row_id", state["settings"].target_column}]
     )
-    preds = np.asarray(best_res.candidate_adapter.predict(val_df[feat_cols]))
-    ok = len(preds) == len(val_df) and not np.any(np.isnan(preds.astype(float)))
-    reason = "Validation predictions finite and non-empty." if ok else "Invalid candidate predictions."
+    cand_preds = np.asarray(best_res.candidate_adapter.predict(val_df[feat_cols]))
+    orig_preds = np.asarray(state["adapter"].predict(val_df[feat_cols]))
+    if len(cand_preds) != len(val_df) or np.any(np.isnan(cand_preds.astype(float))):
+        reason = "Invalid or non-finite candidate predictions on VALIDATION."
+        em.emit("Critic", RunEventType.STOP_TRIGGERED, "failed", reason, payload={"secondary_val_passed": False})
+        return {"secondary_val_passed": False, "secondary_val_reason": reason}
+
+    y_val = val_df[state["settings"].target_column].to_numpy()
+    target_group = state.get("resolved_target_group")
+    tol = state["app_settings"].verifier_max_harm_tolerance
+    min_n = state["app_settings"].detector_min_group_size
+    worst_drop = 0.0
+    worst_grp = ""
+    for col in state["settings"].sensitive_columns:
+        if col not in val_df.columns:
+            continue
+        col_vals = val_df[col].astype(str)
+        for gval in col_vals.unique():
+            gkey = f"{col}={gval}"
+            if target_group and gkey == target_group:
+                continue
+            mask = (col_vals == gval).to_numpy()
+            if int(np.sum(mask)) < min_n:
+                continue
+            drop = float(np.mean(y_val[mask] == orig_preds[mask]) - np.mean(y_val[mask] == cand_preds[mask]))
+            if drop > worst_drop:
+                worst_drop = drop
+                worst_grp = gkey
+
+    ok = worst_drop <= tol
+    reason = (
+        f"Validation non-target harm check passed (max_drop={worst_drop:.4f} <= {tol:.4f})."
+        if ok
+        else f"Validation non-target harm veto on {worst_grp} (drop={worst_drop:.4f} > {tol:.4f})."
+    )
     em.emit(
         "Critic",
         RunEventType.DIAGNOSTIC_RESULT if ok else RunEventType.STOP_TRIGGERED,
         "succeeded" if ok else "failed",
         reason,
-        payload={"secondary_val_passed": ok},
+        payload={"secondary_val_passed": ok, "val_non_target_max_drop": round(worst_drop, 6)},
     )
     return {"secondary_val_passed": ok, "secondary_val_reason": reason}
 

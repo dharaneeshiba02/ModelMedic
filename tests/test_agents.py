@@ -158,7 +158,44 @@ def test_all_three_topologies_events_and_idempotency(tmp_path: Path) -> None:
 
         ledger = VaultAccess(ledger_path=app.data_dir / "vault_ledger.db")
         reads_for_run = [e for e in ledger.audit_log if e.run_id == str(idx)]
-        assert len(reads_for_run) <= 1
+        if res.verification_result is not None:
+            assert len(reads_for_run) == 1
+        else:
+            assert len(reads_for_run) == 0
+
+
+def test_plain_loop_and_sequential_6_topology_parity(tmp_path: Path) -> None:
+    """plain_loop and sequential_6 must select the same repair and produce identical VerificationResult."""
+    adapter, manifest, ds_settings, app = _build_synthetic_scenario(tmp_path, noisy=True)
+    res_plain = run_agent_workflow(
+        adapter,
+        manifest,
+        ds_settings,
+        run_id="parity_plain",
+        topology="plain_loop",
+        app_settings=app,
+        seed=42,
+    )
+    res_seq = run_agent_workflow(
+        adapter,
+        manifest,
+        ds_settings,
+        run_id="parity_seq6",
+        topology="sequential_6",
+        app_settings=app,
+        seed=42,
+    )
+    assert res_plain.submitted_candidate_id == res_seq.submitted_candidate_id
+    assert res_plain.status == res_seq.status
+    if res_plain.verification_result is not None:
+        assert res_seq.verification_result is not None
+        assert res_plain.verification_result.accepted == res_seq.verification_result.accepted
+        assert res_plain.verification_result.targeted_gain == res_seq.verification_result.targeted_gain
+        assert res_plain.verification_result.harm_elsewhere == res_seq.verification_result.harm_elsewhere
+        assert res_plain.verification_result.reason == res_seq.verification_result.reason
+        ledger = VaultAccess(ledger_path=app.data_dir / "vault_ledger.db")
+        assert len([e for e in ledger.audit_log if e.run_id == "parity_plain"]) == 1
+        assert len([e for e in ledger.audit_log if e.run_id == "parity_seq6"]) == 1
 
 
 def test_strategist_never_alters_chooser_action_and_verifier_never_calls_llm(
