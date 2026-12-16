@@ -12,6 +12,19 @@ from modelmedic.pipeline.run_loop import redact_sensitive_text
 from modelmedic.types import RunEventType
 
 
+def _sanitize_payload_value(value: Any, app_settings: AppSettings) -> Any:
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_payload_value(item, app_settings) for item in value]
+    if isinstance(value, dict):
+        return {
+            str(k): _sanitize_payload_value(v, app_settings)
+            for k, v in value.items()
+        }
+    return redact_sensitive_text(str(value), app_settings=app_settings)
+
+
 class AgentEventEmitter:
     """Thread-safe monotonic event emitter for agent nodes (no secrets, no raw rows)."""
 
@@ -47,10 +60,7 @@ class AgentEventEmitter:
         clean_payload: dict[str, Any] = {"agent_status": status}
         if payload:
             for k, v in payload.items():
-                if isinstance(v, (int, float, bool)) or v is None:
-                    clean_payload[k] = v
-                else:
-                    clean_payload[k] = redact_sensitive_text(str(v), app_settings=self._app_settings)
+                clean_payload[k] = _sanitize_payload_value(v, self._app_settings)
 
         with self._lock:
             self._seq_no += 1
