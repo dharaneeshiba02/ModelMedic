@@ -423,3 +423,38 @@ def test_in_process_smoke_demo_noisy_labels_sequential_6(tmp_path: Path) -> None
         seqs = [int(ev["seq_no"]) for ev in seen_events]
         assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs)
     eng.dispose()
+
+
+def test_scenarios_include_large_variants_and_accepted_demo_top_features_list(tmp_path: Path) -> None:
+    """Verify GET /api/scenarios lists large variants and demo_noisy_labels_large is accepted with list top_features."""
+    app, eng = _test_app_and_engine(tmp_path)
+    app.state.app_settings = app.state.app_settings.model_copy(update={"chooser_max_attempts": 3})
+    with TestClient(app) as client:
+        sc_res = client.get("/api/scenarios")
+        assert sc_res.status_code == 200
+        ids = {item["scenario_id"] for item in sc_res.json()["items"]}
+        assert {
+            "demo_noisy_labels",
+            "demo_subgroup_drop",
+            "demo_data_shift",
+            "demo_clean_control",
+            "demo_noisy_labels_large",
+            "demo_subgroup_drop_large",
+            "demo_data_shift_large",
+        } <= ids
+
+        start = client.post(
+            "/api/runs",
+            json={"scenario_id": "demo_noisy_labels_large", "topology": "sequential_6", "seed": 42},
+        )
+        assert start.status_code == 202
+        rid = start.json()["run_id"]
+        detail = _wait_for_run_finish(client, rid, timeout_sec=60.0)
+        assert detail["status"] == "awaiting_approval"
+        assert detail["verification_result"]["accepted"] is True
+
+        evs = client.get(f"/api/runs/{rid}/events/poll", params={"after_seq": 0}).json()["events"]
+        diag_events = [e for e in evs if e["event_type"] == "diagnostic_result" and "top_features" in e["payload"]]
+        assert diag_events
+        assert isinstance(diag_events[0]["payload"]["top_features"], list)
+    eng.dispose()
