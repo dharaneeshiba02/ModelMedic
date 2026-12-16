@@ -1,4 +1,7 @@
-"""FastAPI application factory, /health endpoint, and strict local CORS."""
+"""FastAPI application factory, /health endpoint, safe error handler, and local CORS.
+
+Local demo mode: no authentication is required for local localhost/127.0.0.1 use.
+"""
 
 from __future__ import annotations
 
@@ -7,8 +10,9 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, text
 
 from modelmedic import __version__
@@ -20,6 +24,7 @@ from modelmedic.api import (
     routes_runs,
 )
 from modelmedic.api.event_bus import EventBus
+from modelmedic.data.settings_loader import AppSettings
 from modelmedic.db.engine import get_engine
 
 
@@ -38,8 +43,9 @@ def create_app(
     engine: Engine | None = None,
     event_bus: EventBus | None = None,
     frontend_origin: str | None = None,
+    app_settings: AppSettings | None = None,
 ) -> FastAPI:
-    """Create the FastAPI application bound to a local frontend origin and real EventBus."""
+    """Create the FastAPI application bound to local frontend origins and a real EventBus."""
 
     @asynccontextmanager
     async def _lifespan(app_instance: FastAPI) -> AsyncGenerator[None, None]:
@@ -48,13 +54,22 @@ def create_app(
             if app_instance.state.event_bus.engine is None:
                 app_instance.state.event_bus = EventBus(engine=app_instance.state.engine)
         yield
+        ex = getattr(app_instance.state, "run_executor", None)
+        if ex is not None:
+            ex.shutdown(wait=True)
 
     app = FastAPI(title="ModelMedic API", version=__version__, lifespan=_lifespan)
-    origin = frontend_origin or os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+    env_origin = os.getenv("FRONTEND_ORIGIN", "").strip()
+    if frontend_origin:
+        origins = [o.strip() for o in frontend_origin.split(",") if o.strip()]
+    elif env_origin:
+        origins = [o.strip() for o in env_origin.split(",") if o.strip()]
+    else:
+        origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[origin],
+        allow_origins=origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],
@@ -62,6 +77,11 @@ def create_app(
 
     app.state.engine = engine
     app.state.event_bus = event_bus or EventBus(engine=engine)
+    app.state.app_settings = app_settings
+
+    @app.exception_handler(Exception)
+    async def _safe_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=500, content={"detail": "Internal server error."})
 
     @app.get("/health")
     def health() -> dict[str, Any]:
