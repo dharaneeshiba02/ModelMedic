@@ -207,6 +207,20 @@ Headline measurements from the `99`-scenario G1 benchmark (`benchmark_runs_mediu
 
 Local demo mode requires **no authentication** and binds CORS to `http://localhost:5173` and `http://127.0.0.1:5173` by default (`FRONTEND_ORIGIN` overrides). MySQL 8 (`DATABASE_URL`) is required at runtime.
 
+### Running Backend + Frontend Demo UI
+
+```powershell
+# Terminal 1: FastAPI backend (port 8000)
+uvicorn modelmedic.api.main:app --host 127.0.0.1 --port 8000
+
+# Terminal 2: React + Vite demo UI (port 5173; optional VITE_API_BASE_URL, default http://127.0.0.1:8000)
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173` (or `http://localhost:5173`) to use the four cut-line views (**Start Run**, **Live Agent Steps**, **Chat**, **Changes**).
+
 ```powershell
 # Start the FastAPI server
 uvicorn modelmedic.api.main:app --host 127.0.0.1 --port 8000
