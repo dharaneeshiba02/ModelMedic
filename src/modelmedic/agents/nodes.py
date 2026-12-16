@@ -517,7 +517,14 @@ def verifier_node(state: AgentWorkflowState) -> dict[str, Any]:
         if repo is not None and int_run_id is not None:
             run_row = repo.get_run(int_run_id)
             if run_row is not None:
-                run_row.status = status.value
+                if status == PipelineStatus.ACCEPTED_AWAITING_APPROVAL:
+                    run_row.status = "awaiting_approval"
+                elif status == PipelineStatus.NO_FAILURE_DETECTED:
+                    run_row.status = "completed"
+                elif status == PipelineStatus.FAILED:
+                    run_row.status = "failed"
+                else:
+                    run_row.status = "no_safe_repair"
                 run_row.accepted_repair = submitted_id if (ver is not None and ver.accepted) else None
                 run_row.final_metrics_json = {
                     "_input_fingerprint": state["input_fp"],

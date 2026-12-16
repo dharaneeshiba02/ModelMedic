@@ -5,13 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from modelmedic.db.models import (
     Approval,
     AuditLog,
     BenchmarkRunResult,
+    ChatMessage,
     ChooserVersion,
     Dataset,
     ModelRecord,
@@ -320,3 +321,62 @@ class Repository:
         if benchmark_id is not None:
             stmt = stmt.where(BenchmarkRunResult.benchmark_id == benchmark_id)
         return list(self.session.scalars(stmt))
+
+    def list_runs(self, *, limit: int = 20, offset: int = 0) -> tuple[list[Run], int]:
+        total = self.session.scalar(select(func.count()).select_from(Run)) or 0
+        stmt = select(Run).order_by(Run.id.desc()).limit(limit).offset(offset)
+        return list(self.session.scalars(stmt)), total
+
+    def list_models(self, *, limit: int = 20, offset: int = 0) -> tuple[list[ModelRecord], int]:
+        total = self.session.scalar(select(func.count()).select_from(ModelRecord)) or 0
+        stmt = select(ModelRecord).order_by(ModelRecord.id.desc()).limit(limit).offset(offset)
+        return list(self.session.scalars(stmt)), total
+
+    def save_chat_message(
+        self,
+        *,
+        run_id: int,
+        role: str,
+        provider: str | None,
+        content: str,
+        numbers_verified: bool,
+    ) -> ChatMessage:
+        msg = ChatMessage(
+            run_id=run_id,
+            role=role,
+            provider=provider,
+            content=content,
+            numbers_verified=numbers_verified,
+        )
+        self.session.add(msg)
+        self.session.flush()
+        return msg
+
+    def list_chat_messages(
+        self, run_id: int, *, limit: int = 50, offset: int = 0
+    ) -> tuple[list[ChatMessage], int]:
+        total = (
+            self.session.scalar(
+                select(func.count()).select_from(ChatMessage).where(ChatMessage.run_id == run_id)
+            )
+            or 0
+        )
+        stmt = (
+            select(ChatMessage)
+            .where(ChatMessage.run_id == run_id)
+            .order_by(ChatMessage.id.asc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.session.scalars(stmt)), total
+
+    def list_benchmark_run_results_paginated(
+        self, *, benchmark_id: str | None = None, limit: int = 50, offset: int = 0
+    ) -> tuple[list[BenchmarkRunResult], int]:
+        count_stmt = select(func.count()).select_from(BenchmarkRunResult)
+        stmt = select(BenchmarkRunResult).order_by(BenchmarkRunResult.id.asc())
+        if benchmark_id is not None:
+            count_stmt = count_stmt.where(BenchmarkRunResult.benchmark_id == benchmark_id)
+            stmt = stmt.where(BenchmarkRunResult.benchmark_id == benchmark_id)
+        total = self.session.scalar(count_stmt) or 0
+        return list(self.session.scalars(stmt.limit(limit).offset(offset))), total
