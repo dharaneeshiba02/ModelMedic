@@ -321,3 +321,105 @@ def test_startup_marks_interrupted_runs_failed_with_event(tmp_path: Path) -> Non
             assert events[-1]["event_type"] == RunEventType.RUN_FAILED.value
             assert "interrupted" in events[-1]["status_text"].lower()
     eng.dispose()
+
+
+def test_real_lifespan_initializes_engine_recovers_runs_and_shuts_down(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exercise create_app(engine=None) through the real lifespan (EventBus.engine, recovery, shutdown)."""
+    import modelmedic.api.main as main_mod
+
+    db_url = f"sqlite:///{(tmp_path / 'real_lifespan.db').as_posix()}"
+    command.upgrade(build_alembic_config(db_url), "head")
+    eng = get_engine(db_url=db_url)
+
+    with get_session(engine=eng) as session:
+        repo = Repository(session)
+        ds = repo.create_dataset(
+            name="ds_life",
+            source="sklearn",
+            parquet_path="ds.parquet",
+            row_count=100,
+            col_count=3,
+            settings_json={},
+        )
+        mdl = repo.create_model(
+            dataset_id=ds.id,
+            name="m_life",
+            model_family="sklearn",
+            adapter_level="refittable",
+            task_type="classification",
+            artifact_path="m.joblib",
+            library_versions_json={},
+        )
+        r_run = repo.create_run(dataset_id=ds.id, model_id=mdl.id, status="running")
+        r_q = repo.create_run(dataset_id=ds.id, model_id=mdl.id, status="queued")
+        run_id_running, run_id_queued = r_run.id, r_q.id
+
+    monkeypatch.setattr(main_mod, "get_engine", lambda: eng)
+    app = create_app(engine=None)
+    assert app.state.event_bus.engine is None
+
+    with TestClient(app) as client:
+        assert app.state.engine is eng
+        assert app.state.event_bus.engine is eng
+        assert client.get("/health").json()["db_reachable"] is True
+        sc = client.get("/api/scenarios")
+        assert sc.status_code == 200
+        assert sc.json()["total"] >= 4
+
+        for rid in (run_id_running, run_id_queued):
+            detail = client.get(f"/api/runs/{rid}")
+            assert detail.status_code == 200
+            assert detail.json()["status"] == "failed"
+            evs = client.get(f"/api/runs/{rid}/events/poll", params={"after_seq": 0}).json()["events"]
+            assert len(evs) == 1
+            assert evs[0]["event_type"] == RunEventType.RUN_FAILED.value
+
+        # Also start a quick run so shutdown of run_executor runs with a real pool
+        st = client.post(
+            "/api/runs",
+            json={"scenario_id": "demo_clean_control", "topology": "plain_loop", "seed": 42},
+        )
+        assert st.status_code == 202
+    # Lifespan exit shuts down executor cleanly
+    assert app.state.run_executor._shutdown is True
+    eng.dispose()
+
+
+def test_in_process_smoke_demo_noisy_labels_sequential_6(tmp_path: Path) -> None:
+    """In-process smoke test: POST demo_noisy_labels (sequential_6), poll /events/poll to completion."""
+    app, eng = _test_app_and_engine(tmp_path)
+    with TestClient(app) as client:
+        start = client.post(
+            "/api/runs",
+            json={"scenario_id": "demo_noisy_labels", "topology": "sequential_6", "seed": 42},
+        )
+        assert start.status_code == 202
+        run_id = start.json()["run_id"]
+
+        seen_events: list[dict] = []
+        after_seq = 0
+        deadline = time.monotonic() + 45.0
+        terminal_status = ""
+        closed = False
+        while time.monotonic() < deadline:
+            poll = client.get(f"/api/runs/{run_id}/events/poll", params={"after_seq": after_seq})
+            assert poll.status_code == 200
+            body = poll.json()
+            batch = body["events"]
+            if batch:
+                seen_events.extend(batch)
+                after_seq = batch[-1]["seq_no"]
+            terminal_status = body["run_status"]
+            closed = body["closed"]
+            if closed and terminal_status not in {"queued", "running"}:
+                break
+            time.sleep(0.05)
+
+        assert closed is True
+        assert terminal_status in {"completed", "awaiting_approval", "no_safe_repair"}
+        assert len(seen_events) >= 3
+        seqs = [int(ev["seq_no"]) for ev in seen_events]
+        assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs)
+    eng.dispose()
