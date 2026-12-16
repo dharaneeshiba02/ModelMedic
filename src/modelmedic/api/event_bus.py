@@ -36,7 +36,13 @@ class EventBus:
         """Record a real backend event, persist to `steps` if DB-backed, and notify subscribers."""
         body = payload or {}
         with self._lock:
-            seq_no = len(self._events[run_id]) + 1
+            if not self._events[run_id] and self._engine is not None:
+                with get_session(engine=self._engine) as session:
+                    existing_steps = Repository(session).list_steps(run_id)
+                    base_seq = max((s.seq_no for s in existing_steps), default=0)
+            else:
+                base_seq = max((ev.seq_no for ev in self._events[run_id]), default=0)
+            seq_no = base_seq + 1
             event = RunEvent(
                 run_id=run_id,
                 seq_no=seq_no,
@@ -83,7 +89,7 @@ class EventBus:
         """Return recorded events for `run_id` with `seq_no > after_seq`."""
         with self._lock:
             cached = [ev for ev in self._events[run_id] if ev.seq_no > after_seq]
-        if cached or self._engine is None:
+        if self._engine is None:
             return cached
         with get_session(engine=self._engine) as session:
             steps = Repository(session).list_steps(run_id)

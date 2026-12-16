@@ -8,12 +8,13 @@ from __future__ import annotations
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select, text
 
 from modelmedic import __version__
 from modelmedic.api import (
@@ -25,7 +26,9 @@ from modelmedic.api import (
 )
 from modelmedic.api.event_bus import EventBus
 from modelmedic.data.settings_loader import AppSettings
-from modelmedic.db.engine import get_engine
+from modelmedic.db.engine import get_engine, get_session
+from modelmedic.db.models import Run
+from modelmedic.types import RunEventType
 
 
 def _check_db_reachable(engine: Engine | None) -> bool:
@@ -37,6 +40,24 @@ def _check_db_reachable(engine: Engine | None) -> bool:
         return True
     except Exception:
         return False
+
+
+def _recover_interrupted_runs(engine: Engine, event_bus: EventBus) -> None:
+    """Mark any queued/running runs left from a prior process as failed with a clear event."""
+    msg = "Run interrupted by API restart before completion."
+    interrupted_ids: list[int] = []
+    with get_session(engine=engine) as session:
+        stale = list(
+            session.scalars(select(Run).where(Run.status.in_(("queued", "running"))))
+        )
+        now = datetime.now(UTC)
+        for run in stale:
+            run.status = "failed"
+            run.finished_at = now
+            run.final_metrics_json = {**(run.final_metrics_json or {}), "error": msg}
+            interrupted_ids.append(run.id)
+    for rid in interrupted_ids:
+        event_bus.emit(rid, "System", RunEventType.RUN_FAILED, msg)
 
 
 def create_app(
@@ -53,6 +74,8 @@ def create_app(
             app_instance.state.engine = get_engine()
             if app_instance.state.event_bus.engine is None:
                 app_instance.state.event_bus = EventBus(engine=app_instance.state.engine)
+        if app_instance.state.engine is not None:
+            _recover_interrupted_runs(app_instance.state.engine, app_instance.state.event_bus)
         yield
         ex = getattr(app_instance.state, "run_executor", None)
         if ex is not None:
