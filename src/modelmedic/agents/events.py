@@ -29,9 +29,7 @@ class AgentEventEmitter:
         self._repo = repo
         self._lock = threading.Lock()
         self._seq_no = 0
-        self._bus_persists_steps = (
-            event_bus is not None and getattr(event_bus, "_engine", None) is not None
-        )
+        self._bus_persists_steps = event_bus is not None and event_bus.engine is not None
 
     def emit(
         self,

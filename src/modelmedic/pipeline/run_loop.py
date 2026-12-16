@@ -332,7 +332,7 @@ def run_repair_pipeline(
         )
 
     seq_counter = 0
-    bus_persists_steps = event_bus is not None and getattr(event_bus, "_engine", None) is not None
+    bus_persists_steps = event_bus is not None and event_bus.engine is not None
 
     def _emit(
         agent: str,

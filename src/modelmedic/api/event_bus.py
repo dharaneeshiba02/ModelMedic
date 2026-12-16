@@ -24,6 +24,11 @@ class EventBus:
         self._closed: set[int] = set()
         self._subscribers: dict[int, list[tuple[asyncio.AbstractEventLoop, asyncio.Queue[RunEvent | None]]]] = defaultdict(list)
 
+    @property
+    def engine(self) -> Engine | None:
+        """Read-only SQLAlchemy engine bound to this EventBus, if DB-backed."""
+        return self._engine
+
     def emit(
         self,
         run_id: int,

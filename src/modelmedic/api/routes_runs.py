@@ -181,7 +181,7 @@ def start_run(body: StartRunRequest, request: Request) -> StartRunResponse:
     engine = get_db_engine(request)
     app_settings = get_app_settings(request)
     event_bus: EventBus = request.app.state.event_bus
-    if event_bus._engine is None:
+    if event_bus.engine is None:
         event_bus = EventBus(engine=engine)
         request.app.state.event_bus = event_bus
 
