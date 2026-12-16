@@ -7,7 +7,7 @@ Base commit: 00dd407 (merge of PR #2 / M2 final e9e44e8)
 ## Group Checklist (In Order)
 
 - [x] **Cleanup (`OD-4`)** — Delete vendored `.agents/plugins/ponytail/` in a separate commit (`47a3d17`)
-- [x] **M3-A** — LLM grounding, number checker, provider switch (`"ocrax"` via `openai_compatible`), static import guard, `D-M3-01`, `AGENTS.md` & `llm-rules.md` provider lists (`tests/test_llm_grounding.py`)
+- [x] **M3-A** — LLM grounding, number checker, provider switch (`"ocrax"` via `openai_compatible`), static import guard, `D-M3-01`, `AGENTS.md` & `llm-rules.md` provider lists (`tests/test_llm_grounding.py`, hardened: spelled-out/fractions, derived rejection, hostile input sanitization, full `src/` static guard)
 - [ ] **M3-B** — LangGraph 6-agent workflow & topologies (`agents/`, `Strategist` explain-only, `tests/test_agents.py`)
 - [ ] **M3-C** — FastAPI real routes, grounded chat & SSE/poll (`api/routes_*.py`, `db/repository.py`, `tests/test_api_sse.py`, `tests/test_e2e_m3.py`)
 - [ ] **M3-D1 (Demo Cut Line)** — `frontend/` core 4 views (`StartRun`, `LiveAgentSteps`, `Chat`, `Changes`) + SSE/poll client
