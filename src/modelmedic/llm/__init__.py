@@ -20,6 +20,7 @@ from modelmedic.llm.grounding import (
     build_grounded_messages,
     format_evidence_text,
     render_template_explanation,
+    sanitize_untrusted_text,
 )
 from modelmedic.llm.number_checker import (
     GroundedExplainResult,
@@ -47,5 +48,6 @@ __all__ = [
     "redact_secrets",
     "render_template_explanation",
     "resolve_provider_config",
+    "sanitize_untrusted_text",
     "verify_and_fallback",
 ]
