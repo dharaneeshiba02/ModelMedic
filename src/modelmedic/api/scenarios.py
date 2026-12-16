@@ -41,7 +41,7 @@ DEMO_SCENARIOS: dict[str, DemoScenarioSpec] = {
         model_family="logreg",
         severity=0.25,
         n_rows=360,
-        description="Synthetic binary classification with 25% uniform label noise on TRAIN.",
+        description="Small (360-row) synthetic binary classification with 25% uniform label noise on TRAIN.",
     ),
     "demo_subgroup_drop": DemoScenarioSpec(
         scenario_id="demo_subgroup_drop",
@@ -50,7 +50,7 @@ DEMO_SCENARIOS: dict[str, DemoScenarioSpec] = {
         model_family="hist_gbm",
         severity=0.35,
         n_rows=360,
-        description="Synthetic binary classification with localized subgroup=B label corruption.",
+        description="Small (360-row) synthetic binary classification with localized subgroup=B label corruption.",
     ),
     "demo_data_shift": DemoScenarioSpec(
         scenario_id="demo_data_shift",
@@ -59,7 +59,7 @@ DEMO_SCENARIOS: dict[str, DemoScenarioSpec] = {
         model_family="logreg",
         severity=0.50,
         n_rows=360,
-        description="Synthetic binary classification with covariate tilt shift on VALIDATION.",
+        description="Small (360-row) synthetic binary classification with covariate tilt shift on VALIDATION.",
     ),
     "demo_clean_control": DemoScenarioSpec(
         scenario_id="demo_clean_control",
@@ -68,7 +68,34 @@ DEMO_SCENARIOS: dict[str, DemoScenarioSpec] = {
         model_family="logreg",
         severity=0.0,
         n_rows=360,
-        description="Clean synthetic control dataset with zero injected failures.",
+        description="Small (360-row) clean synthetic control dataset with zero injected failures.",
+    ),
+    "demo_noisy_labels_large": DemoScenarioSpec(
+        scenario_id="demo_noisy_labels_large",
+        title="Noisy Labels — Large (30% uniform, 4,000 rows)",
+        failure_family="noisy_labels",
+        model_family="logreg",
+        severity=0.30,
+        n_rows=4000,
+        description="Large (4,000-row, ~800-row holdout) binary classification with 30% uniform label noise on TRAIN for powered verification.",
+    ),
+    "demo_subgroup_drop_large": DemoScenarioSpec(
+        scenario_id="demo_subgroup_drop_large",
+        title="Subgroup Drop — Large (grp=B flip 0.35, 4,000 rows)",
+        failure_family="subgroup_drop",
+        model_family="hist_gbm",
+        severity=0.35,
+        n_rows=4000,
+        description="Large (4,000-row, ~400-row holdout per group) binary classification with localized subgroup=B label corruption.",
+    ),
+    "demo_data_shift_large": DemoScenarioSpec(
+        scenario_id="demo_data_shift_large",
+        title="Covariate Shift — Large (tilt 0.60, 4,000 rows)",
+        failure_family="data_shift",
+        model_family="logreg",
+        severity=0.60,
+        n_rows=4000,
+        description="Large (4,000-row, ~800-row holdout) binary classification with covariate tilt shift on VALIDATION.",
     ),
 }
 
