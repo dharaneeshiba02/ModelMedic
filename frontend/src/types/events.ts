@@ -1,0 +1,184 @@
+export type AgentTopology = "plain_loop" | "sequential_6" | "parallel_critic";
+
+export type RunEventType =
+  | "run_started"
+  | "detector_progress"
+  | "detector_result"
+  | "diagnostic_result"
+  | "chooser_selected"
+  | "repair_started"
+  | "repair_attempt_result"
+  | "verifier_result"
+  | "stop_triggered"
+  | "run_finished"
+  | "run_failed";
+
+export interface RunEventPayload {
+  agent_status?: "started" | "succeeded" | "failed" | string;
+  top_features?: string[];
+  [key: string]: unknown;
+}
+
+export interface RunEvent {
+  run_id: number;
+  seq_no: number;
+  timestamp: string;
+  agent: string;
+  event_type: RunEventType;
+  status_text: string;
+  progress: { current: number; total: number } | null;
+  payload: RunEventPayload;
+}
+
+export interface ScenarioItem {
+  scenario_id: string;
+  title: string;
+  failure_family: string;
+  model_family: string;
+  severity: number;
+  n_rows: number;
+  description: string;
+}
+
+export interface ScenarioListResponse {
+  items: ScenarioItem[];
+  total: number;
+}
+
+export interface StartRunRequest {
+  scenario_id: string;
+  topology: AgentTopology;
+  seed?: number;
+}
+
+export interface StartRunResponse {
+  run_id: number;
+  scenario_id: string;
+  topology: AgentTopology;
+  status: string;
+}
+
+export interface RunListItem {
+  run_id: number;
+  dataset_id: number;
+  model_id: number;
+  topology: string;
+  status: string;
+  accepted_repair: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface RunListResponse {
+  items: RunListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface VerificationResult {
+  accepted: boolean;
+  reason: string;
+  targeted_gain: number;
+  harm_elsewhere: number;
+  confidence_interval: { lower: number; upper: number } | null;
+  run_id: string;
+  vault_before: Record<string, number>;
+  vault_after: Record<string, number>;
+  cached?: boolean;
+}
+
+export interface ChangesSummaryResponse {
+  run_id: number;
+  status: string;
+  submitted_candidate_id: string | null;
+  accepted: boolean;
+  targeted_gain: number | null;
+  harm_elsewhere: number | null;
+  reason: string;
+  group_metrics_before: Record<string, number>;
+  group_metrics_after: Record<string, number>;
+}
+
+export interface ApprovalInfo {
+  decision: "pending" | "approved" | "rejected" | string;
+  reviewer?: string | null;
+  notes?: string | null;
+  decided_at?: string | null;
+}
+
+export interface FindingSummary {
+  failure_type: string;
+  severity: number;
+  confidence: number;
+  affected_group?: string | null;
+  sample_size?: number;
+  recommended_action?: string;
+  evidence_numbers?: Record<string, unknown>;
+  suspect_row_ids?: number[];
+  [key: string]: unknown;
+}
+
+export interface RunDetailResponse {
+  run_id: number;
+  status: string;
+  display_status?: string;
+  approval?: ApprovalInfo | null;
+  topology: string;
+  accepted_repair: string | null;
+  findings: FindingSummary[];
+  diagnosis: Record<string, unknown>;
+  attempts: Array<Record<string, unknown>>;
+  verification_result: VerificationResult | null;
+  changes: ChangesSummaryResponse;
+  stop_reason: string;
+  total_time_sec: number;
+  chooser_used: string;
+}
+
+export interface PollEventsResponse {
+  run_id: number;
+  events: RunEvent[];
+  closed: boolean;
+  run_status: string;
+}
+
+export interface ApprovalRequest {
+  reviewer: string;
+  notes?: string;
+}
+
+export interface ApprovalResponse {
+  run_id: number;
+  decision: "approved" | "rejected";
+  reviewer: string;
+  notes: string | null;
+  run_status: string;
+  decided_at: string;
+}
+
+export interface ChatPostResponse {
+  run_id: number;
+  answer: string;
+  provider: string;
+  fallback_used: boolean;
+  numbers_verified: boolean;
+  unsupported_numbers: string[];
+}
+
+export interface ChatMessageItem {
+  id: number;
+  run_id: number;
+  role: "user" | "assistant" | "system" | string;
+  provider: string | null;
+  content: string;
+  numbers_verified: boolean;
+  created_at: string;
+}
+
+export interface ChatHistoryResponse {
+  items: ChatMessageItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
