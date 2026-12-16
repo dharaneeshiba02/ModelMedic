@@ -47,8 +47,11 @@ def test_health_endpoint_with_and_without_db(tmp_path: Path) -> None:
     ("method", "path", "payload"),
     [
         ("GET", "/api/scenarios", None),
+        ("POST", "/api/runs", {"scenario_id": "nonexistent_sc"}),
         ("GET", "/api/runs", None),
         ("GET", "/api/runs/999/summary", None),
+        ("POST", "/api/runs/999/approve", {"reviewer": "r"}),
+        ("GET", "/api/runs/999/export", None),
         ("GET", "/api/runs/999/detectors", None),
         ("GET", "/api/runs/999/diagnostics", None),
         ("GET", "/api/runs/999/groups", None),
@@ -56,8 +59,10 @@ def test_health_endpoint_with_and_without_db(tmp_path: Path) -> None:
         ("GET", "/api/chooser/compare", None),
         ("GET", "/api/benchmark/results", None),
         ("GET", "/api/benchmark/scaling", None),
+        ("POST", "/api/runs/999/chat", {"question": "hi"}),
         ("GET", "/api/runs/999/chat", None),
         ("GET", "/api/registry/models", None),
+        ("POST", "/api/registry/models", {"name": "m1", "model_family": "sklearn", "adapter_level": "refittable", "artifact_path": "m1.joblib"}),
         ("GET", "/api/settings/llm", None),
         ("PUT", "/api/settings/llm", {"llm_provider": "fake"}),
     ],
@@ -69,7 +74,7 @@ def test_m3_routes_replaced_stubs(
     client = TestClient(create_app(engine=eng))
     res = client.request(method, path, json=payload)
     assert res.status_code != 501
-    assert res.status_code in {200, 404}
+    assert res.status_code in {200, 201, 404}
     eng.dispose()
 
 

@@ -107,7 +107,23 @@ def test_e2e_start_run_events_poll_sse_chat_and_leakage(tmp_path: Path) -> None:
         assert [e["seq_no"] for e in sse_payloads] == [e["seq_no"] for e in poll_after_1]
         assert [e["status_text"] for e in sse_payloads] == [e["status_text"] for e in poll_after_1]
 
-        # 4. Analysis, chooser, runs list, and export endpoints
+        # 4. Analysis, chooser, runs list, export, registry, and settings leakage checks
+        def _assert_no_leaks(blob: str, label: str) -> None:
+            for forbidden in (
+                "sk-secret-api-key-99999",
+                "secret_pw_123",
+                "mysql+pymysql://",
+                "Traceback",
+                "_mm_row_id",
+                "vault_idx_path",
+                "SplitName.VAULT",
+                str(tmp_path),
+                tmp_path.as_posix(),
+                "C:\\",
+                "D:\\",
+            ):
+                assert forbidden not in blob, f"Leak {forbidden!r} in {label}"
+
         for ep in (
             "/api/runs",
             f"/api/runs/{run_id}/summary",
@@ -119,30 +135,33 @@ def test_e2e_start_run_events_poll_sse_chat_and_leakage(tmp_path: Path) -> None:
             "/api/chooser/compare",
             "/api/benchmark/results",
             "/api/benchmark/scaling",
+            "/api/registry/models",
+            "/api/settings/llm",
+            f"/api/runs/{run_id}/events/poll?after_seq=0",
         ):
             r = client.get(ep)
             assert r.status_code == 200, f"{ep} -> {r.status_code}"
-            assert "sk-secret-api-key-99999" not in r.text
-            assert "secret_pw_123" not in r.text
-            assert "Traceback" not in r.text
-            assert "_mm_row_id" not in r.text
+            _assert_no_leaks(r.text, ep)
 
-        # 5. Grounded chat persisted + number checker fallback
+        # 5. Grounded chat persisted + number checker fallback + leakage check
         app.state.fake_chat_response = "Accuracy jumped 99.9%."
         chat_bad = client.post(f"/api/runs/{run_id}/chat", json={"question": "What happened?"})
         assert chat_bad.status_code == 200
         assert chat_bad.json()["fallback_used"] is True
         assert chat_bad.json()["numbers_verified"] is False
+        _assert_no_leaks(chat_bad.text, "POST /chat bad")
 
         app.state.fake_chat_response = f"Run {run_id} finished cleanly."
         chat_good = client.post(f"/api/runs/{run_id}/chat", json={"question": "Confirm status"})
         assert chat_good.status_code == 200
         assert chat_good.json()["fallback_used"] is False
         assert chat_good.json()["numbers_verified"] is True
+        _assert_no_leaks(chat_good.text, "POST /chat good")
 
         hist = client.get(f"/api/runs/{run_id}/chat")
         assert hist.status_code == 200
         assert hist.json()["total"] == 4
+        _assert_no_leaks(hist.text, "GET /chat")
 
         # 6. Approve/reject blocked when not awaiting_approval
         bad_app = client.post(
@@ -183,7 +202,12 @@ def test_chat_409_while_running_rate_limit_and_approval_state_gate(tmp_path: Pat
         run_await_id = r_await.id
 
     with TestClient(app) as client:
-        # Unfinished run returns 409 on chat
+        # Simulate an active running job in the current process -> 409 on chat
+        with get_session(engine=eng) as session:
+            row = Repository(session).get_run(run_running_id)
+            assert row is not None
+            row.status = "running"
+
         res_409 = client.post(f"/api/runs/{run_running_id}/chat", json={"question": "Status?"})
         assert res_409.status_code == 409
 
@@ -245,3 +269,55 @@ def test_mysql_api_end_to_end_scenario(mysql_clean_engine: Engine, tmp_path: Pat
         assert poll.status_code == 200
         assert len(poll.json()["events"]) >= 2
         assert RunEventType.RUN_FINISHED.value in [e["event_type"] for e in poll.json()["events"]]
+
+
+def test_startup_marks_interrupted_runs_failed_with_event(tmp_path: Path) -> None:
+    """API startup marks leftover running/queued runs from a prior process as failed with an event."""
+    db_url = f"sqlite:///{(tmp_path / 'startup_recover.db').as_posix()}"
+    command.upgrade(build_alembic_config(db_url), "head")
+    eng = get_engine(db_url=db_url)
+
+    with get_session(engine=eng) as session:
+        repo = Repository(session)
+        ds = repo.create_dataset(
+            name="ds_rec",
+            source="sklearn",
+            parquet_path="ds.parquet",
+            row_count=100,
+            col_count=3,
+            settings_json={},
+        )
+        mdl = repo.create_model(
+            dataset_id=ds.id,
+            name="m_rec",
+            model_family="sklearn",
+            adapter_level="refittable",
+            task_type="classification",
+            artifact_path="m.joblib",
+            library_versions_json={},
+        )
+        r_run = repo.create_run(dataset_id=ds.id, model_id=mdl.id, status="running")
+        repo.append_step(
+            run_id=r_run.id,
+            seq_no=1,
+            agent_name="Inspector",
+            event_type=RunEventType.RUN_STARTED.value,
+            status_text="Started before crash.",
+            payload_json={},
+        )
+        r_q = repo.create_run(dataset_id=ds.id, model_id=mdl.id, status="queued")
+        run_id_running = r_run.id
+        run_id_queued = r_q.id
+
+    app = create_app(engine=eng)
+    with TestClient(app) as client:
+        for rid, expected_len in ((run_id_running, 2), (run_id_queued, 1)):
+            detail = client.get(f"/api/runs/{rid}")
+            assert detail.status_code == 200
+            assert detail.json()["status"] == "failed"
+            poll = client.get(f"/api/runs/{rid}/events/poll", params={"after_seq": 0})
+            events = poll.json()["events"]
+            assert len(events) == expected_len
+            assert events[-1]["event_type"] == RunEventType.RUN_FAILED.value
+            assert "interrupted" in events[-1]["status_text"].lower()
+    eng.dispose()
