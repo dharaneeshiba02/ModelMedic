@@ -1,0 +1,247 @@
+"""Fast hermetic E2E API tests for M3-C (routes, SSE/poll parity, chat, approval, leakage, MySQL)."""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+
+from alembic import command
+from modelmedic.api.event_bus import EventBus
+from modelmedic.api.main import create_app
+from modelmedic.data.settings_loader import AppSettings
+from modelmedic.db.engine import build_alembic_config, get_engine, get_session
+from modelmedic.db.repository import Repository
+from modelmedic.types import RunEventType
+
+
+def _test_app_and_engine(tmp_path: Path):
+    db_url = f"sqlite:///{(tmp_path / 'e2e_m3.db').as_posix()}"
+    cfg = build_alembic_config(db_url)
+    command.upgrade(cfg, "head")
+    eng = get_engine(db_url=db_url)
+    app_settings = AppSettings(
+        _env_file=None,  # type: ignore[call-arg]
+        data_dir=tmp_path / "data",
+        memory_limit_mb=512,
+        mlflow_uri=f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}",
+        DATABASE_URL="mysql+pymysql://test:secret_pw_123@localhost:3306/modelmedic",
+        llm_provider="fake",
+        llm_enabled=False,
+        llm_api_key="sk-secret-api-key-99999",  # type: ignore[arg-type]
+        chooser_policy="fixed_playbook",
+        chooser_max_attempts=1,
+        verifier_bootstrap_resamples=30,
+    )
+    app = create_app(engine=eng, app_settings=app_settings)
+    return app, eng
+
+
+def _wait_for_run_finish(client: TestClient, run_id: int, timeout_sec: float = 45.0) -> dict:
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        res = client.get(f"/api/runs/{run_id}")
+        assert res.status_code == 200
+        data = res.json()
+        if data["status"] not in {"queued", "running"}:
+            return data
+        time.sleep(0.05)
+    raise AssertionError(f"Run {run_id} did not finish within {timeout_sec}s")
+
+
+def test_e2e_start_run_events_poll_sse_chat_and_leakage(tmp_path: Path) -> None:
+    app, eng = _test_app_and_engine(tmp_path)
+    with TestClient(app) as client:
+        # 1. Scenarios & registry & settings
+        sc_res = client.get("/api/scenarios")
+        assert sc_res.status_code == 200
+        assert sc_res.json()["total"] >= 4
+
+        reg_post = client.post(
+            "/api/registry/models",
+            json={
+                "name": "demo_logreg",
+                "model_family": "sklearn",
+                "adapter_level": "refittable",
+                "task_type": "classification",
+                "artifact_path": "demo/logreg.joblib",
+            },
+        )
+        assert reg_post.status_code == 201
+        assert client.get("/api/registry/models").status_code == 200
+        llm_get = client.get("/api/settings/llm")
+        assert llm_get.status_code == 200
+        assert "sk-secret-api-key-99999" not in llm_get.text
+
+        # 2. Start run (202 immediate) -> wait for completion
+        start_res = client.post(
+            "/api/runs",
+            json={"scenario_id": "demo_clean_control", "topology": "sequential_6", "seed": 42},
+        )
+        assert start_res.status_code == 202
+        run_id = start_res.json()["run_id"]
+        assert start_res.json()["status"] == "queued"
+
+        detail = _wait_for_run_finish(client, run_id)
+        assert detail["status"] in {"completed", "no_safe_repair", "awaiting_approval"}
+
+        # 3. Poll vs SSE Last-Event-ID parity
+        poll_all = client.get(f"/api/runs/{run_id}/events/poll", params={"after_seq": 0})
+        assert poll_all.status_code == 200
+        poll_events = poll_all.json()["events"]
+        assert len(poll_events) >= 2
+        assert poll_all.json()["closed"] is True
+
+        with client.stream("GET", f"/api/runs/{run_id}/events", headers={"Last-Event-ID": "1"}) as sse_res:
+            assert sse_res.status_code == 200
+            sse_payloads = [
+                json.loads(line[6:])
+                for line in sse_res.iter_lines()
+                if line.startswith("data: ")
+            ]
+        poll_after_1 = client.get(f"/api/runs/{run_id}/events/poll", params={"after_seq": 1}).json()["events"]
+        assert [e["seq_no"] for e in sse_payloads] == [e["seq_no"] for e in poll_after_1]
+        assert [e["status_text"] for e in sse_payloads] == [e["status_text"] for e in poll_after_1]
+
+        # 4. Analysis, chooser, runs list, and export endpoints
+        for ep in (
+            "/api/runs",
+            f"/api/runs/{run_id}/summary",
+            f"/api/runs/{run_id}/detectors",
+            f"/api/runs/{run_id}/diagnostics",
+            f"/api/runs/{run_id}/groups",
+            f"/api/runs/{run_id}/repairs",
+            f"/api/runs/{run_id}/export",
+            "/api/chooser/compare",
+            "/api/benchmark/results",
+            "/api/benchmark/scaling",
+        ):
+            r = client.get(ep)
+            assert r.status_code == 200, f"{ep} -> {r.status_code}"
+            assert "sk-secret-api-key-99999" not in r.text
+            assert "secret_pw_123" not in r.text
+            assert "Traceback" not in r.text
+            assert "_mm_row_id" not in r.text
+
+        # 5. Grounded chat persisted + number checker fallback
+        app.state.fake_chat_response = "Accuracy jumped 99.9%."
+        chat_bad = client.post(f"/api/runs/{run_id}/chat", json={"question": "What happened?"})
+        assert chat_bad.status_code == 200
+        assert chat_bad.json()["fallback_used"] is True
+        assert chat_bad.json()["numbers_verified"] is False
+
+        app.state.fake_chat_response = f"Run {run_id} finished cleanly."
+        chat_good = client.post(f"/api/runs/{run_id}/chat", json={"question": "Confirm status"})
+        assert chat_good.status_code == 200
+        assert chat_good.json()["fallback_used"] is False
+        assert chat_good.json()["numbers_verified"] is True
+
+        hist = client.get(f"/api/runs/{run_id}/chat")
+        assert hist.status_code == 200
+        assert hist.json()["total"] == 4
+
+        # 6. Approve/reject blocked when not awaiting_approval
+        bad_app = client.post(
+            f"/api/runs/{run_id}/approve",
+            json={"reviewer": "alice", "notes": "try approve"},
+        )
+        assert bad_app.status_code == 409
+    eng.dispose()
+
+
+def test_chat_409_while_running_rate_limit_and_approval_state_gate(tmp_path: Path) -> None:
+    app, eng = _test_app_and_engine(tmp_path)
+    bus = EventBus(engine=eng)
+    app.state.event_bus = bus
+
+    with get_session(engine=eng) as session:
+        repo = Repository(session)
+        ds = repo.create_dataset(
+            name="ds_gate",
+            source="sklearn",
+            parquet_path="ds.parquet",
+            row_count=100,
+            col_count=3,
+            settings_json={},
+        )
+        mdl = repo.create_model(
+            dataset_id=ds.id,
+            name="m_gate",
+            model_family="sklearn",
+            adapter_level="refittable",
+            task_type="classification",
+            artifact_path="m.joblib",
+            library_versions_json={},
+        )
+        r_running = repo.create_run(dataset_id=ds.id, model_id=mdl.id, status="running")
+        r_await = repo.create_run(dataset_id=ds.id, model_id=mdl.id, status="awaiting_approval")
+        run_running_id = r_running.id
+        run_await_id = r_await.id
+
+    with TestClient(app) as client:
+        # Unfinished run returns 409 on chat
+        res_409 = client.post(f"/api/runs/{run_running_id}/chat", json={"question": "Status?"})
+        assert res_409.status_code == 409
+
+        # Approval works when awaiting_approval (and never deploys)
+        res_ok = client.post(
+            f"/api/runs/{run_await_id}/approve",
+            json={"reviewer": "shiba", "notes": "Verified on holdout"},
+        )
+        assert res_ok.status_code == 200
+        assert res_ok.json()["decision"] == "approved"
+        assert res_ok.json()["run_status"] == "completed"
+
+        # Second approval attempt on completed run returns 409
+        res_dup = client.post(
+            f"/api/runs/{run_await_id}/reject",
+            json={"reviewer": "shiba", "notes": "Late reject"},
+        )
+        assert res_dup.status_code == 409
+
+        # Chat rate limiter returns 429 after 10 requests/min on same run
+        for _ in range(10):
+            assert client.post(f"/api/runs/{run_await_id}/chat", json={"question": "Hi"}).status_code == 200
+        assert client.post(f"/api/runs/{run_await_id}/chat", json={"question": "Hi"}).status_code == 429
+
+    eng.dispose()
+
+
+@pytest.mark.mysql
+def test_mysql_api_end_to_end_scenario(mysql_clean_engine: Engine, tmp_path: Path) -> None:
+    """Run one built-in demo scenario end-to-end through FastAPI against real MySQL 8."""
+    app_settings = AppSettings(
+        _env_file=None,  # type: ignore[call-arg]
+        data_dir=tmp_path / "data_mysql",
+        memory_limit_mb=512,
+        mlflow_uri=f"sqlite:///{(tmp_path / 'mlflow_mysql.db').as_posix()}",
+        DATABASE_URL="mysql+pymysql://test:test@localhost:3306/modelmedic_test",
+        llm_provider="fake",
+        llm_enabled=False,
+        chooser_policy="fixed_playbook",
+        chooser_max_attempts=1,
+        verifier_bootstrap_resamples=30,
+    )
+    app = create_app(engine=mysql_clean_engine, app_settings=app_settings)
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/runs",
+            json={"scenario_id": "demo_clean_control", "topology": "plain_loop", "seed": 42},
+        )
+        assert res.status_code == 202
+        run_id = res.json()["run_id"]
+        detail = _wait_for_run_finish(client, run_id)
+        assert detail["status"] in {"completed", "no_safe_repair", "awaiting_approval"}
+        chat_res = client.post(f"/api/runs/{run_id}/chat", json={"question": "Summarize"})
+        assert chat_res.status_code == 200
+        assert chat_res.json()["numbers_verified"] is True
+
+        # Ensure EventBus emitted real steps into MySQL
+        poll = client.get(f"/api/runs/{run_id}/events/poll", params={"after_seq": 0})
+        assert poll.status_code == 200
+        assert len(poll.json()["events"]) >= 2
+        assert RunEventType.RUN_FINISHED.value in [e["event_type"] for e in poll.json()["events"]]

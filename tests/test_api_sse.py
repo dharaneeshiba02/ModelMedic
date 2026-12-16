@@ -44,33 +44,33 @@ def test_health_endpoint_with_and_without_db(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("method", "path"),
+    ("method", "path", "payload"),
     [
-        ("POST", "/api/runs"),
-        ("GET", "/api/runs"),
-        ("GET", "/api/runs/1/summary"),
-        ("POST", "/api/runs/1/approve"),
-        ("GET", "/api/runs/1/export"),
-        ("GET", "/api/runs/1/detectors"),
-        ("GET", "/api/runs/1/diagnostics"),
-        ("GET", "/api/runs/1/groups"),
-        ("GET", "/api/runs/1/repairs"),
-        ("GET", "/api/chooser/compare"),
-        ("GET", "/api/benchmark/results"),
-        ("GET", "/api/benchmark/scaling"),
-        ("POST", "/api/runs/1/chat"),
-        ("GET", "/api/runs/1/chat"),
-        ("GET", "/api/registry/models"),
-        ("POST", "/api/registry/models"),
-        ("GET", "/api/settings/llm"),
-        ("PUT", "/api/settings/llm"),
+        ("GET", "/api/scenarios", None),
+        ("GET", "/api/runs", None),
+        ("GET", "/api/runs/999/summary", None),
+        ("GET", "/api/runs/999/detectors", None),
+        ("GET", "/api/runs/999/diagnostics", None),
+        ("GET", "/api/runs/999/groups", None),
+        ("GET", "/api/runs/999/repairs", None),
+        ("GET", "/api/chooser/compare", None),
+        ("GET", "/api/benchmark/results", None),
+        ("GET", "/api/benchmark/scaling", None),
+        ("GET", "/api/runs/999/chat", None),
+        ("GET", "/api/registry/models", None),
+        ("GET", "/api/settings/llm", None),
+        ("PUT", "/api/settings/llm", {"llm_provider": "fake"}),
     ],
 )
-def test_m1_stubs_return_501(method: str, path: str) -> None:
-    client = TestClient(create_app())
-    res = client.request(method, path)
-    assert res.status_code == 501
-    assert "not implemented in M1" in res.json()["detail"]
+def test_m3_routes_replaced_stubs(
+    tmp_path: Path, method: str, path: str, payload: dict[str, object] | None
+) -> None:
+    eng = _migrated_engine(tmp_path)
+    client = TestClient(create_app(engine=eng))
+    res = client.request(method, path, json=payload)
+    assert res.status_code != 501
+    assert res.status_code in {200, 404}
+    eng.dispose()
 
 
 def test_sse_delivers_real_events_and_reconnect_replays_missed(tmp_path: Path) -> None:
