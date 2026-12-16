@@ -1,6 +1,6 @@
 # Milestone 3 Tracker
-Last updated: 2026-12-16 14:35 IST
-Current status: `M3-A` (hardened) and `M3-B` complete. Next: `M3-C` (FastAPI real routes, grounded chat & SSE/poll).
+Last updated: 2026-12-16 15:10 IST
+Current status: `M3-A`, `M3-B`, and `M3-C` complete. Next: `M3-D1` (Minimal-Demo Cut Line frontend).
 Branch: Shiba-m3
 Base commit: 00dd407 (merge of PR #2 / M2 final e9e44e8)
 
@@ -9,7 +9,7 @@ Base commit: 00dd407 (merge of PR #2 / M2 final e9e44e8)
 - [x] **Cleanup (`OD-4`)** — Delete vendored `.agents/plugins/ponytail/` in a separate commit (`47a3d17`)
 - [x] **M3-A** — LLM grounding, number checker, provider switch (`"ocrax"` via `openai_compatible`), static import guard, `D-M3-01`, `AGENTS.md` & `llm-rules.md` provider lists (`tests/test_llm_grounding.py`, hardened: spelled-out/fractions, derived rejection, hostile input sanitization, full `src/` static guard)
 - [x] **M3-B** — LangGraph 6-agent workflow & topologies (`agents/`, `Strategist` explain-only, `plain_loop`/`sequential_6`/`parallel_critic`, `tests/test_agents.py`)
-- [ ] **M3-C** — FastAPI real routes, grounded chat & SSE/poll (`api/routes_*.py`, `db/repository.py`, `tests/test_api_sse.py`, `tests/test_e2e_m3.py`)
+- [x] **M3-C** — FastAPI real routes, grounded chat & SSE/poll (`api/routes_*.py`, `scenarios.py`, `schemas.py`, `db/repository.py`, `tests/test_api_sse.py`, `tests/test_e2e_m3.py`)
 - [ ] **M3-D1 (Demo Cut Line)** — `frontend/` core 4 views (`StartRun`, `LiveAgentSteps`, `Chat`, `Changes`) + SSE/poll client
 - [ ] **M3-E** — Model-family-switch repair (`repairs/model_switch_repairs.py`, `registry.py`, `tests/test_model_switch_repair.py`)
 - [ ] **M3-F** — 2 real public datasets (UCI Adult, German Credit) & group-aware splits (`data/splits.py`, `benchmark/datasets.py`, tests)

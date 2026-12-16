@@ -203,6 +203,31 @@ Headline measurements from the `99`-scenario G1 benchmark (`benchmark_runs_mediu
 
 ---
 
+## Local API & Demo Endpoints
+
+Local demo mode requires **no authentication** and binds CORS to `http://localhost:5173` and `http://127.0.0.1:5173` by default (`FRONTEND_ORIGIN` overrides). MySQL 8 (`DATABASE_URL`) is required at runtime.
+
+```powershell
+# Start the FastAPI server
+uvicorn modelmedic.api.main:app --host 127.0.0.1 --port 8000
+
+# 1. List built-in demo scenarios (no file upload needed)
+curl.exe -s http://127.0.0.1:8000/api/scenarios
+
+# 2. Queue a run (returns 202 immediately with run_id)
+curl.exe -s -X POST http://127.0.0.1:8000/api/runs -H "Content-Type: application/json" -d "{\"scenario_id\":\"demo_noisy_labels\",\"topology\":\"sequential_6\",\"seed\":42}"
+
+# 3. Poll real RunEvents (JSON fallback for SSE GET /api/runs/1/events)
+curl.exe -s "http://127.0.0.1:8000/api/runs/1/events/poll?after_seq=0"
+
+# 4. Read summary & Changes, ask grounded Chat, or approve an awaiting_approval run
+curl.exe -s http://127.0.0.1:8000/api/runs/1
+curl.exe -s -X POST http://127.0.0.1:8000/api/runs/1/chat -H "Content-Type: application/json" -d "{\"question\":\"Why was this repair chosen?\"}"
+curl.exe -s -X POST http://127.0.0.1:8000/api/runs/1/approve -H "Content-Type: application/json" -d "{\"reviewer\":\"shiba\",\"notes\":\"Approved\"}"
+```
+
+---
+
 ## Project Structure
 
 ```text
@@ -210,7 +235,7 @@ src/modelmedic/
 ├── config.py        # Runtime/test path helpers
 ├── types.py         # Frozen Pydantic contracts (Finding, Diagnosis, RepairResult, VerificationResult, PipelineResult)
 ├── adapters/        # ModelAdapter interface & loaders for sklearn, XGBoost, LightGBM, CatBoost
-├── api/             # FastAPI app, /health, SSE event stream, and M1 route skeletons
+├── api/             # FastAPI app, /health, real run/SSE/poll, grounded chat, approval & registry routes
 ├── baseline/        # Baseline model training utilities
 ├── benchmark/       # Datasets, powered G1 E2E runner, scaling profiler, Markdown/CSV/PNG report exporter
 ├── chooser/         # Context builder, LinUCB/Thompson bandits, reward, baselines, offline grid & replay
