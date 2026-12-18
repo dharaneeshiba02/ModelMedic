@@ -1,6 +1,7 @@
 # ModelMedic (RECLAIM) — Progress Tracker
 
 ## Current Focus
+- **2026-12-18 PR #2 review follow-up:** Verified two reviewer claims on `Shiba-m3`: replaced the uniform `"Sampling Rate"` (`0.200`) scaling table column in `benchmark/report.py` with stage-accurate `"Input Scope / Cap"` rendering (regenerating `docs/reports/M2_benchmark_report.md` without modifying `scaling_results.json`), and anchored fraction matching in `scripts/sync_calibration_artifacts.py` with a regression test.
 - **2026-12-07 M2 audit follow-up:** Fixed pipeline cache input binding, made vault scenario callbacks feature-only, strengthened slow verifier calibration assertions, standardized integer-derived accept-rate rendering, documented row-based split limits, and escaped quoted DuckDB paths. Report regenerated from the existing benchmark Parquet; no benchmark or slow test run.
 - **Milestone 1 Complete** (Groups A–F: `data/`, `adapters/`, `injectors/`, `baseline/trainer.py`, `db/`, `api/` skeleton + SSE).
 - **Milestone 2 Complete** (Groups A–H):
