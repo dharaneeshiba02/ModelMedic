@@ -5,7 +5,7 @@
 - **SHA-256:** `c8ac66e1b1576904b1882daa70700264983e36f0fa902a66102fb2f37b3edf28`
 - **Last modified (UTC):** `2026-12-07T08:31:07+00:00`
 - **Seed:** `42`
-- **Git commit:** `390d866`
+- **Git commit:** `7bccb1e`
 - **Scenario count:** `99`
 - **Policies:** `do_nothing`, `fixed_playbook`, `random`, `smart`, `smart@0.01`, `try_everything`
 
@@ -112,38 +112,38 @@ Injected failures contain `69` scenarios: `noise` `28`, `shift` `28`, `subgroup`
 Measured at 1k, 10k, 100k rows on one laptop (`1.49 s` (`1k`), `1.76 s` (`10k`), `3.16 s` (`100k`) full-pipeline medians; `3` repeats, warm-up excluded=`True`): wall time stayed within 1.49–3.16 s and process resident memory rose from 382.1 to 727.7 MB (measured in one process, includes earlier runs). Several stages are capped, so this does not show how the system scales beyond 100k.
 - Optional `1,000,000`-row run (`--include-1m`) was not run.
 - **Machine:** AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD (6 physical / 12 logical cores) | RAM `7.35 GB` | pre-run CPU `10.2%` (`idle`) | repeats=`3`, warm-up excluded=`True`
-| Rows | Stage | File (MB) | Sampling Rate | Median Wall (s) | Min–Max Wall (s) | Peak RSS (MB) |
+| Rows | Stage | File (MB) | Input Scope / Cap | Median Wall (s) | Min–Max Wall (s) | Peak RSS (MB) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1000 | `diagnostics` | 0.03 | 1.000 | 0.095 | [0.095, 0.101] | 382.2 |
-| 1000 | `full_pipeline` | 0.03 | 1.000 | 1.494 | [1.452, 1.558] | 386.6 |
-| 1000 | `noise_detector` | 0.03 | 1.000 | 0.070 | [0.070, 0.074] | 382.2 |
-| 1000 | `noise_repair` | 0.03 | 1.000 | 0.028 | [0.027, 0.033] | 382.5 |
-| 1000 | `refit_repair` | 0.03 | 1.000 | 0.137 | [0.135, 0.144] | 382.6 |
-| 1000 | `shift_detector` | 0.03 | 1.000 | 0.608 | [0.587, 0.652] | 382.4 |
-| 1000 | `split` | 0.03 | 1.000 | 0.040 | [0.037, 0.041] | 382.1 |
-| 1000 | `subgroup_detector` | 0.03 | 1.000 | 0.021 | [0.021, 0.021] | 382.2 |
-| 1000 | `threshold_repair` | 0.03 | 1.000 | 0.090 | [0.086, 0.099] | 382.8 |
-| 1000 | `verifier` | 0.03 | 1.000 | 0.089 | [0.086, 0.090] | 382.8 |
-| 10000 | `diagnostics` | 0.25 | 1.000 | 0.113 | [0.108, 0.121] | 414.6 |
-| 10000 | `full_pipeline` | 0.25 | 1.000 | 1.762 | [1.741, 1.816] | 428.5 |
-| 10000 | `noise_detector` | 0.25 | 1.000 | 0.080 | [0.078, 0.110] | 414.1 |
-| 10000 | `noise_repair` | 0.25 | 1.000 | 0.032 | [0.030, 0.032] | 414.8 |
-| 10000 | `refit_repair` | 0.25 | 1.000 | 0.149 | [0.146, 0.150] | 415.3 |
-| 10000 | `shift_detector` | 0.25 | 1.000 | 0.818 | [0.782, 0.891] | 414.7 |
-| 10000 | `split` | 0.25 | 1.000 | 0.048 | [0.043, 0.051] | 413.8 |
-| 10000 | `subgroup_detector` | 0.25 | 1.000 | 0.024 | [0.023, 0.028] | 414.0 |
-| 10000 | `threshold_repair` | 0.25 | 1.000 | 0.092 | [0.091, 0.096] | 415.2 |
-| 10000 | `verifier` | 0.25 | 1.000 | 0.111 | [0.109, 0.137] | 428.0 |
-| 100000 | `diagnostics` | 2.46 | 0.200 | 0.253 | [0.252, 0.263] | 556.7 |
-| 100000 | `full_pipeline` | 2.46 | 0.200 | 3.162 | [3.067, 3.176] | 691.4 |
-| 100000 | `noise_detector` | 2.46 | 0.200 | 0.132 | [0.122, 0.142] | 551.4 |
-| 100000 | `noise_repair` | 2.46 | 0.200 | 0.054 | [0.052, 0.057] | 558.8 |
-| 100000 | `refit_repair` | 2.46 | 0.200 | 0.360 | [0.358, 0.368] | 560.1 |
-| 100000 | `shift_detector` | 2.46 | 0.200 | 0.924 | [0.907, 1.062] | 556.8 |
-| 100000 | `split` | 2.46 | 0.200 | 0.065 | [0.062, 0.076] | 544.9 |
-| 100000 | `subgroup_detector` | 2.46 | 0.200 | 0.049 | [0.049, 0.055] | 548.1 |
-| 100000 | `threshold_repair` | 2.46 | 0.200 | 0.146 | [0.145, 0.149] | 560.0 |
-| 100000 | `verifier` | 2.46 | 0.200 | 0.311 | [0.308, 0.314] | 727.7 |
+| 1000 | `diagnostics` | 0.03 | 1.000 (<= 20,000/split; SHAP 1,000, perm 2,000) | 0.095 | [0.095, 0.101] | 382.2 |
+| 1000 | `full_pipeline` | 0.03 | mixed (per-stage caps) | 1.494 | [1.452, 1.558] | 386.6 |
+| 1000 | `noise_detector` | 0.03 | 1.000 (<= 20,000/split) | 0.070 | [0.070, 0.074] | 382.2 |
+| 1000 | `noise_repair` | 0.03 | 1.000 (<= 50,000/split) | 0.028 | [0.027, 0.033] | 382.5 |
+| 1000 | `refit_repair` | 0.03 | 1.000 (<= 50,000/split) | 0.137 | [0.135, 0.144] | 382.6 |
+| 1000 | `shift_detector` | 0.03 | 1.000 (<= 20,000/split; AUC 3,000/split) | 0.608 | [0.587, 0.652] | 382.4 |
+| 1000 | `split` | 0.03 | 1.000 (uncapped) | 0.040 | [0.037, 0.041] | 382.1 |
+| 1000 | `subgroup_detector` | 0.03 | 1.000 (<= 20,000/split) | 0.021 | [0.021, 0.021] | 382.2 |
+| 1000 | `threshold_repair` | 0.03 | 1.000 (<= 50,000/split) | 0.090 | [0.086, 0.099] | 382.8 |
+| 1000 | `verifier` | 0.03 | 1.000 of holdout (20% of rows) | 0.089 | [0.086, 0.090] | 382.8 |
+| 10000 | `diagnostics` | 0.25 | 1.000 (<= 20,000/split; SHAP 1,000, perm 2,000) | 0.113 | [0.108, 0.121] | 414.6 |
+| 10000 | `full_pipeline` | 0.25 | mixed (per-stage caps) | 1.762 | [1.741, 1.816] | 428.5 |
+| 10000 | `noise_detector` | 0.25 | 1.000 (<= 20,000/split) | 0.080 | [0.078, 0.110] | 414.1 |
+| 10000 | `noise_repair` | 0.25 | 1.000 (<= 50,000/split) | 0.032 | [0.030, 0.032] | 414.8 |
+| 10000 | `refit_repair` | 0.25 | 1.000 (<= 50,000/split) | 0.149 | [0.146, 0.150] | 415.3 |
+| 10000 | `shift_detector` | 0.25 | 1.000 (<= 20,000/split; AUC 3,000/split) | 0.818 | [0.782, 0.891] | 414.7 |
+| 10000 | `split` | 0.25 | 1.000 (uncapped) | 0.048 | [0.043, 0.051] | 413.8 |
+| 10000 | `subgroup_detector` | 0.25 | 1.000 (<= 20,000/split) | 0.024 | [0.023, 0.028] | 414.0 |
+| 10000 | `threshold_repair` | 0.25 | 1.000 (<= 50,000/split) | 0.092 | [0.091, 0.096] | 415.2 |
+| 10000 | `verifier` | 0.25 | 1.000 of holdout (20% of rows) | 0.111 | [0.109, 0.137] | 428.0 |
+| 100000 | `diagnostics` | 2.46 | <= 20,000/split; SHAP 1,000, perm 2,000 | 0.253 | [0.252, 0.263] | 556.7 |
+| 100000 | `full_pipeline` | 2.46 | mixed (per-stage caps) | 3.162 | [3.067, 3.176] | 691.4 |
+| 100000 | `noise_detector` | 2.46 | <= 20,000/split | 0.132 | [0.122, 0.142] | 551.4 |
+| 100000 | `noise_repair` | 2.46 | <= 50,000/split | 0.054 | [0.052, 0.057] | 558.8 |
+| 100000 | `refit_repair` | 2.46 | <= 50,000/split | 0.360 | [0.358, 0.368] | 560.1 |
+| 100000 | `shift_detector` | 2.46 | <= 20,000/split; AUC 3,000/split | 0.924 | [0.907, 1.062] | 556.8 |
+| 100000 | `split` | 2.46 | 1.000 (uncapped) | 0.065 | [0.062, 0.076] | 544.9 |
+| 100000 | `subgroup_detector` | 2.46 | <= 20,000/split | 0.049 | [0.049, 0.055] | 548.1 |
+| 100000 | `threshold_repair` | 2.46 | <= 50,000/split | 0.146 | [0.145, 0.149] | 560.0 |
+| 100000 | `verifier` | 2.46 | 1.000 of holdout (20% of rows) | 0.311 | [0.308, 0.314] | 727.7 |
 
 ### Row & Sample Caps per Stage (Explaining Flat Runtimes)
 | Stage | Configured Caps |

@@ -926,6 +926,19 @@ def test_report_and_readme_consistency_from_fixture_parquet(
         assert stratum_cell in rep_text
         assert stratum_cell in rm_block
 
+    # (c) Scaling table uses stage-accurate input scope/cap instead of uniform 0.200 sampling_rate
+    assert "| Rows | Stage | File (MB) | Input Scope / Cap |" in rep_text
+    assert "| Sampling Rate |" not in rep_text
+    assert "| 100000 | `split` | 2.46 | 1.000 (uncapped) |" in rep_text
+    assert "| 100000 | `refit_repair` | 2.46 | <= 50,000/split |" in rep_text
+    assert "| 100000 | `noise_repair` | 2.46 | <= 50,000/split |" in rep_text
+    assert "| 100000 | `threshold_repair` | 2.46 | <= 50,000/split |" in rep_text
+    assert "| 100000 | `verifier` | 2.46 | 1.000 of holdout (20% of rows) |" in rep_text
+    assert "| 100000 | `full_pipeline` | 2.46 | mixed (per-stage caps) |" in rep_text
+    assert "| 100000 | `noise_detector` | 2.46 | <= 20,000/split |" in rep_text
+    assert "| 100000 | `shift_detector` | 2.46 | <= 20,000/split; AUC 3,000/split |" in rep_text
+    assert "| 100000 | `diagnostics` | 2.46 | <= 20,000/split; SHAP 1,000, perm 2,000 |" in rep_text
+
 
 def test_no_hardcoded_ci_or_narrative_numbers_in_report_source() -> None:
     """Guard against re-introducing hardcoded numbers-with-CI strings in report.py narrative."""

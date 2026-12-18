@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -352,6 +353,50 @@ def _format_offline_chooser_bullets(offline_summary: dict[str, Any]) -> list[str
             f" (`[{float(lin['gain_ci_low']):+.4f}, {float(lin['gain_ci_high']):+.4f}]`){pb_part}{te_part}; needless-repair rate `{float(lin['needless_repair_rate']):.3f}`."
         )
     return lines
+
+
+def _parse_cap_int(caps_text: str, key: str, default: int) -> int:
+    m = re.search(rf"{re.escape(key)}=([\d,]+)", caps_text)
+    if not m:
+        return default
+    return int(m.group(1).replace(",", ""))
+
+
+def _format_scaling_stage_scope(
+    stage: str,
+    n_rows: int,
+    raw_sampling_rate: Any,
+    caps: list[dict[str, str]],
+) -> str:
+    """Render stage-accurate input scope/caps instead of applying detector_sample_rows/n_rows to all stages."""
+    caps_by_stage = {c.get("stage", ""): c.get("caps", "") for c in caps}
+    if stage == "split":
+        return "1.000 (uncapped)"
+    if stage in {"subgroup_detector", "noise_detector", "shift_detector", "diagnostics"}:
+        caps_text = caps_by_stage.get(stage, "")
+        det_cap = _parse_cap_int(caps_text, "detector_sample_rows", 20_000)
+        extra = ""
+        if stage == "shift_detector":
+            dom_cap = _parse_cap_int(caps_text, "_MAX_DOMAIN_ROWS_PER_SPLIT", 3_000)
+            extra = f"; AUC {dom_cap:,}/split"
+        elif stage == "diagnostics":
+            shap_cap = _parse_cap_int(caps_text, "detector_shap_max_rows", 1_000)
+            perm_cap = _parse_cap_int(caps_text, "detector_perm_max_rows", 2_000)
+            extra = f"; SHAP {shap_cap:,}, perm {perm_cap:,}"
+        prefix = "1.000 " if n_rows <= det_cap else ""
+        return f"{prefix}(<= {det_cap:,}/split{extra})" if prefix else f"<= {det_cap:,}/split{extra}"
+    if stage in {"refit_repair", "noise_repair", "threshold_repair"}:
+        rep_text = caps_by_stage.get("refit_repair / noise_repair / threshold_repair", "")
+        rep_cap = _parse_cap_int(rep_text, "repair_sample_rows", 50_000)
+        return f"1.000 (<= {rep_cap:,}/split)" if n_rows <= rep_cap else f"<= {rep_cap:,}/split"
+    if stage == "verifier":
+        ver_text = caps_by_stage.get("verifier", "")
+        m = re.search(r"holdout split \(([^)]+)\)", ver_text)
+        desc = m.group(1) if m else "uncapped"
+        return f"1.000 of holdout ({desc})"
+    if stage == "full_pipeline":
+        return "mixed (per-stage caps)"
+    return f"{float(raw_sampling_rate):.3f}"
 
 
 def _format_scaling_summary(
@@ -991,16 +1036,33 @@ def export_benchmark_report(
         sections.append(scale_headline)
         sections.extend(scale_notes)
 
+        caps = scale_summary.get("stage_caps")
+        if not isinstance(caps, list) or not caps:
+            caps = stage_row_caps(
+                AppSettings(
+                    _env_file=None,  # type: ignore[call-arg]
+                    data_dir=Path("data"),
+                    memory_limit_mb=512,
+                    mlflow_uri="sqlite:///mlflow.db",
+                    DATABASE_URL="mysql+pymysql://local:local@localhost:3306/modelmedic",
+                )
+            )
+
         has_minmax = "wall_min_sec" in df_scale.columns and "wall_max_sec" in df_scale.columns
         sections.append(
             _md_table(
-                ["Rows", "Stage", "File (MB)", "Sampling Rate", "Median Wall (s)", "Min–Max Wall (s)", "Peak RSS (MB)"],
+                ["Rows", "Stage", "File (MB)", "Input Scope / Cap", "Median Wall (s)", "Min–Max Wall (s)", "Peak RSS (MB)"],
                 [
                     [
                         str(r["n_rows"]),
                         f"`{r['stage']}`",
                         f"{float(r['parquet_size_mb']):.2f}",
-                        f"{float(r['sampling_rate']):.3f}",
+                        _format_scaling_stage_scope(
+                            str(r["stage"]),
+                            int(r["n_rows"]),
+                            r["sampling_rate"],
+                            caps,
+                        ),
                         f"{float(r.get('wall_median_sec', r['wall_sec'])):.3f}",
                         (
                             f"[{float(r['wall_min_sec']):.3f}, {float(r['wall_max_sec']):.3f}]"
@@ -1014,17 +1076,6 @@ def export_benchmark_report(
             )
         )
 
-        caps = scale_summary.get("stage_caps")
-        if not isinstance(caps, list) or not caps:
-            caps = stage_row_caps(
-                AppSettings(
-                    _env_file=None,  # type: ignore[call-arg]
-                    data_dir=Path("data"),
-                    memory_limit_mb=512,
-                    mlflow_uri="sqlite:///mlflow.db",
-                    DATABASE_URL="mysql+pymysql://local:local@localhost:3306/modelmedic",
-                )
-            )
         sections.extend([
             "### Row & Sample Caps per Stage (Explaining Flat Runtimes)",
             _md_table(
