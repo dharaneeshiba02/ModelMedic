@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "run_id": 2,
+      "dataset_id": 2,
+      "model_id": 2,
+      "topology": "plain_loop",
+      "status": "completed",
+      "accepted_repair": null,
+      "created_at": "2026-12-18T10:39:34.671177",
+      "finished_at": "2026-12-18T10:39:39.342840"
+    },
+    {
+      "run_id": 1,
+      "dataset_id": 1,
+      "model_id": 1,
+      "topology": "sequential_6",
+      "status": "completed",
+      "accepted_repair": "downweight_noise@0.2",
+      "created_at": "2026-12-18T10:39:20.887737",
+      "finished_at": "2026-12-18T10:39:34.652386"
+    }
+  ],
+  "total": 2,
+  "limit": 10,
+  "offset": 0
+}

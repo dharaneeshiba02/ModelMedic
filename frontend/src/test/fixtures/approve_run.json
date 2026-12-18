@@ -1,0 +1,8 @@
+{
+  "run_id": 1,
+  "decision": "approved",
+  "reviewer": "reviewer",
+  "notes": "Verified holdout gain and harm bounds",
+  "run_status": "completed",
+  "decided_at": "2026-12-18T10:39:34.652386Z"
+}

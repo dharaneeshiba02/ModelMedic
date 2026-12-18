@@ -1,0 +1,219 @@
+{
+  "run_id": 1,
+  "events": [
+    {
+      "run_id": 1,
+      "seq_no": 1,
+      "timestamp": "2026-12-18T10:39:21.002215",
+      "agent": "System",
+      "event_type": "run_started",
+      "status_text": "Starting sequential_6 agent workflow.",
+      "progress": null,
+      "payload": {
+        "agent_status": "started",
+        "topology": "sequential_6"
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 2,
+      "timestamp": "2026-12-18T10:39:21.889194",
+      "agent": "Inspector",
+      "event_type": "detector_progress",
+      "status_text": "Running detectors on VALIDATION.",
+      "progress": null,
+      "payload": {
+        "agent_status": "started"
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 3,
+      "timestamp": "2026-12-18T10:39:21.923951",
+      "agent": "Inspector",
+      "event_type": "detector_progress",
+      "status_text": "Detector subgroup complete.",
+      "progress": null,
+      "payload": {
+        "agent_status": "started",
+        "detected": false
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 4,
+      "timestamp": "2026-12-18T10:39:21.973116",
+      "agent": "Inspector",
+      "event_type": "detector_progress",
+      "status_text": "Detector noise complete.",
+      "progress": null,
+      "payload": {
+        "agent_status": "started",
+        "detected": true
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 5,
+      "timestamp": "2026-12-18T10:39:22.415092",
+      "agent": "Inspector",
+      "event_type": "detector_progress",
+      "status_text": "Detector shift complete.",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded",
+        "detected": false
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 6,
+      "timestamp": "2026-12-18T10:39:22.420179",
+      "agent": "Inspector",
+      "event_type": "detector_result",
+      "status_text": "Inspector found 1 failure(s).",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded",
+        "n_findings": 1
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 7,
+      "timestamp": "2026-12-18T10:39:22.426025",
+      "agent": "Investigator",
+      "event_type": "diagnostic_result",
+      "status_text": "Running root-cause diagnostics.",
+      "progress": null,
+      "payload": {
+        "agent_status": "started"
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 8,
+      "timestamp": "2026-12-18T10:39:28.281080",
+      "agent": "Investigator",
+      "event_type": "diagnostic_result",
+      "status_text": "Diagnostics completed for noisy_labels.",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded",
+        "n_findings": 1,
+        "primary_failure": "noisy_labels",
+        "top_features": [
+          "x1",
+          "x2"
+        ],
+        "n_groups": 2
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 9,
+      "timestamp": "2026-12-18T10:39:28.290311",
+      "agent": "Strategist",
+      "event_type": "chooser_selected",
+      "status_text": "Chooser selected 'downweight_noise@0.2'.",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded",
+        "action_id": "downweight_noise@0.2",
+        "chooser": "fixed_playbook"
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 10,
+      "timestamp": "2026-12-18T10:39:28.298321",
+      "agent": "Fixer",
+      "event_type": "repair_started",
+      "status_text": "Executing repair 'downweight_noise@0.2' (1/10).",
+      "progress": null,
+      "payload": {
+        "agent_status": "started"
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 11,
+      "timestamp": "2026-12-18T10:39:34.422237",
+      "agent": "Fixer",
+      "event_type": "repair_attempt_result",
+      "status_text": "Repair 'downweight_noise@0.2' -> ok (reward=+0.0199).",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded",
+        "reward": 0.019904
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 12,
+      "timestamp": "2026-12-18T10:39:34.428547",
+      "agent": "Fixer",
+      "event_type": "stop_triggered",
+      "status_text": "Target validation metric reached (0.9766 >= 0.9500).",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded"
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 13,
+      "timestamp": "2026-12-18T10:39:34.454553",
+      "agent": "Critic",
+      "event_type": "diagnostic_result",
+      "status_text": "Critic passed: All independent VALIDATION critic sanity checks passed.",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded",
+        "critic_passed": true
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 14,
+      "timestamp": "2026-12-18T10:39:34.461382",
+      "agent": "Verifier",
+      "event_type": "verifier_result",
+      "status_text": "Running deterministic verification.",
+      "progress": null,
+      "payload": {
+        "agent_status": "started"
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 15,
+      "timestamp": "2026-12-18T10:39:34.561473",
+      "agent": "Verifier",
+      "event_type": "verifier_result",
+      "status_text": "Accepted on vault evaluation: targeted gain +0.0345 (95% CI [+0.0141, +0.0520] > 0, harm elsewhere 0.0000 <= 0.0200). Candidate is awaiting human approval.",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded",
+        "accepted": true,
+        "targeted_gain": 0.034483,
+        "harm_elsewhere": 0.0
+      }
+    },
+    {
+      "run_id": 1,
+      "seq_no": 16,
+      "timestamp": "2026-12-18T10:39:34.566491",
+      "agent": "Verifier",
+      "event_type": "run_finished",
+      "status_text": "Run finished with status ACCEPTED_AWAITING_APPROVAL.",
+      "progress": null,
+      "payload": {
+        "agent_status": "succeeded",
+        "elapsed_sec": 12.6869
+      }
+    }
+  ],
+  "closed": true,
+  "run_status": "awaiting_approval"
+}

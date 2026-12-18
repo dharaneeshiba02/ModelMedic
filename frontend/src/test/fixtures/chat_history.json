@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": 1,
+      "run_id": 1,
+      "role": "user",
+      "provider": null,
+      "content": "What happened during this run?",
+      "numbers_verified": true,
+      "created_at": "2026-12-18T10:39:34.629360"
+    },
+    {
+      "id": 2,
+      "run_id": 1,
+      "role": "assistant",
+      "provider": "template",
+      "content": "Run 1 finished with status ACCEPTED_AWAITING_APPROVAL. Findings: noisy_labels:0.2305. Diagnosis: noisy_labels. Submitted repair: downweight_noise@0.2. Verified targeted gain: +0.0345 (95% CI [+0.0141, +0.0520]), harm_elsewhere: 0.0000. Verification note: Accepted on vault evaluation: targeted gain +0.0345 (95% CI [+0.0141, +0.0520] > 0, harm elsewhere 0.0000 <= 0.0200). Candidate is awaiting human approval.. (Deterministic template response grounded in logged run evidence.)",
+      "numbers_verified": false,
+      "created_at": "2026-12-18T10:39:34.631456"
+    }
+  ],
+  "total": 2,
+  "limit": 50,
+  "offset": 0
+}
