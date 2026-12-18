@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ApiError, approveRun, rejectRun } from "../api/client";
+import { approveRun, formatClientError, rejectRun } from "../api/client";
 import type { RunDetailResponse } from "../types/events";
 import { StatusBadge } from "../components/StatusBadge";
 
@@ -79,9 +79,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
     );
   }
 
-  const effectiveApprovalDecision =
-    run.approval?.decision ?? (run.status === "awaiting_approval" ? "pending" : "none");
-  const showApprovalControls = effectiveApprovalDecision === "pending";
+  const showApprovalControls = run.status === "awaiting_approval";
 
   const chartRows = buildGroupChartRows(
     run.changes?.group_metrics_before ?? {},
@@ -110,7 +108,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
       setActionSuccess(`Recorded ${resp.decision} by ${resp.reviewer}.`);
       await onRunUpdated();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Failed to record decision.");
+      setActionError(formatClientError(err, "Failed to record decision."));
     } finally {
       setSubmitting(false);
     }
@@ -126,7 +124,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
               Demo only: single seed, synthetic data, not benchmark evidence.
             </p>
           </div>
-          <StatusBadge status={run.display_status ?? run.status} />
+          <StatusBadge status={run.status} />
         </div>
 
         <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -160,7 +158,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
           <div className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
             <dt className="text-xs text-slate-500 dark:text-slate-400">Chooser Used</dt>
             <dd className="mt-1 font-mono text-sm font-medium">
-              {run.chooser_used}
+              {run.chooser_used || "—"}
               {run.chooser_used === "fixed_playbook_fallback" && (
                 <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
                   fallback
@@ -205,6 +203,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
           <div className="mt-3 space-y-3">
             {run.findings.map((f, idx) => {
               const suspects = formatSuspectRowIds(f.suspect_row_ids);
+              const fCi = f.confidence_interval;
               return (
                 <div
                   key={`${f.failure_type}-${idx}`}
@@ -213,11 +212,15 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">{f.failure_type}</span>
                     <span className="text-xs text-slate-500 dark:text-slate-400">
-                      severity: {Number(f.severity).toFixed(2)} • confidence:{" "}
-                      {Number(f.confidence).toFixed(2)}
+                      severity: {Number(f.severity).toFixed(2)} •{" "}
+                      {Math.round(fCi.level * 100)}% CI: [{fCi.lower.toFixed(3)},{" "}
+                      {fCi.upper.toFixed(3)}] • n={f.sample_size}
                       {f.affected_group ? ` • group: ${f.affected_group}` : ""}
                     </span>
                   </div>
+                  {f.notes && (
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{f.notes}</p>
+                  )}
                   {suspects.total > 0 && (
                     <p className="mt-1.5 font-mono text-xs text-slate-600 dark:text-slate-400">
                       Suspect row IDs ({suspects.total} total): [{suspects.shown.join(", ")}

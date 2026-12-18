@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ApiError, getChatHistory, postChat } from "../api/client";
+import { formatClientError, getChatHistory, postChat } from "../api/client";
 import type { ChatMessageItem } from "../types/events";
 
 interface ChatProps {
@@ -47,7 +47,7 @@ export const Chat: React.FC<ChatProps> = ({ runId, runStatus }) => {
         );
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : "Failed to load chat history.");
+          setError(formatClientError(err, "Failed to load chat history."));
         }
       } finally {
         if (!cancelled) setLoadingHistory(false);
@@ -92,17 +92,7 @@ export const Chat: React.FC<ChatProps> = ({ runId, runStatus }) => {
       ]);
       setQuestion("");
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.status === 409) {
-          setError("Run is still running (409). Wait until it finishes before chatting.");
-        } else if (err.status === 429) {
-          setError("Chat rate limit reached (429). Please wait before asking another question.");
-        } else {
-          setError(err.message);
-        }
-      } else {
-        setError("Failed to send chat message.");
-      }
+      setError(formatClientError(err, "Failed to send chat message."));
     } finally {
       setSending(false);
     }

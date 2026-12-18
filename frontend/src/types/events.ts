@@ -1,17 +1,20 @@
 export type AgentTopology = "plain_loop" | "sequential_6" | "parallel_critic";
 
-export type RunEventType =
-  | "run_started"
-  | "detector_progress"
-  | "detector_result"
-  | "diagnostic_result"
-  | "chooser_selected"
-  | "repair_started"
-  | "repair_attempt_result"
-  | "verifier_result"
-  | "stop_triggered"
-  | "run_finished"
-  | "run_failed";
+export const RUN_EVENT_TYPES = [
+  "run_started",
+  "detector_progress",
+  "detector_result",
+  "diagnostic_result",
+  "chooser_selected",
+  "repair_started",
+  "repair_attempt_result",
+  "verifier_result",
+  "stop_triggered",
+  "run_finished",
+  "run_failed",
+] as const;
+
+export type RunEventType = (typeof RUN_EVENT_TYPES)[number];
 
 export interface RunEventPayload {
   agent_status?: "started" | "succeeded" | "failed" | string;
@@ -76,16 +79,23 @@ export interface RunListResponse {
   offset: number;
 }
 
+export interface ConfidenceInterval {
+  lower: number;
+  upper: number;
+  level: number;
+}
+
 export interface VerificationResult {
   accepted: boolean;
   reason: string;
   targeted_gain: number;
   harm_elsewhere: number;
-  confidence_interval: { lower: number; upper: number } | null;
+  confidence_interval: ConfidenceInterval;
   run_id: string;
+  thresholds_used: Record<string, number>;
   vault_before: Record<string, number>;
   vault_after: Record<string, number>;
-  cached?: boolean;
+  cached: boolean;
 }
 
 export interface ChangesSummaryResponse {
@@ -100,35 +110,40 @@ export interface ChangesSummaryResponse {
   group_metrics_after: Record<string, number>;
 }
 
-export interface ApprovalInfo {
-  decision: "pending" | "approved" | "rejected" | string;
-  reviewer?: string | null;
-  notes?: string | null;
-  decided_at?: string | null;
-}
-
 export interface FindingSummary {
   failure_type: string;
+  affected_group: string | null;
+  affected_columns: string[];
+  evidence_numbers: Record<string, number>;
   severity: number;
-  confidence: number;
-  affected_group?: string | null;
-  sample_size?: number;
-  recommended_action?: string;
-  evidence_numbers?: Record<string, unknown>;
-  suspect_row_ids?: number[];
-  [key: string]: unknown;
+  sample_size: number;
+  confidence_interval: ConfidenceInterval;
+  used_sampling: boolean;
+  suspect_row_ids: number[];
+  per_class_rates: Record<string, number>;
+  suspect_concentration_group: string | null;
+  notes: string;
+}
+
+export interface PipelineAttempt {
+  action_id: string;
+  repair_name: string;
+  status: string;
+  time_cost_sec: number;
+  reward: number;
+  val_targeted_delta: number;
+  val_overall_delta: number;
+  reason: string;
 }
 
 export interface RunDetailResponse {
   run_id: number;
   status: string;
-  display_status?: string;
-  approval?: ApprovalInfo | null;
   topology: string;
   accepted_repair: string | null;
   findings: FindingSummary[];
   diagnosis: Record<string, unknown>;
-  attempts: Array<Record<string, unknown>>;
+  attempts: PipelineAttempt[];
   verification_result: VerificationResult | null;
   changes: ChangesSummaryResponse;
   stop_reason: string;

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { getRun, subscribeRunEvents } from "./api/client";
+import { formatClientError, getRun, subscribeRunEvents } from "./api/client";
 import { Layout, type DemoTab } from "./components/Layout";
 import { Changes } from "./pages/Changes";
 import { Chat } from "./pages/Chat";
@@ -24,15 +24,21 @@ export const App: React.FC = () => {
     document.documentElement.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
-  const refreshRunDetail = useCallback(async (runId: number) => {
-    try {
-      const detail = await getRun(runId);
-      setRunDetail(detail);
-      setRunStatus(detail.status);
-    } catch {
-      // Ignore transient errors while run is still initializing
-    }
-  }, []);
+  const refreshRunDetail = useCallback(
+    async (runId: number, opts?: { surfaceError?: boolean }) => {
+      try {
+        const detail = await getRun(runId);
+        setRunDetail(detail);
+        setRunStatus(detail.status);
+      } catch (err) {
+        console.error(`[ModelMedic API] Failed to refresh run #${runId}:`, err);
+        if (opts?.surfaceError) {
+          setStreamError(formatClientError(err, `Failed to load run #${runId}.`));
+        }
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (activeRunId === null) {
@@ -65,11 +71,13 @@ export const App: React.FC = () => {
           return merged;
         });
       },
-      onStatusChange: (_mode, status) => {
-        if (cancelled || !status) return;
-        setRunStatus(status);
-        if (isTerminalStatus(status)) {
-          void refreshRunDetail(activeRunId);
+      onStatusChange: (mode, status) => {
+        if (cancelled) return;
+        if (status) {
+          setRunStatus(status);
+        }
+        if (mode === "closed" || (status && isTerminalStatus(status))) {
+          void refreshRunDetail(activeRunId, { surfaceError: true });
         }
       },
       onError: (msg) => {
@@ -112,7 +120,9 @@ export const App: React.FC = () => {
         <Changes
           run={runDetail}
           onRunUpdated={async () => {
-            if (activeRunId !== null) await refreshRunDetail(activeRunId);
+            if (activeRunId !== null) {
+              await refreshRunDetail(activeRunId, { surfaceError: true });
+            }
           }}
         />
       )}

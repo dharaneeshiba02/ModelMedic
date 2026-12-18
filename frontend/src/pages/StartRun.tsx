@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ApiError, listRuns, listScenarios, startRun } from "../api/client";
+import { formatClientError, listRuns, listScenarios, startRun } from "../api/client";
 import type { AgentTopology, RunListItem, ScenarioItem } from "../types/events";
 import { StatusBadge } from "../components/StatusBadge";
 
@@ -44,7 +44,10 @@ export const StartRun: React.FC<StartRunProps> = ({ onRunStarted, onSelectRun })
       try {
         const [scenResp, runsResp] = await Promise.all([
           listScenarios(),
-          listRuns(10, 0).catch(() => ({ items: [], total: 0, limit: 10, offset: 0 })),
+          listRuns(10, 0).catch((err) => {
+            console.error("[ModelMedic API] Failed to load recent runs:", err);
+            return { items: [], total: 0, limit: 10, offset: 0 };
+          }),
         ]);
         if (cancelled) return;
         setScenarios(scenResp.items);
@@ -54,7 +57,7 @@ export const StartRun: React.FC<StartRunProps> = ({ onRunStarted, onSelectRun })
         setRecentRuns(runsResp.items);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : "Failed to load scenarios.");
+          setError(formatClientError(err, "Failed to load scenarios."));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -73,8 +76,8 @@ export const StartRun: React.FC<StartRunProps> = ({ onRunStarted, onSelectRun })
     setError(null);
     try {
       const parsedSeed = seedInput.trim() === "" ? undefined : Number(seedInput.trim());
-      if (parsedSeed !== undefined && !Number.isInteger(parsedSeed)) {
-        setError("Seed must be an integer.");
+      if (parsedSeed !== undefined && (!Number.isInteger(parsedSeed) || parsedSeed < 0)) {
+        setError("Seed must be a non-negative integer.");
         setSubmitting(false);
         return;
       }
@@ -85,7 +88,7 @@ export const StartRun: React.FC<StartRunProps> = ({ onRunStarted, onSelectRun })
       });
       onRunStarted(resp.run_id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to start run.");
+      setError(formatClientError(err, "Failed to start run."));
     } finally {
       setSubmitting(false);
     }
