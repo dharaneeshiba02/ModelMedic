@@ -1654,3 +1654,127 @@ def test_sync_calibration_artifacts_shift_mismatch_and_reconcile(tmp_path: Path)
     assert "d1_shift_c4b_tilt_power_fp.json" in synced
     updated = json.loads(cal_path.read_text(encoding="utf-8"))
     assert "sha256:" in updated["d1_detector_studies"]["detectors"][0]["source"]
+
+
+def test_sync_calibration_artifacts_rejects_unanchored_count_substring(tmp_path: Path) -> None:
+    """An expected '5/20' must not match '15/20' or '5/200' in targeted_power_label."""
+    from modelmedic.benchmark.calibration_artifacts import write_calibration_artifact
+    from scripts.sync_calibration_artifacts import (
+        collect_calibration_mismatches,
+        sync_calibration_artifacts,
+    )
+
+    runs_dir = tmp_path / "runs"
+    dest_dir = tmp_path / "dest"
+    cal_path = tmp_path / "calibration_studies.json"
+
+    write_calibration_artifact(
+        "d1_noise_b2_clean_fp",
+        categories={"clean_fp": {"count": 0, "total": 20, "rate": 0.0}},
+        trials=[],
+        settings={},
+        out_dir=runs_dir,
+    )
+    write_calibration_artifact(
+        "d1_noise_c3b_asymmetric_power",
+        categories={
+            "asymmetric_p_0_20": {"count": 5, "total": 20, "rate": 0.25},
+            "asymmetric_p_0_30": {"count": 20, "total": 20, "rate": 1.0},
+        },
+        trials=[],
+        settings={},
+        out_dir=runs_dir,
+    )
+    write_calibration_artifact(
+        "d1_shift_c4b_tilt_power_fp",
+        categories={
+            "tilt_detection": {"count": 5, "total": 20, "rate": 0.25},
+            "same_size_clean_fp": {"count": 0, "total": 20, "rate": 0.0},
+        },
+        trials=[],
+        settings={},
+        out_dir=runs_dir,
+    )
+
+    cal_payload = {
+        "d1_detector_studies": {
+            "detectors": [
+                {
+                    "detector": "noise_detector",
+                    "targeted_power": 0.75,
+                    "targeted_power_label": "75.0% (15/20 at >=20% injected noise)",
+                    "clean_fp_count": 0,
+                    "clean_fp_total": 20,
+                    "source": "transcribed from test:docs/M2_TRACKER.md - not re-verified",
+                },
+                {
+                    "detector": "shift_detector",
+                    "targeted_power": 0.75,
+                    "targeted_power_label": "75.0% (15/20 on data_shift_tilt)",
+                    "clean_fp_count": 0,
+                    "clean_fp_total": 20,
+                    "source": "transcribed from test:docs/M2_TRACKER.md - not re-verified",
+                },
+            ]
+        }
+    }
+    cal_path.write_text(json.dumps(cal_payload), encoding="utf-8")
+
+    req = (
+        "d1_noise_b2_clean_fp.json",
+        "d1_noise_c3b_asymmetric_power.json",
+        "d1_shift_c4b_tilt_power_fp.json",
+    )
+    mismatches = collect_calibration_mismatches(
+        runs_dir=runs_dir,
+        calibration_json_path=cal_path,
+        required_files=req,
+    )
+    assert len(mismatches) == 2
+    assert any("noise_detector.targeted_power" in m for m in mismatches)
+    assert any("shift_detector.tilt_detection" in m for m in mismatches)
+
+    with pytest.raises(ValueError, match="Count mismatch for noise_detector.targeted_power"):
+        sync_calibration_artifacts(
+            runs_dir=runs_dir,
+            dest_runs_dir=dest_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
+
+    # Also reject denominator suffix substring ('5/200' when expecting '5/20')
+    cal_payload["d1_detector_studies"]["detectors"][0]["targeted_power_label"] = (
+        "25.0% (5/20 at >=20% injected noise)"
+    )
+    cal_payload["d1_detector_studies"]["detectors"][1]["targeted_power_label"] = (
+        "2.5% (5/200 on data_shift_tilt)"
+    )
+    cal_path.write_text(json.dumps(cal_payload), encoding="utf-8")
+    mismatches_den = collect_calibration_mismatches(
+        runs_dir=runs_dir,
+        calibration_json_path=cal_path,
+        required_files=req,
+    )
+    assert len(mismatches_den) == 1
+    assert "shift_detector.tilt_detection" in mismatches_den[0]
+    with pytest.raises(ValueError, match="Count mismatch for shift_detector.tilt_detection"):
+        sync_calibration_artifacts(
+            runs_dir=runs_dir,
+            dest_runs_dir=dest_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
+
+    # Exact '5/20' matches cleanly
+    cal_payload["d1_detector_studies"]["detectors"][1]["targeted_power_label"] = (
+        "25.0% (5/20 on data_shift_tilt)"
+    )
+    cal_path.write_text(json.dumps(cal_payload), encoding="utf-8")
+    assert (
+        collect_calibration_mismatches(
+            runs_dir=runs_dir,
+            calibration_json_path=cal_path,
+            required_files=req,
+        )
+        == []
+    )

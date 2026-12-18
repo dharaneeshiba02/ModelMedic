@@ -11,10 +11,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
 from typing import Any
+
+_FRACTION_RE = re.compile(r"(?<![\d.])(\d+)/(\d+)(?![\d.])")
 
 REQUIRED_STUDY_FILES: tuple[str, ...] = (
     "d1_subgroup_b1b_clean_fp.json",
@@ -32,6 +35,15 @@ def _sha256_file(path: Path) -> str:
 
 def _source_tag(dest_path: Path, sha256_hex: str) -> str:
     return f"{dest_path.as_posix()} (sha256: {sha256_hex})"
+
+
+def _label_contains_fraction(label: Any, count: Any, total: Any) -> bool:
+    """Match an exact integer `count/total` token without substring collisions like 5/20 in 15/20."""
+    expected = (int(count), int(total))
+    return any(
+        (int(num), int(den)) == expected
+        for num, den in _FRACTION_RE.findall(str(label or ""))
+    )
 
 
 def _check_count(
@@ -119,7 +131,7 @@ def _validate_loaded_artifacts(
         art_pw = loaded["d1_noise_c3b_asymmetric_power.json"]
         p20 = art_pw["categories"]["asymmetric_p_0_20"]
         p30 = art_pw["categories"]["asymmetric_p_0_30"]
-        if f"{p20['count']}/{p20['total']}" not in str(entry.get("targeted_power_label", "")) or int(p30["count"]) != int(p30["total"]):
+        if not _label_contains_fraction(entry.get("targeted_power_label"), p20["count"], p20["total"]) or int(p30["count"]) != int(p30["total"]):
             msg = (
                 f"Count mismatch for noise_detector.targeted_power: artifact has "
                 f"p=0.20 -> {p20['count']}/{p20['total']}, p=0.30 -> {p30['count']}/{p30['total']} "
@@ -143,7 +155,7 @@ def _validate_loaded_artifacts(
             entry["clean_fp_total"],
             sink,
         )
-        if f"{td['count']}/{td['total']}" not in str(entry.get("targeted_power_label", "")):
+        if not _label_contains_fraction(entry.get("targeted_power_label"), td["count"], td["total"]):
             msg = (
                 f"Count mismatch for shift_detector.tilt_detection: artifact has {td['count']}/{td['total']} "
                 f"vs label `{entry.get('targeted_power_label')}`."
@@ -224,17 +236,15 @@ def sync_calibration_artifacts(
         sources[name] = _source_tag(dst, _sha256_file(dst))
 
     cal = json.loads(calibration_json_path.read_text(encoding="utf-8"))
+    _validate_loaded_artifacts(loaded, cal, collect_all=False)
 
-    # Verify and rewrite D1 entries
+    # Rewrite verified D1 source fields
     d1 = cal.get("d1_detector_studies", {})
     detectors = d1.get("detectors", [])
     det_by_name = {str(d.get("detector")): d for d in detectors if isinstance(d, dict)}
 
     if "subgroup_detector" in det_by_name and "d1_subgroup_b1b_clean_fp.json" in loaded:
         entry = det_by_name["subgroup_detector"]
-        art = loaded["d1_subgroup_b1b_clean_fp.json"]
-        cf = art["categories"]["clean_fp"]
-        _check_count("subgroup_detector.clean_fp", cf["count"], cf["total"], entry["clean_fp_count"], entry["clean_fp_total"])
         b5b_src = d1.get("b5b_detector_grid", {}).get("source")
         entry["source"] = (
             f"{sources['d1_subgroup_b1b_clean_fp.json']} + {b5b_src}"
@@ -248,34 +258,12 @@ def sync_calibration_artifacts(
         and "d1_noise_c3b_asymmetric_power.json" in loaded
     ):
         entry = det_by_name["noise_detector"]
-        art_fp = loaded["d1_noise_b2_clean_fp.json"]
-        cf = art_fp["categories"]["clean_fp"]
-        _check_count("noise_detector.clean_fp", cf["count"], cf["total"], entry["clean_fp_count"], entry["clean_fp_total"])
-        art_pw = loaded["d1_noise_c3b_asymmetric_power.json"]
-        p20 = art_pw["categories"]["asymmetric_p_0_20"]
-        p30 = art_pw["categories"]["asymmetric_p_0_30"]
-        if f"{p20['count']}/{p20['total']}" not in str(entry.get("targeted_power_label", "")) or int(p30["count"]) != int(p30["total"]):
-            raise ValueError(
-                f"Count mismatch for noise_detector.targeted_power: artifact has "
-                f"p=0.20 -> {p20['count']}/{p20['total']}, p=0.30 -> {p30['count']}/{p30['total']} "
-                f"vs label `{entry.get('targeted_power_label')}`."
-            )
         b5b_src = d1.get("b5b_detector_grid", {}).get("source")
         combined = f"{sources['d1_noise_b2_clean_fp.json']} + {sources['d1_noise_c3b_asymmetric_power.json']}"
         entry["source"] = f"{combined} + {b5b_src}" if b5b_src else combined
 
     if "shift_detector" in det_by_name and "d1_shift_c4b_tilt_power_fp.json" in loaded:
-        entry = det_by_name["shift_detector"]
-        art = loaded["d1_shift_c4b_tilt_power_fp.json"]
-        cf = art["categories"]["same_size_clean_fp"]
-        td = art["categories"]["tilt_detection"]
-        _check_count("shift_detector.clean_fp", cf["count"], cf["total"], entry["clean_fp_count"], entry["clean_fp_total"])
-        if f"{td['count']}/{td['total']}" not in str(entry.get("targeted_power_label", "")):
-            raise ValueError(
-                f"Count mismatch for shift_detector.tilt_detection: artifact has {td['count']}/{td['total']} "
-                f"vs label `{entry.get('targeted_power_label')}`."
-            )
-        entry["source"] = sources["d1_shift_c4b_tilt_power_fp.json"]
+        det_by_name["shift_detector"]["source"] = sources["d1_shift_c4b_tilt_power_fp.json"]
 
     # Update top-level D1 source only when all 3 detectors were updated without leftover transcribed entries
     if detectors and all("transcribed from " not in str(d.get("source", "")) for d in detectors if isinstance(d, dict)):
@@ -290,40 +278,15 @@ def sync_calibration_artifacts(
             if k in sources
         )
 
-    # Verify and rewrite D2 Verifier calibration & power entries
+    # Rewrite verified D2 Verifier calibration & power source fields
     d2 = cal.get("d2_verifier_calibration", {})
     if "d2_verifier_calibration.json" in loaded:
-        art_d2 = loaded["d2_verifier_calibration.json"]
         for key in ("false_accept", "winners_curse"):
             if key in d2:
-                got = art_d2["categories"][key]
-                exp = d2[key]
-                _check_count(f"d2.{key}", got["count"], got["total"], exp["count"], exp["total"])
-                exp["source"] = sources["d2_verifier_calibration.json"]
+                d2[key]["source"] = sources["d2_verifier_calibration.json"]
 
     if "d2_power_vs_vault_size.json" in loaded and isinstance(d2.get("power_vs_holdout_size"), list):
-        art_pwr = loaded["d2_power_vs_vault_size.json"]
-        by_pct = art_pwr["categories"]["power_by_holdout"]
         for p_row in d2["power_vs_holdout_size"]:
-            pct = str(p_row["holdout_pct"])
-            if pct not in by_pct:
-                raise ValueError(f"Missing holdout_pct={pct!r} in d2_power_vs_vault_size.json")
-            got = by_pct[pct]
-            _check_count(f"d2.power[{pct}].far", got["far_count"], got["far_total"], p_row["far_count"], p_row["far_total"])
-            _check_count(
-                f"d2.power[{pct}].tar_noise",
-                got["tar_noise_count"],
-                got["tar_noise_total"],
-                p_row["tar_noise_count"],
-                p_row["tar_noise_total"],
-            )
-            _check_count(
-                f"d2.power[{pct}].tar_subgroup",
-                got["tar_subgroup_count"],
-                got["tar_subgroup_total"],
-                p_row["tar_subgroup_count"],
-                p_row["tar_subgroup_total"],
-            )
             p_row["source"] = sources["d2_power_vs_vault_size.json"]
 
     if (
