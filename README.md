@@ -213,7 +213,8 @@ Local demo mode requires **no authentication** and binds CORS to `http://localho
 # Terminal 1: FastAPI backend (port 8000)
 uvicorn modelmedic.api.main:app --host 127.0.0.1 --port 8000
 
-# Terminal 2: React + Vite demo UI (port 5173; optional VITE_API_BASE_URL, default http://127.0.0.1:8000)
+# Terminal 2: React + Vite demo UI (port 5173; proxies /api and /health to http://127.0.0.1:8000 by default)
+# Set VITE_API_BASE_URL (e.g. http://127.0.0.1:8000) only to bypass the Vite proxy and call the backend directly.
 cd frontend
 npm install
 npm run dev

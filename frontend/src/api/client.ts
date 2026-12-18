@@ -47,10 +47,7 @@ export function formatClientError(err: unknown, fallback: string): string {
 
 export function getApiBaseUrl(): string {
   const raw = import.meta.env?.VITE_API_BASE_URL;
-  return (typeof raw === "string" && raw.trim() ? raw.trim() : "http://127.0.0.1:8000").replace(
-    /\/+$/,
-    ""
-  );
+  return typeof raw === "string" && raw.trim() ? raw.trim().replace(/\/+$/, "") : "";
 }
 
 function formatHttpError(label: string, status: number, rawDetail: string): string {
@@ -345,7 +342,8 @@ async function requestJson<T>(
   try {
     res = await fetch(url, { ...init, headers });
   } catch (err) {
-    const msg = `Network error: could not reach ${baseUrl} for ${label} (is the backend running? CORS?)`;
+    const target = baseUrl || "same-origin /api proxy";
+    const msg = `Network error: could not reach ${target} for ${label} (is the backend running? CORS?)`;
     console.error(`[ModelMedic API] ${msg}`, err);
     throw new ApiError(0, msg, "network");
   }

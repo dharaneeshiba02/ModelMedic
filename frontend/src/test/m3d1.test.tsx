@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { listScenarios, subscribeRunEvents } from "../api/client";
+import { getApiBaseUrl, listScenarios, subscribeRunEvents } from "../api/client";
 import { RealProgressBar } from "../components/RealProgressBar";
 import { ReplayBanner } from "../components/ReplayBanner";
 import { Changes, formatSuspectRowIds, parseMetricKey } from "../pages/Changes";
@@ -69,7 +69,7 @@ describe("M3-D1 minimal demo cut-line UI (real backend fixtures)", () => {
     // 1. Network / CORS failure
     vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")));
     await expect(listScenarios()).rejects.toThrow(
-      /Network error: could not reach http:\/\/127\.0\.0\.1:8000 for GET \/api\/scenarios \(is the backend running\? CORS\?\)/
+      /Network error: could not reach same-origin \/api proxy for GET \/api\/scenarios \(is the backend running\? CORS\?\)/
     );
     expect(errorSpy).toHaveBeenCalled();
 
@@ -109,6 +109,13 @@ describe("M3-D1 minimal demo cut-line UI (real backend fixtures)", () => {
         /Unexpected response shape from GET \/api\/scenarios/
       );
     });
+  });
+
+  it("getApiBaseUrl defaults to same-origin /api proxy and honors VITE_API_BASE_URL override", () => {
+    expect(getApiBaseUrl()).toBe("");
+    vi.stubEnv("VITE_API_BASE_URL", "http://127.0.0.1:8000/");
+    expect(getApiBaseUrl()).toBe("http://127.0.0.1:8000");
+    vi.unstubAllEnvs();
   });
 
   it("RealProgressBar renders only from real RunEvents and never percentages or timers", () => {
