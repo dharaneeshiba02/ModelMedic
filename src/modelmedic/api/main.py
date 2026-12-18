@@ -5,6 +5,7 @@ Local demo mode: no authentication is required for local localhost/127.0.0.1 use
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -60,6 +61,36 @@ def _recover_interrupted_runs(engine: Engine, event_bus: EventBus) -> None:
         event_bus.emit(rid, "System", RunEventType.RUN_FAILED, msg)
 
 
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+)
+
+
+def _parse_cors_origins(raw: str | None) -> list[str]:
+    """Parse explicit CORS origins from comma-separated text or JSON array; never allow '*'."""
+    text_val = (raw or "").strip()
+    if not text_val:
+        return list(DEFAULT_CORS_ORIGINS)
+
+    items: list[str]
+    if text_val.startswith("["):
+        try:
+            parsed = json.loads(text_val)
+            items = [str(x) for x in parsed] if isinstance(parsed, list) else text_val.split(",")
+        except json.JSONDecodeError:
+            items = text_val.split(",")
+    else:
+        items = text_val.split(",")
+
+    origins = [
+        o.strip().rstrip("/")
+        for o in items
+        if o.strip() and o.strip().rstrip("/") != "*"
+    ]
+    return origins or list(DEFAULT_CORS_ORIGINS)
+
+
 def create_app(
     engine: Engine | None = None,
     event_bus: EventBus | None = None,
@@ -82,13 +113,8 @@ def create_app(
             ex.shutdown(wait=True)
 
     app = FastAPI(title="ModelMedic API", version=__version__, lifespan=_lifespan)
-    env_origin = os.getenv("FRONTEND_ORIGIN", "").strip()
-    if frontend_origin:
-        origins = [o.strip() for o in frontend_origin.split(",") if o.strip()]
-    elif env_origin:
-        origins = [o.strip() for o in env_origin.split(",") if o.strip()]
-    else:
-        origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    raw_origins = frontend_origin if frontend_origin is not None else os.getenv("FRONTEND_ORIGIN", "")
+    origins = _parse_cors_origins(raw_origins)
 
     app.add_middleware(
         CORSMiddleware,

@@ -184,3 +184,44 @@ def test_cors_and_api_security_boundaries() -> None:
         assert "vault_idx_path" not in src
         assert "VaultAccess" not in src
         assert "trust_pickle" not in src
+
+
+def test_cors_default_origins_comma_json_and_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
+    expected_origins = ["http://127.0.0.1:5173", "http://localhost:5173"]
+    configs = [
+        None,
+        "http://localhost:5173/ , http://127.0.0.1:5173/",
+        json.dumps(["http://localhost:5173", "http://127.0.0.1:5173"]),
+    ]
+    for env_val in configs:
+        if env_val is None:
+            monkeypatch.delenv("FRONTEND_ORIGIN", raising=False)
+        else:
+            monkeypatch.setenv("FRONTEND_ORIGIN", env_val)
+
+        client = TestClient(create_app())
+        for origin in expected_origins:
+            get_res = client.get("/api/scenarios", headers={"Origin": origin})
+            assert get_res.status_code == 200
+            assert get_res.headers.get("access-control-allow-origin") == origin
+            assert get_res.headers.get("access-control-allow-credentials") is None
+
+            opt_res = client.options(
+                "/api/scenarios",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
+            assert opt_res.status_code == 200
+            assert opt_res.headers.get("access-control-allow-origin") == origin
+            assert opt_res.headers.get("access-control-allow-credentials") is None
+
+    # Wildcard '*' is never accepted; falls back to explicit local origins
+    monkeypatch.setenv("FRONTEND_ORIGIN", "*")
+    wildcard_client = TestClient(create_app())
+    evil = wildcard_client.get("/api/scenarios", headers={"Origin": "https://evil.example.com"})
+    assert evil.headers.get("access-control-allow-origin") is None
+    local_ok = wildcard_client.get("/api/scenarios", headers={"Origin": "http://127.0.0.1:5173"})
+    assert local_ok.headers.get("access-control-allow-origin") == "http://127.0.0.1:5173"
