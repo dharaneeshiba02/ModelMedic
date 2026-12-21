@@ -45,7 +45,11 @@ def iter_split_chunks(
     data_lf = pl.scan_parquet(manifest.parquet_path)
     for offset in range(0, total, chunk_size):
         batch_ids = idx_df.slice(offset, chunk_size)
-        chunk = data_lf.join(batch_ids.lazy(), on=ROW_ID_COL, how="inner").collect(engine="streaming")
+        chunk = (
+            data_lf.join(batch_ids.lazy(), on=ROW_ID_COL, how="inner")
+            .sort(ROW_ID_COL)
+            .collect(engine="streaming")
+        )
         yield chunk
 
 
