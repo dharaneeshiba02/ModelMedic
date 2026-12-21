@@ -175,6 +175,33 @@ class RepairsResponse(BaseModel):
     verification_result: dict[str, Any] | None = None
 
 
+class RunOverviewResponse(BaseModel):
+    run_id: int
+    status: str
+    topology: str
+    scenario_id: str | None = None
+    scenario_description: str | None = None
+    model_name: str = ""
+    model_family: str = ""
+    adapter_level: str = ""
+    task_type: str = ""
+    dataset_name: str = ""
+    dataset_row_count: int = 0
+    dataset_col_count: int = 0
+    target_column: str | None = None
+    sensitive_columns: list[str] = Field(default_factory=list)
+    split_sizes: dict[str, int] = Field(default_factory=dict)
+    split_sizes_exact: bool = False
+    top_features: list[str] = Field(default_factory=list)
+    noise_rate_estimate: float | None = None
+    suspect_rows_count: int = 0
+    suspect_row_ids_preview: list[int] = Field(default_factory=list)
+    group_metrics_before: dict[str, Any] = Field(default_factory=dict)
+    group_metrics_after: dict[str, Any] = Field(default_factory=dict)
+    detectors: list[dict[str, Any]] = Field(default_factory=list)
+    diagnosis: dict[str, Any] = Field(default_factory=dict)
+
+
 class ChooserCompareResponse(BaseModel):
     source: str
     splits: dict[str, Any]

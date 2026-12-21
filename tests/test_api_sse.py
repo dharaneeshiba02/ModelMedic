@@ -414,3 +414,117 @@ def test_approval_status_display_status_and_409_repeat(tmp_path: Path) -> None:
         assert by_id[app_id] == "approved"
         assert by_id[rej_id] == "rejected"
     eng.dispose()
+
+
+def test_run_overview_and_leakage_safety(tmp_path: Path) -> None:
+    from modelmedic.types import (
+        ConfidenceInterval,
+        FailureType,
+        Finding,
+        PipelineResult,
+        PipelineStatus,
+        VerificationResult,
+    )
+
+    eng = _migrated_engine(tmp_path)
+    with get_session(engine=eng) as session:
+        repo = Repository(session)
+        ds = repo.create_dataset(
+            name="demo::demo_noisy_labels_large",
+            source="sklearn",
+            parquet_path="demo/demo_noisy_labels_large.parquet",
+            row_count=4000,
+            col_count=4,
+            settings_json={"target_column": "target", "sensitive_columns": ["grp"]},
+        )
+        mdl = repo.create_model(
+            name="demo::logreg",
+            model_family="sklearn",
+            adapter_level="refittable",
+            task_type="classification",
+            artifact_path="demo/demo_noisy_labels_large_logreg.joblib",
+            library_versions_json={},
+            dataset_id=ds.id,
+        )
+        run_obj = repo.create_run(dataset_id=ds.id, model_id=mdl.id, status="awaiting_approval")
+        finding = Finding(
+            failure_type=FailureType.NOISY_LABELS,
+            affected_group="grp=B",
+            affected_columns=["f1"],
+            evidence_numbers={"estimated_noise_rate": 0.25},
+            severity=0.4,
+            sample_size=200,
+            confidence_interval=ConfidenceInterval(lower=0.15, upper=0.35, level=0.95),
+            suspect_row_ids=list(range(100, 125)),
+        )
+        vr = VerificationResult(
+            accepted=True,
+            reason="Accepted",
+            targeted_gain=0.12,
+            harm_elsewhere=0.0,
+            confidence_interval=ConfidenceInterval(lower=0.04, upper=0.2, level=0.95),
+            thresholds_used={"min_gain_margin": 0.01},
+            run_id=str(run_obj.id),
+            vault_before={"group:grp=B:accuracy": 0.62},
+            vault_after={"group:grp=B:accuracy": 0.74},
+        )
+        pr = PipelineResult(
+            run_id=str(run_obj.id),
+            status=PipelineStatus.ACCEPTED_AWAITING_APPROVAL,
+            findings=[finding],
+            diagnosis_summary={"top_features": ["f1", "f2"]},
+            attempts=[],
+            submitted_candidate_id="cleanlab_retrain",
+            verification_result=vr,
+            stop_reason="Accepted",
+            total_time_sec=1.5,
+            chooser_used="fixed_playbook",
+        )
+        run_obj.final_metrics_json = {"_pipeline_result": pr.model_dump(mode="json")}
+        rid = run_obj.id
+
+    with TestClient(create_app(engine=eng)) as client:
+        res = client.get(f"/api/runs/{rid}/overview")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["run_id"] == rid
+        assert body["scenario_id"] == "demo_noisy_labels_large"
+        assert sum(body["split_sizes"].values()) == 4000
+        assert body["split_sizes_exact"] is False
+        assert body["noise_rate_estimate"] == 0.25
+        assert body["suspect_rows_count"] == 25
+        assert len(body["suspect_row_ids_preview"]) == 10
+        assert body["top_features"] == ["f1", "f2"]
+        # Ensure no raw vault row payload or secrets leak
+        raw_text = res.text.lower()
+        assert "vault_idx" not in raw_text
+        assert "database_url" not in raw_text
+        assert "api_key" not in raw_text
+    eng.dispose()
+
+
+def test_template_explanation_routes_by_intent() -> None:
+    from modelmedic.llm.grounding import EvidenceBlock, render_template_explanation
+
+    ev = EvidenceBlock(
+        run_id="9",
+        status="awaiting_approval",
+        findings=["noisy_labels (severity=0.40)"],
+        diagnosis_summary="primary=noisy_labels",
+        submitted_repair="cleanlab_retrain",
+        targeted_gain=0.12,
+        ci_low=0.04,
+        ci_high=0.2,
+        harm_elsewhere=0.0,
+        verification_reason="Gain exceeded margin",
+    )
+    assert "Gain exceeded margin" in render_template_explanation(ev, "Why was it accepted?")
+    assert "cleanlab_retrain" in render_template_explanation(ev, "Which repair was tried?")
+    assert "harm_elsewhere: 0.0000" in render_template_explanation(ev, "Was any group harmed?")
+    assert "+0.1200" in render_template_explanation(ev, "How much better is it?")
+    assert "Inspector" in render_template_explanation(ev, "Which agents ran?")
+    assert "Raw holdout rows are never exposed" in render_template_explanation(ev, "What data was used?")
+    assert "noisy_labels" in render_template_explanation(ev, "What was wrong with the model?")
+    assert "I can only answer about this run's evidence" in render_template_explanation(
+        ev, "What is the weather in Tokyo?"
+    )

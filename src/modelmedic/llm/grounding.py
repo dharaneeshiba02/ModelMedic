@@ -186,23 +186,110 @@ def build_grounded_messages(
 
 
 def render_template_explanation(evidence: EvidenceBlock, question: str = "") -> str:
-    """Deterministic template explanation citing only numbers stored in `evidence`."""
-    parts = [f"Run {evidence.run_id} finished with status {evidence.status}."]
-    if evidence.findings:
-        parts.append("Findings: " + "; ".join(evidence.findings) + ".")
-    if evidence.diagnosis_summary:
-        parts.append(f"Diagnosis: {evidence.diagnosis_summary}.")
-    if evidence.submitted_repair:
-        parts.append(f"Submitted repair: {evidence.submitted_repair}.")
+    """Deterministic intent-aware template explanation citing only numbers stored in `evidence`."""
+    q = question.strip().lower()
+    metric_txt = ""
     if evidence.targeted_gain is not None:
         metric_txt = f"Verified targeted gain: {evidence.targeted_gain:+.4f}"
         if evidence.ci_low is not None and evidence.ci_high is not None:
             metric_txt += f" (95% CI [{evidence.ci_low:+.4f}, {evidence.ci_high:+.4f}])"
         if evidence.harm_elsewhere is not None:
             metric_txt += f", harm_elsewhere: {evidence.harm_elsewhere:.4f}"
-        parts.append(metric_txt + ".")
-    if evidence.verification_reason:
-        parts.append(f"Verification note: {evidence.verification_reason}.")
-    if question.strip():
-        parts.append("(Deterministic template response grounded in logged run evidence.)")
-    return " ".join(parts)
+        metric_txt += "."
+
+    def _full_summary() -> str:
+        parts = [f"Run {evidence.run_id} finished with status {evidence.status}."]
+        if evidence.findings:
+            parts.append("Findings: " + "; ".join(evidence.findings) + ".")
+        if evidence.diagnosis_summary:
+            parts.append(f"Diagnosis: {evidence.diagnosis_summary}.")
+        if evidence.submitted_repair:
+            parts.append(f"Submitted repair: {evidence.submitted_repair}.")
+        if metric_txt:
+            parts.append(metric_txt)
+        if evidence.verification_reason:
+            parts.append(f"Verification note: {evidence.verification_reason}.")
+        return " ".join(parts)
+
+    if not q:
+        return _full_summary()
+
+    suffix = "(Deterministic template response grounded in logged run evidence.)"
+
+    if any(k in q for k in ("why", "accept", "reject", "verdict", "approve", "decision")):
+        parts = [f"Run {evidence.run_id} ended with status {evidence.status}."]
+        if evidence.verification_reason:
+            parts.append(f"Verification note: {evidence.verification_reason}.")
+        if metric_txt:
+            parts.append(metric_txt)
+        if evidence.submitted_repair:
+            parts.append(f"Submitted repair: {evidence.submitted_repair}.")
+        parts.append(suffix)
+        return " ".join(parts)
+
+    if any(k in q for k in ("repair", "fix", "tried", "action", "patch")):
+        parts = [f"Run {evidence.run_id} (status {evidence.status}):"]
+        if evidence.submitted_repair:
+            parts.append(f"Submitted repair was {evidence.submitted_repair}.")
+        else:
+            parts.append("No repair candidate was submitted.")
+        if metric_txt:
+            parts.append(metric_txt)
+        parts.append(suffix)
+        return " ".join(parts)
+
+    if any(k in q for k in ("harm", "hurt", "damage", "worse", "regress")):
+        parts = [f"Run {evidence.run_id} harm check:"]
+        if evidence.harm_elsewhere is not None:
+            parts.append(f"harm_elsewhere: {evidence.harm_elsewhere:.4f}.")
+        else:
+            parts.append("No verification harm metric was recorded for this run.")
+        if evidence.verification_reason:
+            parts.append(f"Verification note: {evidence.verification_reason}.")
+        parts.append(suffix)
+        return " ".join(parts)
+
+    if any(k in q for k in ("better", "gain", "improv", "evaluat", "verif", "metric", "score", "ci")):
+        parts = [f"Run {evidence.run_id} evaluation:"]
+        if metric_txt:
+            parts.append(metric_txt)
+        else:
+            parts.append("No verification metrics were recorded for this run.")
+        if evidence.verification_reason:
+            parts.append(f"Verification note: {evidence.verification_reason}.")
+        parts.append(suffix)
+        return " ".join(parts)
+
+    if any(k in q for k in ("agent", "pipeline", "step", "inspector", "investigator", "strategist", "fixer", "critic")):
+        return (
+            f"Run {evidence.run_id} uses deterministic pipeline agents: Inspector (detectors), "
+            "Investigator (diagnostics), Strategist (explains chooser selection), Fixer (applies repairs), "
+            "Critic (pre-verification checks), and Verifier (single-use aggregate verification). "
+            f"Final status: {evidence.status}. {suffix}"
+        )
+
+    if any(k in q for k in ("data", "split", "dataset", "row", "sample")):
+        parts = [f"Run {evidence.run_id} dataset summary:"]
+        if evidence.diagnosis_summary:
+            parts.append(f"Diagnosis: {evidence.diagnosis_summary}.")
+        if evidence.findings:
+            parts.append("Findings: " + "; ".join(evidence.findings) + ".")
+        parts.append("Raw holdout rows are never exposed. " + suffix)
+        return " ".join(parts)
+
+    if any(k in q for k in ("wrong", "fail", "model", "finding", "detect", "diagnos", "noise", "shift", "subgroup")):
+        parts = [f"Run {evidence.run_id} findings and diagnosis:"]
+        if evidence.findings:
+            parts.append("Findings: " + "; ".join(evidence.findings) + ".")
+        else:
+            parts.append("No failures were flagged by detectors.")
+        if evidence.diagnosis_summary:
+            parts.append(f"Diagnosis: {evidence.diagnosis_summary}.")
+        parts.append(suffix)
+        return " ".join(parts)
+
+    return (
+        "I can only answer about this run's evidence. Try asking: "
+        "why it was accepted or rejected, which repair was tried, how much better it is, "
+        "whether any group was harmed, what was wrong with the model, or what data was used."
+    )
