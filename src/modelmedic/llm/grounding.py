@@ -211,7 +211,9 @@ def render_template_explanation(evidence: EvidenceBlock, question: str = "") -> 
             parts.append(f"Verification note: {evidence.verification_reason}.")
         return " ".join(parts)
 
-    if not q:
+    if not q or any(
+        k in q for k in ("summarize", "summary", "overview", "explain", "what happened", "tell me about")
+    ):
         return _full_summary()
 
     suffix = "(Deterministic template response grounded in logged run evidence.)"

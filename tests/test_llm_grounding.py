@@ -146,6 +146,34 @@ def test_number_checker_rejection_logs_and_falls_back(caplog: pytest.LogCaptureF
     assert any("number_checker" in r.name and "run_42" in r.getMessage() for r in caplog.records)
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "",
+        "Summarize",
+        "Why was it accepted or rejected?",
+        "Which repair was tried?",
+        "Was any group harmed?",
+        "How much better is it?",
+        "Which agents ran?",
+        "What data was used?",
+        "What was wrong with the model?",
+        "What is the weather in Tokyo?",
+    ],
+)
+def test_all_template_intents_pass_number_checker(question: str) -> None:
+    from modelmedic.llm.grounding import render_template_explanation
+
+    ev = _sample_evidence()
+    text = render_template_explanation(ev, question)
+    result = check_numbers(text, ev)
+    assert result.ok is True, f"Intent {question!r} produced unsupported numbers: {result.unsupported_numbers}"
+    if question == "What is the weather in Tokyo?":
+        assert "I can only answer about this run's evidence" in text
+    else:
+        assert ev.run_id in text
+
+
 def test_alembic_keeps_number_checker_logger_enabled(tmp_path: Path) -> None:
     from alembic import command
     from modelmedic.db.engine import build_alembic_config
