@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import polars as pl
@@ -225,3 +227,65 @@ def test_cors_default_origins_comma_json_and_preflight(monkeypatch: pytest.Monke
     assert evil.headers.get("access-control-allow-origin") is None
     local_ok = wildcard_client.get("/api/scenarios", headers={"Origin": "http://127.0.0.1:5173"})
     assert local_ok.headers.get("access-control-allow-origin") == "http://127.0.0.1:5173"
+
+
+def test_repeated_start_run_same_scenario_reuses_dataset_and_succeeds(tmp_path: Path) -> None:
+    from modelmedic.data.settings_loader import AppSettings
+
+    eng = _migrated_engine(tmp_path)
+    app_settings = AppSettings(
+        _env_file=None,
+        data_dir=tmp_path / "data",
+        memory_limit_mb=4096,
+        mlflow_uri="sqlite:///mlruns.db",
+        database_url="mysql+pymysql://u:p@localhost:3306/db_test",
+    )
+    app = create_app(engine=eng, app_settings=app_settings)
+    run_ids: list[int] = []
+    with (
+        patch("modelmedic.api.routes_runs._get_executor", return_value=MagicMock()),
+        TestClient(app) as client,
+    ):
+        bodies = [
+            {"scenario_id": "demo_noisy_labels_large", "topology": "sequential_6"},
+            {"scenario_id": "demo_noisy_labels_large", "topology": "sequential_6", "seed": 42},
+            {"scenario_id": "demo_noisy_labels_large", "topology": "plain_loop", "seed": 0},
+            {"scenario_id": "demo_noisy_labels_large", "topology": "parallel_critic", "seed": None},
+        ]
+        for body in bodies:
+            res = client.post("/api/runs", json=body)
+            assert res.status_code == 202, res.text
+            run_ids.append(res.json()["run_id"])
+    assert len(set(run_ids)) == len(bodies)
+    eng.dispose()
+
+
+def test_unhandled_500_logs_traceback_and_returns_generic_detail(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    eng = _migrated_engine(tmp_path)
+    app = create_app(engine=eng)
+    api_logger = logging.getLogger("modelmedic.api.main")
+    api_logger.addHandler(caplog.handler)
+    try:
+        with (
+            caplog.at_level(logging.ERROR, logger="modelmedic.api.main"),
+            patch(
+                "modelmedic.api.routes_runs.Repository.get_or_create_dataset",
+                side_effect=RuntimeError("boom synthetic failure"),
+            ),
+            TestClient(app, raise_server_exceptions=False) as client,
+        ):
+            res = client.post(
+                "/api/runs",
+                json={"scenario_id": "demo_noisy_labels", "topology": "sequential_6", "seed": 42},
+            )
+    finally:
+        api_logger.removeHandler(caplog.handler)
+    assert res.status_code == 500
+    assert res.json() == {"detail": "Internal server error."}
+    assert "boom synthetic failure" not in res.text
+    assert "Traceback" not in res.text
+    assert "Unhandled exception on POST /api/runs" in caplog.text
+    assert "RuntimeError: boom synthetic failure" in caplog.text
+    eng.dispose()

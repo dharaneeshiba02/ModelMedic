@@ -189,7 +189,7 @@ def start_run(body: StartRunRequest, request: Request) -> StartRunResponse:
     with get_session(engine=engine) as session:
         repo = Repository(session)
         ds_name = f"demo::{spec.scenario_id}"
-        ds = repo.create_dataset(
+        ds = repo.get_or_create_dataset(
             name=ds_name,
             source="sklearn",
             parquet_path=f"demo/{spec.scenario_id}.parquet",
@@ -197,7 +197,7 @@ def start_run(body: StartRunRequest, request: Request) -> StartRunResponse:
             col_count=4,
             settings_json={"target_column": "target", "sensitive_columns": ["grp"]},
         )
-        mdl = repo.create_model(
+        mdl = repo.get_or_create_model(
             dataset_id=ds.id,
             name=f"demo::{spec.model_family}",
             model_family="sklearn",

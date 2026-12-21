@@ -52,6 +52,30 @@ class Repository:
     def get_dataset(self, dataset_id: int) -> Dataset | None:
         return self.session.get(Dataset, dataset_id)
 
+    def get_dataset_by_name(self, name: str) -> Dataset | None:
+        return self.session.scalars(select(Dataset).where(Dataset.name == name)).first()
+
+    def get_or_create_dataset(
+        self,
+        name: str,
+        source: str,
+        parquet_path: str,
+        row_count: int,
+        col_count: int,
+        settings_json: dict[str, Any],
+    ) -> Dataset:
+        existing = self.get_dataset_by_name(name)
+        if existing is not None:
+            return existing
+        return self.create_dataset(
+            name=name,
+            source=source,
+            parquet_path=parquet_path,
+            row_count=row_count,
+            col_count=col_count,
+            settings_json=settings_json,
+        )
+
     def create_model(
         self,
         name: str,
@@ -79,6 +103,37 @@ class Repository:
 
     def get_model(self, model_id: int) -> ModelRecord | None:
         return self.session.get(ModelRecord, model_id)
+
+    def get_or_create_model(
+        self,
+        name: str,
+        model_family: str,
+        adapter_level: str,
+        task_type: str,
+        artifact_path: str,
+        library_versions_json: dict[str, Any],
+        dataset_id: int | None = None,
+        preprocessor_path: str | None = None,
+    ) -> ModelRecord:
+        existing = self.session.scalars(
+            select(ModelRecord).where(
+                ModelRecord.dataset_id == dataset_id,
+                ModelRecord.name == name,
+                ModelRecord.artifact_path == artifact_path,
+            )
+        ).first()
+        if existing is not None:
+            return existing
+        return self.create_model(
+            name=name,
+            model_family=model_family,
+            adapter_level=adapter_level,
+            task_type=task_type,
+            artifact_path=artifact_path,
+            library_versions_json=library_versions_json,
+            dataset_id=dataset_id,
+            preprocessor_path=preprocessor_path,
+        )
 
     def create_scenario(
         self,
