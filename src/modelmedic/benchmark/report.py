@@ -532,6 +532,9 @@ def _build_limitations_list(
     bullets.append(
         "9. **Row-based splits:** Splits are by row, so duplicate or entity-linked records can cross split boundaries; group-aware splitting is planned for Milestone 3."
     )
+    bullets.append(
+        "10. **Wall-clock selection in M2 benchmark (`D-M3-05`):** The saved M2 benchmark selected the winning candidate using wall-clock-penalized reward; selection is now deterministic (`time_cost_sec=0.0`, tie-break by `action_id`), while online chooser learning rewards (`compute_reward`) still include runtime cost. A fresh run under the new rule will be the M3 baseline."
+    )
     return bullets
 
 
