@@ -218,7 +218,18 @@ def render_template_explanation(evidence: EvidenceBlock, question: str = "") -> 
 
     suffix = "(Deterministic template response grounded in logged run evidence.)"
 
-    if any(k in q for k in ("why", "accept", "reject", "verdict", "approve", "decision")):
+    if any(
+        k in q
+        for k in (
+            "why",
+            "accept",
+            "reject",
+            "verdict",
+            "approve",
+            "decision",
+            "accuracy improve",
+        )
+    ):
         parts = [f"Run {evidence.run_id} ended with status {evidence.status}."]
         if evidence.verification_reason:
             parts.append(f"Verification note: {evidence.verification_reason}.")

@@ -200,6 +200,7 @@ class RunOverviewResponse(BaseModel):
     group_metrics_after: dict[str, Any] = Field(default_factory=dict)
     detectors: list[dict[str, Any]] = Field(default_factory=list)
     diagnosis: dict[str, Any] = Field(default_factory=dict)
+    data_story: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ChooserCompareResponse(BaseModel):

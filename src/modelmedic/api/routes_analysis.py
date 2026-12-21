@@ -15,6 +15,7 @@ from modelmedic.api.schemas import (
 )
 from modelmedic.db.engine import get_session
 from modelmedic.db.repository import Repository
+from modelmedic.llm.data_story import build_data_story
 
 router = APIRouter(prefix="/api/runs", tags=["analysis"])
 
@@ -126,6 +127,19 @@ def get_run_overview(run_id: int, request: Request) -> RunOverviewResponse:
                     if isinstance(rid, int):
                         suspect_ids.append(rid)
 
+        story = build_data_story(
+            run_id=run_id,
+            status=run_row.status,
+            split_sizes=split_sizes,
+            split_sizes_exact=False,
+            row_count=row_count,
+            findings=findings,
+            diagnosis=diag,
+            submitted_candidate_id=res.submitted_candidate_id if res is not None else None,
+            attempts=[a.model_dump(mode="json") for a in res.attempts] if res is not None else [],
+            verification_result=ver,
+            stop_reason=res.stop_reason if res is not None else "",
+        )
         return RunOverviewResponse(
             run_id=run_id,
             status=run_row.status,
@@ -151,4 +165,5 @@ def get_run_overview(run_id: int, request: Request) -> RunOverviewResponse:
             group_metrics_after=dict(ver.vault_after) if ver is not None else {},
             detectors=findings,
             diagnosis=diag,
+            data_story=[s.model_dump(mode="json") for s in story],
         )
