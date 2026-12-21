@@ -31,6 +31,7 @@ from modelmedic.chooser import (
     build_context_vector,
     compute_reward,
     filter_available_actions,
+    select_best_candidate,
 )
 from modelmedic.data.settings_loader import AppSettings
 from modelmedic.data.splits import to_public_manifest, verify_split_integrity
@@ -721,7 +722,11 @@ def run_repair_pipeline(
                 ),
             )
 
-        best_spec, best_res, _ = max(improving, key=lambda item: item[2])
+        best_spec, best_res, _ = select_best_candidate(
+            improving,
+            findings=diagnosis.findings,
+            app_settings=resolved_app,
+        )
         best_cand = best_res.candidate_adapter
         assert best_cand is not None
         best_target_f = next(

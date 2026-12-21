@@ -16,6 +16,7 @@ from modelmedic.chooser import (
     build_context_vector,
     compute_reward,
     filter_available_actions,
+    select_best_candidate,
 )
 from modelmedic.data.settings_loader import AppSettings
 from modelmedic.detectors import detect_data_shift, detect_subgroup_drop, inspect_noisy_labels
@@ -355,7 +356,11 @@ def fixer_node(state: AgentWorkflowState) -> dict[str, Any]:
     if not improving:
         return {"attempts": attempts, "candidates": candidates, "best_spec": None, "best_res": None}
 
-    best_spec, best_res, _ = max(improving, key=lambda item: item[2])
+    best_spec, best_res, _ = select_best_candidate(
+        improving,
+        findings=diag.findings,
+        app_settings=app_settings,
+    )
     best_target_f = next(
         (f for f in diag.findings if f.failure_type in best_spec.targets),
         diag.findings[0],

@@ -8,6 +8,7 @@ Why isolation rules apply here:
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 from modelmedic.chooser.interface import STOP_ACTION_ID, ActionSpec
 from modelmedic.data.settings_loader import AppSettings
@@ -152,3 +153,31 @@ def compute_reward(
         return 0.0
     clipped = max(-reward_clip, min(reward_clip, raw))
     return round(float(clipped), 6)
+
+
+def select_best_candidate(
+    improving: Sequence[tuple[ActionSpec, RepairResult, float]],
+    *,
+    findings: Sequence[Finding],
+    app_settings: AppSettings | None = None,
+) -> tuple[ActionSpec, RepairResult, float]:
+    """Select the winning improving candidate by deterministic validation quality (time_cost=0).
+
+    Tie-breaks stably by ascending `action_id` so wall-clock jitter never changes submission.
+    """
+    if not improving:
+        raise ValueError("select_best_candidate requires at least one improving candidate.")
+
+    def _key(item: tuple[ActionSpec, RepairResult, float]) -> tuple[float, str]:
+        spec, repair_res, _ = item
+        matching_f = next((f for f in findings if f.failure_type in spec.targets), None)
+        det_score = compute_reward(
+            action=spec,
+            repair_result=repair_res,
+            finding=matching_f,
+            app_settings=app_settings,
+            time_cost_sec=0.0,
+        )
+        return (-det_score, spec.action_id)
+
+    return min(improving, key=_key)

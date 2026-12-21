@@ -39,7 +39,11 @@ from modelmedic.chooser.offline_eval import (
     evaluate_offline,
     load_chooser_training_table,
 )
-from modelmedic.chooser.reward import compute_reward, compute_validation_harm_elsewhere
+from modelmedic.chooser.reward import (
+    compute_reward,
+    compute_validation_harm_elsewhere,
+    select_best_candidate,
+)
 
 __all__ = [
     "ALLOWED_TRAINING_COLUMNS",
@@ -71,6 +75,7 @@ __all__ = [
     "build_outcome_grid",
     "compute_reward",
     "compute_validation_harm_elsewhere",
+    "select_best_candidate",
     "context_to_llm_payload",
     "evaluate_offline",
     "filter_available_actions",
