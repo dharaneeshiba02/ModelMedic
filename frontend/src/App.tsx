@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { formatClientError, getRun, listRuns, subscribeRunEvents } from "./api/client";
+import { formatClientError, getRun, getRunOverview, listRuns, subscribeRunEvents } from "./api/client";
 import { Layout, type DemoTab } from "./components/Layout";
 import { RunHeader } from "./components/RunHeader";
 import { Changes } from "./pages/Changes";
@@ -7,7 +7,7 @@ import { Chat } from "./pages/Chat";
 import { LiveAgentSteps } from "./pages/LiveAgentSteps";
 import { ModelAndData } from "./pages/ModelAndData";
 import { StartRun } from "./pages/StartRun";
-import type { RunDetailResponse, RunEvent, RunListItem } from "./types/events";
+import type { DataStorySection, RunDetailResponse, RunEvent, RunListItem } from "./types/events";
 
 function isTerminalStatus(status: string): boolean {
   return status !== "" && status !== "queued" && status !== "running";
@@ -18,6 +18,7 @@ export const App: React.FC = () => {
   const [activeRunId, setActiveRunId] = useState<number | null>(null);
   const [recentRuns, setRecentRuns] = useState<RunListItem[]>([]);
   const [runDetail, setRunDetail] = useState<RunDetailResponse | null>(null);
+  const [dataStory, setDataStory] = useState<DataStorySection[] | undefined>(undefined);
   const [runStatus, setRunStatus] = useState<string>("");
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [streamError, setStreamError] = useState<string | null>(null);
@@ -56,6 +57,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (activeRunId === null) {
       setRunDetail(null);
+      setDataStory(undefined);
       setRunStatus("");
       setEvents([]);
       setStreamError(null);
@@ -74,6 +76,11 @@ export const App: React.FC = () => {
       if (cancelled) return;
       if (detail && isTerminalStatus(detail.status)) {
         void refreshRecentRuns();
+        void getRunOverview(activeRunId)
+          .then((ov) => {
+            if (!cancelled) setDataStory(ov.data_story);
+          })
+          .catch(() => {});
         return;
       }
       pollId = setTimeout(() => {
@@ -153,6 +160,12 @@ export const App: React.FC = () => {
           runDetail={runDetail}
           events={events}
           streamError={streamError}
+          onRunUpdated={async () => {
+            if (activeRunId !== null) {
+              await refreshRunDetail(activeRunId);
+              await refreshRecentRuns();
+            }
+          }}
         />
       )}
       {activeTab === "model" && <ModelAndData runId={activeRunId} />}
@@ -162,6 +175,7 @@ export const App: React.FC = () => {
       {activeTab === "changes" && (
         <Changes
           run={runDetail}
+          dataStory={dataStory}
           onRunUpdated={async () => {
             if (activeRunId !== null) {
               await refreshRunDetail(activeRunId);

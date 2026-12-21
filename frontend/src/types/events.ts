@@ -210,6 +210,12 @@ export interface ChatHistoryResponse {
   offset: number;
 }
 
+export interface DataStorySection {
+  key: string;
+  title: string;
+  body: string;
+}
+
 export interface RunOverviewResponse {
   run_id: number;
   status: string;
@@ -235,4 +241,5 @@ export interface RunOverviewResponse {
   group_metrics_after: Record<string, number>;
   detectors: FindingSummary[];
   diagnosis: Record<string, unknown>;
+  data_story?: DataStorySection[];
 }

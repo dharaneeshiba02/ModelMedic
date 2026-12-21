@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { formatClientError, getRunOverview } from "../api/client";
 import type { RunOverviewResponse } from "../types/events";
+import { DataStoryCard } from "../components/DataStoryCard";
 import { buildGroupChartRows } from "./Changes";
 
 interface ModelAndDataProps {
@@ -110,6 +111,7 @@ export const ModelAndData: React.FC<ModelAndDataProps> = ({ runId }) => {
 
   return (
     <div className="space-y-6">
+      <DataStoryCard sections={overview.data_story} />
       <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-lg font-semibold">Data Health &amp; Overview (Run #{overview.run_id})</h2>
         <p className="mt-1.5 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-950/60 dark:text-slate-300">

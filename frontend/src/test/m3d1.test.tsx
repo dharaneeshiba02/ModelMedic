@@ -293,6 +293,8 @@ describe("M3-D1 minimal demo cut-line UI (real backend fixtures)", () => {
         streamError={null}
       />
     );
+    fireEvent.click(screen.getByRole("button", { name: "Skip animation" }));
+    fireEvent.click(screen.getByTestId("view-full-results-btn"));
     const timeline = screen.getByRole("list", { name: "Agent timeline" });
     expect(within(timeline).getByText("Diagnostics completed for noisy_labels.")).toBeInTheDocument();
     expect(

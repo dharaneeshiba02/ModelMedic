@@ -12,7 +12,9 @@ import {
 import { approveRun, formatClientError, rejectRun } from "../api/client";
 import type { RunDetailResponse } from "../types/events";
 import { CountUpNumber } from "../components/CountUpNumber";
+import { DataStoryCard } from "../components/DataStoryCard";
 import { StatusBadge } from "../components/StatusBadge";
+import type { DataStorySection } from "../types/events";
 
 export interface ParsedMetricRow {
   rawKey: string;
@@ -62,10 +64,11 @@ export function formatSuspectRowIds(ids?: number[] | null): {
 
 interface ChangesProps {
   run: RunDetailResponse | null;
+  dataStory?: DataStorySection[];
   onRunUpdated: () => Promise<void> | void;
 }
 
-export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
+export const Changes: React.FC<ChangesProps> = ({ run, dataStory, onRunUpdated }) => {
   const [reviewer, setReviewer] = useState("reviewer");
   const [notes, setNotes] = useState("");
   const [confirmKind, setConfirmKind] = useState<"approve" | "reject" | null>(null);
@@ -136,6 +139,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
 
   return (
     <div className="space-y-6">
+      <DataStoryCard sections={dataStory} />
       <section
         ref={heroRef}
         className="mm-slide-in rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
