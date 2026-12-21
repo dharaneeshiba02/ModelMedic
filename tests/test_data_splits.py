@@ -139,6 +139,7 @@ def test_vault_transform_callback_only_receives_features_and_quoted_paths_work(
     )
     assert seen_columns == ["feature"]
     assert result.equals(expected)
+    assert result[ROW_ID_COL].to_list() == [2, 22, 30]
 
 
 def test_tiny_class_raises_clear_error(tmp_path: Path) -> None:

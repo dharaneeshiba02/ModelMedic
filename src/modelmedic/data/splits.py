@@ -648,6 +648,7 @@ def apply_vault_feature_transform(
     vault_df = (
         pl.scan_parquet(manifest.parquet_path)
         .join(idx_lf, on=ROW_ID_COL, how="inner")
+        .sort(ROW_ID_COL)
         .collect(engine="streaming")
     )
     feature_columns = [
