@@ -242,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         comparisons: list[dict[str, Any]] = []
-        with tempfile.TemporaryDirectory(prefix="mm_shift_repro_") as tmp:
+        with tempfile.TemporaryDirectory(prefix="mm_shift_repro_", ignore_cleanup_errors=True) as tmp:
             work_dir = Path(tmp)
             for i, row in enumerate(selected, 1):
                 log(f"[{i}/{len(selected)}] Running {row['scenario_id']} ...")
@@ -257,22 +257,22 @@ def main(argv: list[str] | None = None) -> int:
                     f"(diff={comp['gain_diff']:+.6f}) [{comp['fresh_time_sec']:.2f}s]"
                 )
 
-        args.out_csv.parent.mkdir(parents=True, exist_ok=True)
-        if comparisons:
-            with args.out_csv.open("w", encoding="utf-8", newline="") as cf:
-                writer = csv.DictWriter(cf, fieldnames=list(comparisons[0].keys()))
-                writer.writeheader()
-                writer.writerows(comparisons)
-        summary = summarize_comparisons(comparisons)
-        log(f"Wrote {args.out_csv}")
-        log(
-            "SUMMARY: "
-            f"total={summary['total']}, "
-            f"exact_matches={summary['exact_matches']}, "
-            f"status_changed={summary['status_changed']}, "
-            f"accepted_changed={summary['accepted_changed']}, "
-            f"max_abs_gain_diff={summary['max_abs_gain_diff']:.6f}"
-        )
+            args.out_csv.parent.mkdir(parents=True, exist_ok=True)
+            if comparisons:
+                with args.out_csv.open("w", encoding="utf-8", newline="") as cf:
+                    writer = csv.DictWriter(cf, fieldnames=list(comparisons[0].keys()))
+                    writer.writeheader()
+                    writer.writerows(comparisons)
+            summary = summarize_comparisons(comparisons)
+            log(f"Wrote {args.out_csv}")
+            log(
+                "SUMMARY: "
+                f"total={summary['total']}, "
+                f"exact_matches={summary['exact_matches']}, "
+                f"status_changed={summary['status_changed']}, "
+                f"accepted_changed={summary['accepted_changed']}, "
+                f"max_abs_gain_diff={summary['max_abs_gain_diff']:.6f}"
+            )
         return 0
     finally:
         fh.close()
