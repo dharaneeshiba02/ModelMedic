@@ -23,6 +23,7 @@ from modelmedic.api.scenarios import DEMO_SCENARIOS, list_demo_scenarios, prepar
 from modelmedic.api.schemas import (
     ApprovalRequest,
     ApprovalResponse,
+    ApprovalStatus,
     ChangesSummaryResponse,
     ExportRunResponse,
     PollEventsResponse,
@@ -107,22 +108,57 @@ def _execute_run_job(
                 run_row.final_metrics_json = {"error": safe_msg}
 
 
-def _build_run_detail(run_id: int, run_row: object, res: object) -> RunDetailResponse:
+def _build_approval_status(run_status: str, approval_row: object | None) -> ApprovalStatus:
+    from modelmedic.db.models import Approval
+
+    if isinstance(approval_row, Approval):
+        return ApprovalStatus(
+            decision=approval_row.decision,  # type: ignore[arg-type]
+            decided_at=approval_row.decided_at,
+            reviewer=approval_row.reviewer,
+            notes=approval_row.notes,
+        )
+    if run_status == "awaiting_approval":
+        return ApprovalStatus(decision="pending")
+    return ApprovalStatus(decision="not_applicable")
+
+
+def _compute_display_status(
+    approval: ApprovalStatus, fallback_status: str, original_reason: str = ""
+) -> str:
+    if approval.decision == "pending":
+        return "Accepted, awaiting approval"
+    if approval.decision == "approved":
+        return "Accepted and approved"
+    if approval.decision == "rejected":
+        return "Accepted but rejected by reviewer"
+    return original_reason or fallback_status
+
+
+def _build_run_detail(
+    run_id: int,
+    run_row: object,
+    res: object,
+    approval_row: object | None = None,
+) -> RunDetailResponse:
     from modelmedic.db.models import Run
     from modelmedic.types import PipelineResult
 
     assert isinstance(run_row, Run)
+    approval = _build_approval_status(run_row.status, approval_row)
     if isinstance(res, PipelineResult):
         ver = res.verification_result
         ver_dict = ver.model_dump(mode="json") if ver is not None else None
+        original_reason = ver.reason if ver is not None else res.stop_reason
         changes = ChangesSummaryResponse(
             run_id=run_id,
             status=res.status.value,
+            display_status=_compute_display_status(approval, res.status.value, original_reason),
             submitted_candidate_id=res.submitted_candidate_id,
             accepted=ver.accepted if ver is not None else False,
             targeted_gain=ver.targeted_gain if ver is not None else None,
             harm_elsewhere=ver.harm_elsewhere if ver is not None else None,
-            reason=ver.reason if ver is not None else res.stop_reason,
+            reason=original_reason,
             group_metrics_before=dict(ver.vault_before) if ver is not None else {},
             group_metrics_after=dict(ver.vault_after) if ver is not None else {},
         )
@@ -131,6 +167,7 @@ def _build_run_detail(run_id: int, run_row: object, res: object) -> RunDetailRes
             status=run_row.status,
             topology=run_row.topology,
             accepted_repair=run_row.accepted_repair,
+            approval=approval,
             findings=[f.model_dump(mode="json") for f in res.findings],
             diagnosis=dict(res.diagnosis_summary),
             attempts=[a.model_dump(mode="json") for a in res.attempts],
@@ -141,12 +178,17 @@ def _build_run_detail(run_id: int, run_row: object, res: object) -> RunDetailRes
             chooser_used=res.chooser_used,
         )
 
-    changes = ChangesSummaryResponse(run_id=run_id, status=run_row.status)
+    changes = ChangesSummaryResponse(
+        run_id=run_id,
+        status=run_row.status,
+        display_status=_compute_display_status(approval, run_row.status),
+    )
     return RunDetailResponse(
         run_id=run_id,
         status=run_row.status,
         topology=run_row.topology,
         accepted_repair=run_row.accepted_repair,
+        approval=approval,
         changes=changes,
     )
 
@@ -242,7 +284,9 @@ def list_runs(
     """List persisted runs with pagination."""
     engine = get_db_engine(request)
     with get_session(engine=engine) as session:
-        rows, total = Repository(session).list_runs(limit=limit, offset=offset)
+        repo = Repository(session)
+        rows, total = repo.list_runs(limit=limit, offset=offset)
+        approvals = repo.get_approvals_for_runs([r.id for r in rows])
         items = [
             RunListItem(
                 run_id=r.id,
@@ -251,6 +295,7 @@ def list_runs(
                 topology=r.topology,
                 status=r.status,
                 accepted_repair=r.accepted_repair,
+                approval=_build_approval_status(r.status, approvals.get(r.id)),
                 created_at=r.created_at,
                 finished_at=r.finished_at,
             )
@@ -264,9 +309,11 @@ def get_run_detail(run_id: int, request: Request) -> RunDetailResponse:
     """Return full run status, findings, diagnosis, attempts, verification, and Changes summary."""
     engine = get_db_engine(request)
     with get_session(engine=engine) as session:
-        run_row = get_run_or_404(Repository(session).get_run, run_id)
+        repo = Repository(session)
+        run_row = get_run_or_404(repo.get_run, run_id)
+        approval_row = repo.get_approval(run_id)
         res = extract_pipeline_result(run_row)
-        return _build_run_detail(run_id, run_row, res)
+        return _build_run_detail(run_id, run_row, res, approval_row=approval_row)
 
 
 @router.get("/runs/{run_id}/summary", response_model=RunDetailResponse)
@@ -348,6 +395,12 @@ def _record_decision(
     with get_session(engine=engine) as session:
         repo = Repository(session)
         run_row = get_run_or_404(repo.get_run, run_id)
+        existing = repo.get_approval(run_id)
+        if existing is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Run {run_id} already has a recorded decision ('{existing.decision}').",
+            )
         if run_row.status != "awaiting_approval":
             raise HTTPException(
                 status_code=409,
@@ -368,13 +421,19 @@ def _record_decision(
 
 @router.post("/runs/{run_id}/approve", response_model=ApprovalResponse)
 def approve_run(run_id: int, body: ApprovalRequest, request: Request) -> ApprovalResponse:
-    """Record human approval for an `awaiting_approval` run (never deploys automatically)."""
+    """Record human approval, set status to `completed`, and append an audit log entry.
+
+    Does NOT promote, overwrite, or deploy any model artifact.
+    """
     return _record_decision(run_id, "approved", body, request)
 
 
 @router.post("/runs/{run_id}/reject", response_model=ApprovalResponse)
 def reject_run(run_id: int, body: ApprovalRequest, request: Request) -> ApprovalResponse:
-    """Record human rejection for an `awaiting_approval` run."""
+    """Record human rejection, set status to `no_safe_repair`, and append an audit log entry.
+
+    Does NOT promote, overwrite, or deploy any model artifact.
+    """
     return _record_decision(run_id, "rejected", body, request)
 
 

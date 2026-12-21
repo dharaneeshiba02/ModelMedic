@@ -244,6 +244,12 @@ class Repository:
             stmt = stmt.where(AuditLog.entity_id == entity_id)
         return list(self.session.scalars(stmt).all())
 
+    def get_approvals_for_runs(self, run_ids: list[int]) -> dict[int, Approval]:
+        if not run_ids:
+            return {}
+        rows = self.session.scalars(select(Approval).where(Approval.run_id.in_(run_ids))).all()
+        return {row.run_id: row for row in rows}
+
     def record_approval(
         self,
         run_id: int,

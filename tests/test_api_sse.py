@@ -289,3 +289,128 @@ def test_unhandled_500_logs_traceback_and_returns_generic_detail(
     assert "Unhandled exception on POST /api/runs" in caplog.text
     assert "RuntimeError: boom synthetic failure" in caplog.text
     eng.dispose()
+
+
+def test_approval_status_display_status_and_409_repeat(tmp_path: Path) -> None:
+    from modelmedic.types import (
+        ConfidenceInterval,
+        PipelineResult,
+        PipelineStatus,
+        VerificationResult,
+    )
+
+    eng = _migrated_engine(tmp_path)
+    with get_session(engine=eng) as session:
+        repo = Repository(session)
+        ds = repo.create_dataset(
+            name="approval_test_ds",
+            source="sklearn",
+            parquet_path="approval.parquet",
+            row_count=100,
+            col_count=4,
+            settings_json={},
+        )
+        mdl = repo.create_model(
+            name="approval_test_mdl",
+            model_family="sklearn",
+            adapter_level="refittable",
+            task_type="classification",
+            artifact_path="approval.joblib",
+            library_versions_json={},
+            dataset_id=ds.id,
+        )
+        r_na = repo.create_run(dataset_id=ds.id, model_id=mdl.id, status="no_safe_repair")
+        r_app = repo.create_run(
+            dataset_id=ds.id, model_id=mdl.id, status="awaiting_approval"
+        )
+        r_rej = repo.create_run(
+            dataset_id=ds.id, model_id=mdl.id, status="awaiting_approval"
+        )
+        for run_obj in (r_app, r_rej):
+            vr = VerificationResult(
+                accepted=True,
+                reason="Original verifier reason kept verbatim",
+                targeted_gain=0.11,
+                harm_elsewhere=0.0,
+                confidence_interval=ConfidenceInterval(lower=0.03, upper=0.19, level=0.95),
+                thresholds_used={},
+                run_id=str(run_obj.id),
+                vault_before={"group:grp=B:accuracy": 0.6},
+                vault_after={"group:grp=B:accuracy": 0.71},
+            )
+            pr = PipelineResult(
+                run_id=str(run_obj.id),
+                status=PipelineStatus.ACCEPTED_AWAITING_APPROVAL,
+                findings=[],
+                diagnosis_summary={},
+                attempts=[],
+                submitted_candidate_id="group_balance_oversample",
+                verification_result=vr,
+                stop_reason="Accepted",
+                total_time_sec=1.2,
+                chooser_used="fixed_playbook",
+            )
+            run_obj.accepted_repair = "group_balance_oversample"
+            run_obj.final_metrics_json = {"_pipeline_result": pr.model_dump(mode="json")}
+        na_id, app_id, rej_id = r_na.id, r_app.id, r_rej.id
+
+    with TestClient(create_app(engine=eng)) as client:
+        # 1. not_applicable
+        na = client.get(f"/api/runs/{na_id}").json()
+        assert na["approval"] == {
+            "decision": "not_applicable",
+            "decided_at": None,
+            "reviewer": None,
+            "notes": None,
+        }
+        assert na["changes"]["display_status"] == "no_safe_repair"
+
+        # 2. pending
+        pend = client.get(f"/api/runs/{app_id}/summary").json()
+        assert pend["approval"]["decision"] == "pending"
+        assert pend["approval"]["decided_at"] is None
+        assert pend["changes"]["display_status"] == "Accepted, awaiting approval"
+        assert pend["verification_result"]["reason"] == "Original verifier reason kept verbatim"
+
+        # 3. approve -> completed + persisted approval + unchanged verification_result.reason
+        res_a = client.post(
+            f"/api/runs/{app_id}/approve",
+            json={"reviewer": "alice", "notes": "looks solid"},
+        )
+        assert res_a.status_code == 200
+        det_a = client.get(f"/api/runs/{app_id}").json()
+        assert det_a["status"] == "completed"
+        assert det_a["approval"]["decision"] == "approved"
+        assert det_a["approval"]["reviewer"] == "alice"
+        assert det_a["approval"]["notes"] == "looks solid"
+        assert det_a["approval"]["decided_at"] is not None
+        assert det_a["changes"]["display_status"] == "Accepted and approved"
+        assert det_a["verification_result"]["reason"] == "Original verifier reason kept verbatim"
+
+        # 4. repeated approve or reject -> 409
+        rep_a = client.post(f"/api/runs/{app_id}/approve", json={"reviewer": "bob"})
+        assert rep_a.status_code == 409
+        assert "already has a recorded decision" in rep_a.json()["detail"]
+        rep_r = client.post(f"/api/runs/{app_id}/reject", json={"reviewer": "bob"})
+        assert rep_r.status_code == 409
+        assert "already has a recorded decision" in rep_r.json()["detail"]
+
+        # 5. reject -> no_safe_repair + display_status
+        res_r = client.post(
+            f"/api/runs/{rej_id}/reject",
+            json={"reviewer": "carol", "notes": "needs more samples"},
+        )
+        assert res_r.status_code == 200
+        det_r = client.get(f"/api/runs/{rej_id}").json()
+        assert det_r["status"] == "no_safe_repair"
+        assert det_r["approval"]["decision"] == "rejected"
+        assert det_r["approval"]["reviewer"] == "carol"
+        assert det_r["changes"]["display_status"] == "Accepted but rejected by reviewer"
+
+        # 6. list response includes approval for every item
+        lst = client.get("/api/runs").json()["items"]
+        by_id = {it["run_id"]: it["approval"]["decision"] for it in lst}
+        assert by_id[na_id] == "not_applicable"
+        assert by_id[app_id] == "approved"
+        assert by_id[rej_id] == "rejected"
+    eng.dispose()

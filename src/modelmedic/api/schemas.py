@@ -38,6 +38,13 @@ class StartRunResponse(BaseModel):
     status: str
 
 
+class ApprovalStatus(BaseModel):
+    decision: Literal["approved", "rejected", "pending", "not_applicable"]
+    decided_at: datetime | None = None
+    reviewer: str | None = None
+    notes: str | None = None
+
+
 class RunListItem(BaseModel):
     run_id: int
     dataset_id: int
@@ -45,6 +52,7 @@ class RunListItem(BaseModel):
     topology: str
     status: str
     accepted_repair: str | None = None
+    approval: ApprovalStatus
     created_at: datetime
     finished_at: datetime | None = None
 
@@ -59,6 +67,7 @@ class RunListResponse(BaseModel):
 class ChangesSummaryResponse(BaseModel):
     run_id: int
     status: str
+    display_status: str = ""
     submitted_candidate_id: str | None = None
     accepted: bool = False
     targeted_gain: float | None = None
@@ -73,6 +82,7 @@ class RunDetailResponse(BaseModel):
     status: str
     topology: str
     accepted_repair: str | None = None
+    approval: ApprovalStatus
     findings: list[dict[str, Any]] = Field(default_factory=list)
     diagnosis: dict[str, Any] = Field(default_factory=dict)
     attempts: list[dict[str, Any]] = Field(default_factory=list)
