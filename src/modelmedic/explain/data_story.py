@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic import BaseModel
 
-from modelmedic.llm.grounding import EvidenceBlock
-from modelmedic.llm.grounding import sanitize_untrusted_text as sanitize_text
 from modelmedic.types import PipelineResult, VerificationResult
+
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+def _sanitize_text(value: Any, *, max_len: int = 200) -> str:
+    """Strip control/newline chars, collapse whitespace, and cap length."""
+    text = _CONTROL_CHARS_RE.sub("", str(value or ""))
+    text = _WHITESPACE_RE.sub(" ", text).strip()
+    return text[:max_len]
 
 
 class DataStorySection(BaseModel):
@@ -59,7 +68,7 @@ def _describe_repair(action_id: str | None) -> str:
         return "No repair candidate was submitted for this run."
     base = action_id.split("@", 1)[0]
     mech = REPAIR_MECHANISMS.get(base)
-    safe_action = sanitize_text(action_id, max_len=80)
+    safe_action = _sanitize_text(action_id, max_len=80)
     if mech:
         return f"The chosen repair ({safe_action}) {mech}."
     return f"The chosen repair ({safe_action}) was applied using only training/validation data."
@@ -109,7 +118,7 @@ def build_data_story(
     else:
         parts: list[str] = []
         for f in findings_list:
-            ftype = sanitize_text(str(f.get("failure_type", "unknown")), max_len=64)
+            ftype = _sanitize_text(str(f.get("failure_type", "unknown")), max_len=64)
             ev = f.get("evidence_numbers") if isinstance(f.get("evidence_numbers"), dict) else {}
             sev = f.get("severity")
             sample_n = f.get("sample_size")
@@ -121,7 +130,7 @@ def build_data_story(
                     piece += f", n={sample_n}"
                 piece += ")"
             if group:
-                piece += f" affecting {sanitize_text(str(group), max_len=64)}"
+                piece += f" affecting {_sanitize_text(str(group), max_len=64)}"
             if isinstance(ev.get("estimated_noise_rate"), (int, float)):
                 rate = float(ev["estimated_noise_rate"])
                 piece += f", estimated noise rate {rate * 100:.1f}%"
@@ -131,7 +140,7 @@ def build_data_story(
             parts.append(piece)
         top_feats = diag.get("top_features")
         feat_txt = (
-            f" Top features: {', '.join(sanitize_text(str(x), max_len=40) for x in top_feats[:5])}."
+            f" Top features: {', '.join(_sanitize_text(str(x), max_len=40) for x in top_feats[:5])}."
             if isinstance(top_feats, list) and top_feats
             else ""
         )
@@ -163,7 +172,7 @@ def build_data_story(
             bval = before[k]
             aval = after[k]
             if isinstance(bval, (int, float)) and isinstance(aval, (int, float)):
-                label = sanitize_text(str(k), max_len=64)
+                label = _sanitize_text(str(k), max_len=64)
                 metric_clauses.append(f"{label} moved from {bval:.4f} to {aval:.4f}")
         ci_txt = (
             f" (95% CI [{ci_lo:+.4f}, {ci_hi:+.4f}])"
@@ -193,18 +202,18 @@ def build_data_story(
     # (e) Verdict + honest scope line
     if vr_dict is not None:
         accepted = bool(vr_dict.get("accepted", False))
-        reason = sanitize_text(str(vr_dict.get("reason", "")), max_len=240)
+        reason = _sanitize_text(str(vr_dict.get("reason", "")), max_len=240)
         verdict_word = "accepted" if accepted else "rejected"
         body_e = (
-            f"Run {sanitize_text(str(run_id), max_len=40)} was {verdict_word} by the Verifier "
-            f"(status {sanitize_text(status, max_len=64)}). {reason} "
+            f"Run {_sanitize_text(str(run_id), max_len=40)} was {verdict_word} by the Verifier "
+            f"(status {_sanitize_text(status, max_len=64)}). {reason} "
             "This reflects one dataset and one seed."
         )
     else:
-        reason_txt = sanitize_text(stop_reason, max_len=240) if stop_reason else ""
+        reason_txt = _sanitize_text(stop_reason, max_len=240) if stop_reason else ""
         body_e = (
-            f"Run {sanitize_text(str(run_id), max_len=40)} ended with status "
-            f"{sanitize_text(status, max_len=64)}. {reason_txt} "
+            f"Run {_sanitize_text(str(run_id), max_len=40)} ended with status "
+            f"{_sanitize_text(status, max_len=64)}. {reason_txt} "
             "This reflects one dataset and one seed."
         ).replace("  ", " ")
     sections.append(DataStorySection(key="verdict", title="Verdict", body=body_e))
@@ -232,51 +241,4 @@ def build_data_story_from_pipeline_result(
         attempts=[a.model_dump(mode="json") for a in res.attempts],
         verification_result=res.verification_result,
         stop_reason=res.stop_reason,
-    )
-
-
-def build_evidence_for_story(
-    *,
-    run_id: str,
-    status: str,
-    findings: list[dict[str, Any]] | None = None,
-    diagnosis: dict[str, Any] | None = None,
-    submitted_candidate_id: str | None = None,
-    verification_result: dict[str, Any] | VerificationResult | None = None,
-    extra_texts: list[str] | None = None,
-) -> EvidenceBlock:
-    """Build an `EvidenceBlock` containing every number emitted by `build_data_story`."""
-    vr_dict = (
-        verification_result.model_dump(mode="json")
-        if isinstance(verification_result, VerificationResult)
-        else (dict(verification_result) if isinstance(verification_result, dict) else None)
-    )
-    finding_strs: list[str] = []
-    for f in findings or []:
-        ev = f.get("evidence_numbers") if isinstance(f.get("evidence_numbers"), dict) else {}
-        parts = [f"{f.get('failure_type', 'unknown')}"]
-        if isinstance(f.get("severity"), (int, float)):
-            parts.append(f"severity={f['severity']:.2f}")
-        if isinstance(f.get("sample_size"), int):
-            parts.append(f"n={f['sample_size']}")
-        if isinstance(ev.get("estimated_noise_rate"), (int, float)):
-            parts.append(f"noise_rate={float(ev['estimated_noise_rate']) * 100:.1f}%")
-        if isinstance(f.get("suspect_row_ids"), list) and f["suspect_row_ids"]:
-            parts.append(f"suspect_count={len(f['suspect_row_ids'])}")
-        finding_strs.append(" ".join(parts))
-    if extra_texts:
-        finding_strs.extend(extra_texts)
-
-    ci = vr_dict.get("confidence_interval") if vr_dict and isinstance(vr_dict.get("confidence_interval"), dict) else {}
-    return EvidenceBlock(
-        run_id=run_id,
-        status=status,
-        findings=finding_strs,
-        diagnosis_summary=str(diagnosis or ""),
-        submitted_repair=submitted_candidate_id or "",
-        targeted_gain=float(vr_dict["targeted_gain"]) if vr_dict and "targeted_gain" in vr_dict else None,
-        ci_low=float(ci["lower"]) if isinstance(ci.get("lower"), (int, float)) else None,
-        ci_high=float(ci["upper"]) if isinstance(ci.get("upper"), (int, float)) else None,
-        harm_elsewhere=float(vr_dict["harm_elsewhere"]) if vr_dict and "harm_elsewhere" in vr_dict else None,
-        verification_reason=str(vr_dict.get("reason", "")) if vr_dict else "",
     )

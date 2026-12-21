@@ -1,11 +1,93 @@
-"""Unit tests for deterministic Data Story generation, wording, number checker, and leakage safety."""
+"""Unit tests for deterministic Data Story generation, wording, number checker, and AST boundary."""
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+from typing import Any
+
 import pytest
 
-from modelmedic.llm.data_story import build_data_story, build_evidence_for_story
+from modelmedic.explain.data_story import build_data_story
+from modelmedic.llm.grounding import EvidenceBlock
 from modelmedic.llm.number_checker import check_numbers
+
+
+def _build_evidence_for_story(
+    *,
+    run_id: str,
+    status: str,
+    findings: list[dict[str, Any]] | None = None,
+    diagnosis: dict[str, Any] | None = None,
+    submitted_candidate_id: str | None = None,
+    verification_result: dict[str, Any] | None = None,
+    extra_texts: list[str] | None = None,
+) -> EvidenceBlock:
+    finding_strs: list[str] = []
+    for f in findings or []:
+        ev = f.get("evidence_numbers") if isinstance(f.get("evidence_numbers"), dict) else {}
+        parts = [f"{f.get('failure_type', 'unknown')}"]
+        if isinstance(f.get("severity"), (int, float)):
+            parts.append(f"severity={f['severity']:.2f}")
+        if isinstance(f.get("sample_size"), int):
+            parts.append(f"n={f['sample_size']}")
+        if isinstance(ev.get("estimated_noise_rate"), (int, float)):
+            parts.append(f"noise_rate={float(ev['estimated_noise_rate']) * 100:.1f}%")
+        if isinstance(f.get("suspect_row_ids"), list) and f["suspect_row_ids"]:
+            parts.append(f"suspect_count={len(f['suspect_row_ids'])}")
+        finding_strs.append(" ".join(parts))
+    if extra_texts:
+        finding_strs.extend(extra_texts)
+
+    ci = (
+        verification_result.get("confidence_interval")
+        if verification_result and isinstance(verification_result.get("confidence_interval"), dict)
+        else {}
+    )
+    return EvidenceBlock(
+        run_id=run_id,
+        status=status,
+        findings=finding_strs,
+        diagnosis_summary=str(diagnosis or ""),
+        submitted_repair=submitted_candidate_id or "",
+        targeted_gain=(
+            float(verification_result["targeted_gain"])
+            if verification_result and "targeted_gain" in verification_result
+            else None
+        ),
+        ci_low=float(ci["lower"]) if isinstance(ci.get("lower"), (int, float)) else None,
+        ci_high=float(ci["upper"]) if isinstance(ci.get("upper"), (int, float)) else None,
+        harm_elsewhere=(
+            float(verification_result["harm_elsewhere"])
+            if verification_result and "harm_elsewhere" in verification_result
+            else None
+        ),
+        verification_reason=str(verification_result.get("reason", "")) if verification_result else "",
+    )
+
+
+def _imports_matching(directory: Path, prefix: str) -> list[str]:
+    hits: list[str] = []
+    for py_file in sorted(directory.rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == prefix or alias.name.startswith(f"{prefix}."):
+                        hits.append(f"{py_file.name}: import {alias.name}")
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and (node.module == prefix or node.module.startswith(f"{prefix}."))
+            ):
+                hits.append(f"{py_file.name}: from {node.module}")
+    return hits
+
+
+def test_explain_and_llm_packages_do_not_import_each_other() -> None:
+    root = Path(__file__).resolve().parents[1] / "src" / "modelmedic"
+    assert _imports_matching(root / "explain", "modelmedic.llm") == []
+    assert _imports_matching(root / "llm", "modelmedic.explain") == []
 
 
 @pytest.mark.parametrize(
@@ -117,8 +199,7 @@ def test_data_story_all_verdicts_wording_number_checker_and_no_leakage(
     assert "database_url" not in full_text.lower()
     assert "api_key" not in full_text.lower()
 
-    # Every number emitted in the 'what_changed' and 'verdict' sections is grounded
-    ev = build_evidence_for_story(
+    ev = _build_evidence_for_story(
         run_id=f"run_{case_name}",
         status=status,
         findings=findings,

@@ -15,7 +15,7 @@ from modelmedic.api.schemas import (
 )
 from modelmedic.db.engine import get_session
 from modelmedic.db.repository import Repository
-from modelmedic.llm.data_story import build_data_story
+from modelmedic.explain.data_story import build_data_story
 
 router = APIRouter(prefix="/api/runs", tags=["analysis"])
 
