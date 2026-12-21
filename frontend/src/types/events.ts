@@ -209,3 +209,30 @@ export interface ChatHistoryResponse {
   limit: number;
   offset: number;
 }
+
+export interface RunOverviewResponse {
+  run_id: number;
+  status: string;
+  topology: string;
+  scenario_id: string | null;
+  scenario_description: string | null;
+  model_name: string;
+  model_family: string;
+  adapter_level: string;
+  task_type: string;
+  dataset_name: string;
+  dataset_row_count: number;
+  dataset_col_count: number;
+  target_column: string | null;
+  sensitive_columns: string[];
+  split_sizes: Record<string, number>;
+  split_sizes_exact: boolean;
+  top_features: string[];
+  noise_rate_estimate: number | null;
+  suspect_rows_count: number;
+  suspect_row_ids_preview: number[];
+  group_metrics_before: Record<string, number>;
+  group_metrics_after: Record<string, number>;
+  detectors: FindingSummary[];
+  diagnosis: Record<string, unknown>;
+}

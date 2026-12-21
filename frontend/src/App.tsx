@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { formatClientError, getRun, subscribeRunEvents } from "./api/client";
+import { formatClientError, getRun, listRuns, subscribeRunEvents } from "./api/client";
 import { Layout, type DemoTab } from "./components/Layout";
+import { RunHeader } from "./components/RunHeader";
 import { Changes } from "./pages/Changes";
 import { Chat } from "./pages/Chat";
 import { LiveAgentSteps } from "./pages/LiveAgentSteps";
+import { ModelAndData } from "./pages/ModelAndData";
 import { StartRun } from "./pages/StartRun";
-import type { RunDetailResponse, RunEvent } from "./types/events";
+import type { RunDetailResponse, RunEvent, RunListItem } from "./types/events";
 
 function isTerminalStatus(status: string): boolean {
   return status !== "" && status !== "queued" && status !== "running";
@@ -14,6 +16,7 @@ function isTerminalStatus(status: string): boolean {
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<DemoTab>("start");
   const [activeRunId, setActiveRunId] = useState<number | null>(null);
+  const [recentRuns, setRecentRuns] = useState<RunListItem[]>([]);
   const [runDetail, setRunDetail] = useState<RunDetailResponse | null>(null);
   const [runStatus, setRunStatus] = useState<string>("");
   const [events, setEvents] = useState<RunEvent[]>([]);
@@ -24,22 +27,32 @@ export const App: React.FC = () => {
     document.documentElement.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
-  const refreshRunDetail = useCallback(
-    async (runId: number, opts?: { surfaceError?: boolean }) => {
-      try {
-        const detail = await getRun(runId);
-        setRunDetail(detail);
-        setRunStatus(detail.status);
-      } catch (err) {
-        console.error(`[ModelMedic API] Failed to refresh run #${runId}:`, err);
-        if (opts?.surfaceError) {
-          setStreamError(formatClientError(err, `Failed to load run #${runId}.`));
-        }
-      }
-    },
-    []
-  );
+  const refreshRecentRuns = useCallback(async () => {
+    try {
+      const resp = await listRuns(15, 0);
+      setRecentRuns(resp.items);
+    } catch (err) {
+      console.error("[ModelMedic App] Failed to load recent runs:", err);
+    }
+  }, []);
 
+  useEffect(() => {
+    void refreshRecentRuns();
+  }, [refreshRecentRuns]);
+
+  const refreshRunDetail = useCallback(async (runId: number) => {
+    try {
+      const detail = await getRun(runId);
+      setRunDetail(detail);
+      setRunStatus(detail.status);
+      return detail;
+    } catch (err) {
+      setStreamError(formatClientError(err, `Failed to load run #${runId}.`));
+      return null;
+    }
+  }, []);
+
+  // Source of truth: poll GET /api/runs/{id} every 1.5s while queued/running, stop when terminal.
   useEffect(() => {
     if (activeRunId === null) {
       setRunDetail(null);
@@ -50,11 +63,26 @@ export const App: React.FC = () => {
     }
 
     let cancelled = false;
+    let pollId: ReturnType<typeof setTimeout> | null = null;
+
     setEvents([]);
     setStreamError(null);
     setRunStatus("queued");
-    void refreshRunDetail(activeRunId);
 
+    const pollRunState = async () => {
+      const detail = await refreshRunDetail(activeRunId);
+      if (cancelled) return;
+      if (detail && isTerminalStatus(detail.status)) {
+        void refreshRecentRuns();
+        return;
+      }
+      pollId = setTimeout(() => {
+        void pollRunState();
+      }, 1500);
+    };
+    void pollRunState();
+
+    // SSE is only an enhancement for live event details.
     const unsubscribe = subscribeRunEvents(activeRunId, {
       onEvents: (incoming) => {
         if (cancelled) return;
@@ -77,7 +105,8 @@ export const App: React.FC = () => {
           setRunStatus(status);
         }
         if (mode === "closed" || (status && isTerminalStatus(status))) {
-          void refreshRunDetail(activeRunId, { surfaceError: true });
+          void refreshRunDetail(activeRunId);
+          void refreshRecentRuns();
         }
       },
       onError: (msg) => {
@@ -87,22 +116,32 @@ export const App: React.FC = () => {
 
     return () => {
       cancelled = true;
+      if (pollId) clearTimeout(pollId);
       unsubscribe();
     };
-  }, [activeRunId, refreshRunDetail]);
+  }, [activeRunId, refreshRunDetail, refreshRecentRuns]);
 
   const handleRunSelected = (runId: number) => {
     setActiveRunId(runId);
     setActiveTab("steps");
+    void refreshRecentRuns();
   };
+
+  const runHeader =
+    activeRunId !== null ? (
+      <RunHeader runId={activeRunId} runStatus={runStatus} runDetail={runDetail} />
+    ) : undefined;
 
   return (
     <Layout
       activeTab={activeTab}
       onTabChange={setActiveTab}
       activeRunId={activeRunId}
+      recentRuns={recentRuns}
+      onSelectRun={handleRunSelected}
       darkMode={darkMode}
       onToggleDark={() => setDarkMode((d) => !d)}
+      runHeader={runHeader}
     >
       {activeTab === "start" && (
         <StartRun onRunStarted={handleRunSelected} onSelectRun={handleRunSelected} />
@@ -111,17 +150,22 @@ export const App: React.FC = () => {
         <LiveAgentSteps
           runId={activeRunId}
           runStatus={runStatus}
+          runDetail={runDetail}
           events={events}
           streamError={streamError}
         />
       )}
-      {activeTab === "chat" && <Chat runId={activeRunId} runStatus={runStatus} />}
+      {activeTab === "model" && <ModelAndData runId={activeRunId} />}
+      {activeTab === "chat" && (
+        <Chat runId={activeRunId} runStatus={runStatus} runDetail={runDetail} />
+      )}
       {activeTab === "changes" && (
         <Changes
           run={runDetail}
           onRunUpdated={async () => {
             if (activeRunId !== null) {
-              await refreshRunDetail(activeRunId, { surfaceError: true });
+              await refreshRunDetail(activeRunId);
+              await refreshRecentRuns();
             }
           }}
         />

@@ -17,6 +17,7 @@ import {
   type RunEventType,
   type RunListItem,
   type RunListResponse,
+  type RunOverviewResponse,
   type ScenarioItem,
   type ScenarioListResponse,
   type StartRunRequest,
@@ -439,6 +440,44 @@ export function getRun(runId: number): Promise<RunDetailResponse> {
     `/api/runs/${runId}`,
     isRunDetailResponse,
     "RunDetailResponse"
+  );
+}
+
+export function isRunOverviewResponse(v: unknown): v is RunOverviewResponse {
+  return (
+    isRecord(v) &&
+    isFiniteNum(v.run_id) &&
+    typeof v.status === "string" &&
+    typeof v.topology === "string" &&
+    isNullableStr(v.scenario_id) &&
+    isNullableStr(v.scenario_description) &&
+    typeof v.model_name === "string" &&
+    typeof v.model_family === "string" &&
+    typeof v.adapter_level === "string" &&
+    typeof v.task_type === "string" &&
+    typeof v.dataset_name === "string" &&
+    isFiniteNum(v.dataset_row_count) &&
+    isFiniteNum(v.dataset_col_count) &&
+    isNullableStr(v.target_column) &&
+    isStrArray(v.sensitive_columns) &&
+    isNumRecord(v.split_sizes) &&
+    typeof v.split_sizes_exact === "boolean" &&
+    isStrArray(v.top_features) &&
+    isNullableNum(v.noise_rate_estimate) &&
+    isFiniteNum(v.suspect_rows_count) &&
+    isNumArray(v.suspect_row_ids_preview) &&
+    isNumRecord(v.group_metrics_before) &&
+    isNumRecord(v.group_metrics_after) &&
+    Array.isArray(v.detectors) &&
+    isRecord(v.diagnosis)
+  );
+}
+
+export function getRunOverview(runId: number): Promise<RunOverviewResponse> {
+  return requestJson(
+    `/api/runs/${runId}/overview`,
+    isRunOverviewResponse,
+    "RunOverviewResponse"
   );
 }
 

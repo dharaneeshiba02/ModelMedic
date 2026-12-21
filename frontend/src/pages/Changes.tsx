@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { approveRun, formatClientError, rejectRun } from "../api/client";
 import type { RunDetailResponse } from "../types/events";
+import { CountUpNumber } from "../components/CountUpNumber";
 import { StatusBadge } from "../components/StatusBadge";
 
 export interface ParsedMetricRow {
@@ -67,9 +68,17 @@ interface ChangesProps {
 export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
   const [reviewer, setReviewer] = useState("reviewer");
   const [notes, setNotes] = useState("");
+  const [confirmKind, setConfirmKind] = useState<"approve" | "reject" | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const heroRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (run && run.status !== "queued" && run.status !== "running") {
+      heroRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  }, [run?.status, run?.run_id]);
 
   if (!run) {
     return (
@@ -92,6 +101,16 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
 
   const vr = run.verification_result;
   const ci = vr?.confidence_interval;
+  const harmLimit =
+    typeof vr?.thresholds_used?.max_harm_tolerance === "number"
+      ? vr.thresholds_used.max_harm_tolerance
+      : null;
+
+  // CI bar scaling across [-0.25, +0.35] or data range
+  const ciMin = ci ? Math.min(-0.05, ci.lower - 0.02) : -0.05;
+  const ciMax = ci ? Math.max(0.15, ci.upper + 0.02) : 0.15;
+  const ciSpan = Math.max(0.01, ciMax - ciMin);
+  const toPct = (v: number) => Math.max(0, Math.min(100, ((v - ciMin) / ciSpan) * 100));
 
   const handleDecision = async (kind: "approve" | "reject") => {
     if (submitting) return;
@@ -106,6 +125,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
       const resp =
         kind === "approve" ? await approveRun(run.run_id, body) : await rejectRun(run.run_id, body);
       setActionSuccess(`Recorded ${resp.decision} by ${resp.reviewer}.`);
+      setConfirmKind(null);
       await onRunUpdated();
     } catch (err) {
       setActionError(formatClientError(err, "Failed to record decision."));
@@ -116,7 +136,10 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <section
+        ref={heroRef}
+        className="mm-slide-in rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold">Changes &amp; Verification (Run #{run.run_id})</h2>
@@ -136,29 +159,38 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
           </div>
           <div className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
             <dt className="text-xs text-slate-500 dark:text-slate-400">Targeted Gain</dt>
-            <dd className="mt-1 font-mono text-sm font-medium">
-              {run.changes?.targeted_gain !== null && run.changes?.targeted_gain !== undefined
-                ? run.changes.targeted_gain.toFixed(4)
-                : "—"}
+            <dd className="mt-1 font-mono text-sm font-semibold">
+              {run.changes?.targeted_gain !== null && run.changes?.targeted_gain !== undefined ? (
+                <CountUpNumber value={run.changes.targeted_gain} decimals={4} signed />
+              ) : (
+                "—"
+              )}
             </dd>
             {ci && (
               <dd className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                95% CI: [{ci.lower.toFixed(4)}, {ci.upper.toFixed(4)}]
+                {Math.round(ci.level * 100)}% CI: [{ci.lower.toFixed(4)}, {ci.upper.toFixed(4)}]
               </dd>
             )}
           </div>
           <div className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
             <dt className="text-xs text-slate-500 dark:text-slate-400">Harm Elsewhere</dt>
-            <dd className="mt-1 font-mono text-sm font-medium">
-              {run.changes?.harm_elsewhere !== null && run.changes?.harm_elsewhere !== undefined
-                ? run.changes.harm_elsewhere.toFixed(4)
-                : "—"}
+            <dd className="mt-1 font-mono text-sm font-semibold">
+              {run.changes?.harm_elsewhere !== null && run.changes?.harm_elsewhere !== undefined ? (
+                <CountUpNumber value={run.changes.harm_elsewhere} decimals={4} />
+              ) : (
+                "—"
+              )}
             </dd>
+            {harmLimit !== null && (
+              <dd className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Limit: {harmLimit.toFixed(4)}
+              </dd>
+            )}
           </div>
           <div className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
             <dt className="text-xs text-slate-500 dark:text-slate-400">Chooser Used</dt>
             <dd className="mt-1 font-mono text-sm font-medium">
-              {run.chooser_used || "—"}
+              {run.chooser_used}
               {run.chooser_used === "fixed_playbook_fallback" && (
                 <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
                   fallback
@@ -168,11 +200,59 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
           </div>
         </dl>
 
+        {ci && run.changes.targeted_gain !== null && (
+          <div className="mt-4 rounded-md border border-slate-200 p-3 dark:border-slate-800">
+            <div className="mb-1.5 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>Gain &amp; {Math.round(ci.level * 100)}% Confidence Interval</span>
+              <span className="font-mono">0.0000 baseline</span>
+            </div>
+            <div className="relative h-6 w-full rounded bg-slate-100 dark:bg-slate-800">
+              <div
+                aria-hidden="true"
+                className="absolute bottom-0 top-0 w-0.5 bg-slate-400 dark:bg-slate-500"
+                style={{ left: `${toPct(0)}%` }}
+              />
+              <div
+                className="absolute top-2 h-2 rounded bg-indigo-500/70"
+                style={{
+                  left: `${toPct(ci.lower)}%`,
+                  width: `${Math.max(2, toPct(ci.upper) - toPct(ci.lower))}%`,
+                }}
+              />
+              <div
+                className="absolute top-1.5 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-white bg-indigo-700 shadow dark:border-slate-900"
+                style={{ left: `${toPct(run.changes.targeted_gain)}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="mt-4 rounded-md bg-slate-50 p-3 text-sm dark:bg-slate-950/60">
           <span className="font-medium">Reason: </span>
           <span>{run.changes?.reason || run.stop_reason || "—"}</span>
         </div>
       </section>
+
+      {(run.approval.decision === "approved" || run.approval.decision === "rejected") && (
+        <section
+          className={`rounded-lg border p-4 text-sm ${
+            run.approval.decision === "approved"
+              ? "border-emerald-300 bg-emerald-50/70 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
+              : "border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+          }`}
+        >
+          <div className="font-semibold">
+            {run.approval.decision === "approved"
+              ? "Accepted and approved by reviewer"
+              : "Accepted but rejected by reviewer"}
+          </div>
+          <p className="mt-1 text-xs opacity-90">
+            Reviewer: {run.approval.reviewer ?? "—"}
+            {run.approval.decided_at ? ` • ${new Date(run.approval.decided_at).toLocaleString()}` : ""}
+            {run.approval.notes ? ` • Notes: ${run.approval.notes}` : ""}
+          </p>
+        </section>
+      )}
 
       <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <h3 className="text-base font-semibold">Before / After Group Comparison</h3>
@@ -190,7 +270,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
                 <Tooltip />
                 <Legend />
                 <Bar dataKey="before" name="Before" fill="#94a3b8" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="after" name="After" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="after" name="After" fill="#4f46e5" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -203,7 +283,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
           <div className="mt-3 space-y-3">
             {run.findings.map((f, idx) => {
               const suspects = formatSuspectRowIds(f.suspect_row_ids);
-              const fCi = f.confidence_interval;
+              const fci = f.confidence_interval;
               return (
                 <div
                   key={`${f.failure_type}-${idx}`}
@@ -212,15 +292,12 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">{f.failure_type}</span>
                     <span className="text-xs text-slate-500 dark:text-slate-400">
-                      severity: {Number(f.severity).toFixed(2)} •{" "}
-                      {Math.round(fCi.level * 100)}% CI: [{fCi.lower.toFixed(3)},{" "}
-                      {fCi.upper.toFixed(3)}] • n={f.sample_size}
+                      severity: {f.severity.toFixed(2)} • n={f.sample_size} •{" "}
+                      {Math.round(fci.level * 100)}% CI: [{fci.lower.toFixed(3)},{" "}
+                      {fci.upper.toFixed(3)}]
                       {f.affected_group ? ` • group: ${f.affected_group}` : ""}
                     </span>
                   </div>
-                  {f.notes && (
-                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">{f.notes}</p>
-                  )}
                   {suspects.total > 0 && (
                     <p className="mt-1.5 font-mono text-xs text-slate-600 dark:text-slate-400">
                       Suspect row IDs ({suspects.total} total): [{suspects.shown.join(", ")}
@@ -283,24 +360,52 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
             </div>
           </div>
 
-          <div className="mt-4 flex gap-3">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => handleDecision("approve")}
-              className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => handleDecision("reject")}
-              className="rounded-md bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
-            >
-              Reject
-            </button>
-          </div>
+          {confirmKind === null ? (
+            <div className="mt-4 flex gap-3">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmKind("approve")}
+                className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-all hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50"
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmKind("reject")}
+                className="rounded-md bg-rose-600 px-4 py-2 text-sm font-medium text-white transition-all hover:bg-rose-700 active:scale-[0.98] disabled:opacity-50"
+              >
+                Reject
+              </button>
+            </div>
+          ) : (
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-slate-300 bg-white p-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+              <span>
+                Confirm <strong>{confirmKind}</strong> for Run #{run.run_id}?
+              </span>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleDecision(confirmKind)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${
+                  confirmKind === "approve"
+                    ? "bg-emerald-600 hover:bg-emerald-700"
+                    : "bg-rose-600 hover:bg-rose-700"
+                }`}
+              >
+                {submitting ? "Recording..." : `Confirm ${confirmKind}`}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setConfirmKind(null)}
+                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

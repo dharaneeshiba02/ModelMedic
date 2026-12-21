@@ -168,30 +168,33 @@ describe("M3-D1 minimal demo cut-line UI (real backend fixtures)", () => {
     }
     vi.stubGlobal("EventSource", MockEventSource);
 
-    const fetchMock = vi
-      .fn()
-      // Initial StartRun loads
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => scenariosFixture })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => runsListFixture })
-      // Start run POST
-      .mockResolvedValueOnce({ ok: true, status: 202, json: async () => startRunFixture })
-      // Initial getRun (still queued)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          ...realCleanRun,
-          run_id: startRunFixture.run_id,
-          status: "queued",
-          chooser_used: "",
-        }),
-      })
-      // Final refresh after SSE run_finished
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => realAwaitingRun,
-      });
+    let getRunCount = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/scenarios")) {
+        return { ok: true, status: 200, json: async () => scenariosFixture };
+      }
+      if (url.includes("/api/runs?limit=")) {
+        return { ok: true, status: 200, json: async () => runsListFixture };
+      }
+      if (init?.method === "POST" && url.endsWith("/api/runs")) {
+        return { ok: true, status: 202, json: async () => startRunFixture };
+      }
+      getRunCount += 1;
+      if (getRunCount === 1) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ...realCleanRun,
+            run_id: startRunFixture.run_id,
+            status: "queued",
+            chooser_used: "",
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => realAwaitingRun };
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<App />);
@@ -318,6 +321,7 @@ describe("M3-D1 minimal demo cut-line UI (real backend fixtures)", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm approve/i }));
     await waitFor(() => {
       expect(screen.getByText(/Recorded approved by reviewer\./)).toBeInTheDocument();
       expect(onRunUpdated).toHaveBeenCalled();
