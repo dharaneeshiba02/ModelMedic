@@ -6,6 +6,7 @@ Local demo mode: no authentication is required for local localhost/127.0.0.1 use
 from __future__ import annotations
 
 import json
+import logging
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -65,6 +66,7 @@ DEFAULT_CORS_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 )
+logger = logging.getLogger(__name__)
 
 
 def _parse_cors_origins(raw: str | None) -> list[str]:
@@ -129,7 +131,13 @@ def create_app(
     app.state.app_settings = app_settings
 
     @app.exception_handler(Exception)
-    async def _safe_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    async def _safe_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception(
+            "Unhandled exception on %s %s",
+            request.method,
+            request.url.path,
+            exc_info=exc,
+        )
         return JSONResponse(status_code=500, content={"detail": "Internal server error."})
 
     @app.get("/health")
