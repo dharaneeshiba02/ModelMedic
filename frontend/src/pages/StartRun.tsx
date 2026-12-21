@@ -235,6 +235,7 @@ export const StartRun: React.FC<StartRunProps> = ({ onRunStarted, onSelectRun })
                   <th className="py-2 pr-4">Run</th>
                   <th className="py-2 pr-4">Topology</th>
                   <th className="py-2 pr-4">Status</th>
+                  <th className="py-2 pr-4">Approval</th>
                   <th className="py-2 pr-4">Repair</th>
                   <th className="py-2">Action</th>
                 </tr>
@@ -246,6 +247,9 @@ export const StartRun: React.FC<StartRunProps> = ({ onRunStarted, onSelectRun })
                     <td className="py-2 pr-4">{r.topology}</td>
                     <td className="py-2 pr-4">
                       <StatusBadge status={r.status} />
+                    </td>
+                    <td className="py-2 pr-4 text-xs capitalize">
+                      {r.approval.decision.replace("_", " ")}
                     </td>
                     <td className="py-2 pr-4 font-mono text-xs">{r.accepted_repair ?? "—"}</td>
                     <td className="py-2">

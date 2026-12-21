@@ -3,6 +3,7 @@ import {
   type AgentTopology,
   type ApprovalRequest,
   type ApprovalResponse,
+  type ApprovalStatus,
   type ChangesSummaryResponse,
   type ChatHistoryResponse,
   type ChatMessageItem,
@@ -138,6 +139,19 @@ export function isStartRunResponse(v: unknown): v is StartRunResponse {
   );
 }
 
+export function isApprovalStatus(v: unknown): v is ApprovalStatus {
+  return (
+    isRecord(v) &&
+    (v.decision === "approved" ||
+      v.decision === "rejected" ||
+      v.decision === "pending" ||
+      v.decision === "not_applicable") &&
+    isNullableStr(v.decided_at) &&
+    isNullableStr(v.reviewer) &&
+    isNullableStr(v.notes)
+  );
+}
+
 export function isRunListItem(v: unknown): v is RunListItem {
   return (
     isRecord(v) &&
@@ -147,6 +161,7 @@ export function isRunListItem(v: unknown): v is RunListItem {
     typeof v.topology === "string" &&
     typeof v.status === "string" &&
     isNullableStr(v.accepted_repair) &&
+    isApprovalStatus(v.approval) &&
     typeof v.created_at === "string" &&
     isNullableStr(v.finished_at)
   );
@@ -244,6 +259,7 @@ export function isChangesSummaryResponse(v: unknown): v is ChangesSummaryRespons
     isRecord(v) &&
     isFiniteNum(v.run_id) &&
     typeof v.status === "string" &&
+    typeof v.display_status === "string" &&
     isNullableStr(v.submitted_candidate_id) &&
     typeof v.accepted === "boolean" &&
     isNullableNum(v.targeted_gain) &&
@@ -261,6 +277,7 @@ export function isRunDetailResponse(v: unknown): v is RunDetailResponse {
     typeof v.status === "string" &&
     typeof v.topology === "string" &&
     isNullableStr(v.accepted_repair) &&
+    isApprovalStatus(v.approval) &&
     Array.isArray(v.findings) &&
     v.findings.every(isFindingSummary) &&
     isRecord(v.diagnosis) &&

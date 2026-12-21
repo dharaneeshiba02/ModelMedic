@@ -79,7 +79,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
     );
   }
 
-  const showApprovalControls = run.status === "awaiting_approval";
+  const showApprovalControls = run.approval.decision === "pending";
 
   const chartRows = buildGroupChartRows(
     run.changes?.group_metrics_before ?? {},
@@ -124,7 +124,7 @@ export const Changes: React.FC<ChangesProps> = ({ run, onRunUpdated }) => {
               Demo only: single seed, synthetic data, not benchmark evidence.
             </p>
           </div>
-          <StatusBadge status={run.status} />
+          <StatusBadge status={run.changes.display_status || run.status} />
         </div>
 
         <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

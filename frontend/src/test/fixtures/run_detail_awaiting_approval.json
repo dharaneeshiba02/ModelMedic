@@ -3,6 +3,12 @@
   "status": "awaiting_approval",
   "topology": "sequential_6",
   "accepted_repair": "downweight_noise@0.2",
+  "approval": {
+    "decision": "pending",
+    "decided_at": null,
+    "reviewer": null,
+    "notes": null
+  },
   "findings": [
     {
       "failure_type": "noisy_labels",
@@ -517,8 +523,8 @@
       "action_id": "downweight_noise@0.2",
       "repair_name": "downweight_noise",
       "status": "ok",
-      "time_cost_sec": 6.117697,
-      "reward": 0.019904,
+      "time_cost_sec": 7.946936,
+      "reward": 0.016855,
       "val_targeted_delta": 0.0301,
       "val_overall_delta": 0.018333,
       "reason": ""
@@ -586,6 +592,7 @@
   "changes": {
     "run_id": 1,
     "status": "ACCEPTED_AWAITING_APPROVAL",
+    "display_status": "Accepted, awaiting approval",
     "submitted_candidate_id": "downweight_noise@0.2",
     "accepted": true,
     "targeted_gain": 0.034483,
@@ -630,6 +637,6 @@
     }
   },
   "stop_reason": "Accepted on vault evaluation: targeted gain +0.0345 (95% CI [+0.0141, +0.0520] > 0, harm elsewhere 0.0000 <= 0.0200). Candidate is awaiting human approval.",
-  "total_time_sec": 12.6869,
+  "total_time_sec": 20.074,
   "chooser_used": "fixed_playbook"
 }

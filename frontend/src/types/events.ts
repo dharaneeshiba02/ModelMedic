@@ -61,6 +61,15 @@ export interface StartRunResponse {
   status: string;
 }
 
+export type ApprovalDecision = "approved" | "rejected" | "pending" | "not_applicable";
+
+export interface ApprovalStatus {
+  decision: ApprovalDecision;
+  decided_at: string | null;
+  reviewer: string | null;
+  notes: string | null;
+}
+
 export interface RunListItem {
   run_id: number;
   dataset_id: number;
@@ -68,6 +77,7 @@ export interface RunListItem {
   topology: string;
   status: string;
   accepted_repair: string | null;
+  approval: ApprovalStatus;
   created_at: string;
   finished_at: string | null;
 }
@@ -101,6 +111,7 @@ export interface VerificationResult {
 export interface ChangesSummaryResponse {
   run_id: number;
   status: string;
+  display_status: string;
   submitted_candidate_id: string | null;
   accepted: boolean;
   targeted_gain: number | null;
@@ -141,6 +152,7 @@ export interface RunDetailResponse {
   status: string;
   topology: string;
   accepted_repair: string | null;
+  approval: ApprovalStatus;
   findings: FindingSummary[];
   diagnosis: Record<string, unknown>;
   attempts: PipelineAttempt[];

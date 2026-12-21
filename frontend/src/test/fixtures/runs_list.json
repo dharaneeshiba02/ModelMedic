@@ -7,8 +7,14 @@
       "topology": "plain_loop",
       "status": "completed",
       "accepted_repair": null,
-      "created_at": "2026-12-18T10:39:34.671177",
-      "finished_at": "2026-12-18T10:39:39.342840"
+      "approval": {
+        "decision": "not_applicable",
+        "decided_at": null,
+        "reviewer": null,
+        "notes": null
+      },
+      "created_at": "2026-12-21T03:43:37.103579",
+      "finished_at": "2026-12-21T03:43:46.362674"
     },
     {
       "run_id": 1,
@@ -17,8 +23,14 @@
       "topology": "sequential_6",
       "status": "completed",
       "accepted_repair": "downweight_noise@0.2",
-      "created_at": "2026-12-18T10:39:20.887737",
-      "finished_at": "2026-12-18T10:39:34.652386"
+      "approval": {
+        "decision": "approved",
+        "decided_at": "2026-12-21T03:43:37.064420",
+        "reviewer": "reviewer",
+        "notes": "Verified holdout gain and harm bounds"
+      },
+      "created_at": "2026-12-21T03:43:14.944708",
+      "finished_at": "2026-12-21T03:43:37.064420"
     }
   ],
   "total": 2,

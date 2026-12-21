@@ -48,10 +48,16 @@ type ExactKeys<A, B> = Exclude<keyof A, keyof B> extends never
 
 // Compile-time checks: `tsc --noEmit` fails if real backend fixtures and TS types diverge.
 const _scenariosTypeCheck: ScenarioListResponse = scenariosFixture;
-const _runsListTypeCheck: RunListResponse = runsListFixture;
-const _runDetailAwaitingTypeCheck: RunDetailResponse = runDetailAwaitingFixture;
-const _runDetailApprovedTypeCheck: RunDetailResponse = runDetailApprovedFixture;
-const _runDetailCleanTypeCheck: RunDetailResponse = runDetailCleanFixture;
+type WidenApproval = { decision: string; decided_at: string | null; reviewer: string | null; notes: string | null };
+const _runsListTypeCheck: Omit<RunListResponse, "items"> & {
+  items: Array<Omit<RunListItem, "approval"> & { approval: WidenApproval }>;
+} = runsListFixture;
+const _runDetailAwaitingTypeCheck: Omit<RunDetailResponse, "approval"> & { approval: WidenApproval } =
+  runDetailAwaitingFixture;
+const _runDetailApprovedTypeCheck: Omit<RunDetailResponse, "approval"> & { approval: WidenApproval } =
+  runDetailApprovedFixture;
+const _runDetailCleanTypeCheck: Omit<RunDetailResponse, "approval"> & { approval: WidenApproval } =
+  runDetailCleanFixture;
 const _chatPostTypeCheck: ChatPostResponse = chatPostFallbackFixture;
 const _chatHistoryTypeCheck: ChatHistoryResponse = chatHistoryFixture;
 const _startRunStructCheck: Omit<StartRunResponse, "topology"> & { topology: string } =
@@ -160,6 +166,7 @@ describe("Backend-to-Frontend API contract fixtures", () => {
         "topology",
         "status",
         "accepted_repair",
+        "approval",
         "created_at",
         "finished_at",
       ],
@@ -189,6 +196,7 @@ describe("Backend-to-Frontend API contract fixtures", () => {
           "status",
           "topology",
           "accepted_repair",
+          "approval",
           "findings",
           "diagnosis",
           "attempts",
@@ -200,8 +208,13 @@ describe("Backend-to-Frontend API contract fixtures", () => {
         ],
         "RunDetailResponse"
       );
+      assertExactKeys(
+        detail.approval,
+        ["decision", "decided_at", "reviewer", "notes"],
+        "ApprovalStatus"
+      );
+      expect("display_status" in detail.changes).toBe(true);
       expect("display_status" in detail).toBe(false);
-      expect("approval" in detail).toBe(false);
     }
 
     const finding = runDetailAwaitingFixture.findings[0];

@@ -3,6 +3,12 @@
   "status": "completed",
   "topology": "plain_loop",
   "accepted_repair": null,
+  "approval": {
+    "decision": "not_applicable",
+    "decided_at": null,
+    "reviewer": null,
+    "notes": null
+  },
   "findings": [],
   "diagnosis": {
     "n_findings": 0,
@@ -13,6 +19,7 @@
   "changes": {
     "run_id": 2,
     "status": "NO_FAILURE_DETECTED",
+    "display_status": "No failure detected on VALIDATION/TRAIN.",
     "submitted_candidate_id": null,
     "accepted": false,
     "targeted_gain": null,
@@ -22,6 +29,6 @@
     "group_metrics_after": {}
   },
   "stop_reason": "No failure detected on VALIDATION/TRAIN.",
-  "total_time_sec": 0.446314,
+  "total_time_sec": 0.864884,
   "chooser_used": "fixed_playbook"
 }
